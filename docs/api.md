@@ -15,6 +15,7 @@ Front ends send device location as `x-viewer-point`; `?near=tampa|ybor|stpete|mi
 | POST | /api/auth/verify {email,code,signup?} | Sign in; new people send `signup` {displayName,frontend,adult:true,offer?} (409 `needs_signup` without it). Sets the `tt_s` session cookie (30 days, HttpOnly, Secure, Lax) |
 | POST | /api/auth/signout · /api/auth/signout-everywhere | End this session · every session of the account |
 | GET | /api/admin/outbox | Team: emails kept instead of sent while no email service is connected |
+| GET | /api/admin/mail | Team: live or outbox, and each service's emails today against its free limit (warns at 80%) |
 | POST | /api/me/profiles | Add another profile to your account |
 | PATCH | /api/me/profiles/:handle {name?,headline?,about?,areaSlug?,avatarUrl?,travel?} | Edit your profile (owner only); returns the full profile |
 | POST/PUT/DELETE | /api/me/profiles/:handle/services[/:id] | Add, replace or remove a service with up to 3 packages (basic/standard/premium keep their ids) |

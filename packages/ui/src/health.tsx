@@ -48,21 +48,33 @@ export function HealthScreen() {
   );
 }
 
-/** Emails waiting in the outbox: until an email service is connected, sign-in codes are read here. */
+/** Email: which way it goes, how much of each free daily limit is used, and the outbox while nothing is connected. */
 function Outbox() {
+  const mode = useLoad(() => get.mail(), []);
   const r = useLoad(() => get.outbox(), []);
   const [open, setOpen] = useState(false);
+  const m = mode.data;
   return (
     <section>
-      <h2>Emails <button class="link sm" onClick={() => { setOpen(!open); r.reload(); }}>{open ? 'Hide' : 'Show'}</button></h2>
-      <p class="muted sm">No email service is connected yet, so emails stay here instead of being sent. Give a tester their code only after checking it's them.</p>
-      {open && (r.data?.length ? (
-        <div class="table-wrap" tabIndex={0} role="region" aria-label="Emails">
-          <table class="table"><thead><tr><th>When</th><th>To</th><th>Subject</th></tr></thead>
-            <tbody>{r.data.map((m) => <tr><td>{new Date(m.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>{m.to}</td><td>{m.subject}</td></tr>)}</tbody>
-          </table>
-        </div>
-      ) : <p class="muted sm">{r.loading ? 'Loading…' : 'No emails yet.'}</p>)}
+      <h2>Emails</h2>
+      {m?.mode === 'live' ? (
+        <ul class="mail-use">{m.services.map((x) => (
+          <li>{x.name === 'resend' ? 'Resend' : 'Brevo'}: {x.sent} of {x.limit} today{' '}
+            {x.warn ? <span class="badge warn">Near the free limit</span> : null}</li>
+        ))}</ul>
+      ) : (
+        <>
+          <p class="muted sm">No email service is connected yet, so emails stay here instead of being sent. Give a tester their code only after checking it's them.{' '}
+            <button class="link sm" onClick={() => { setOpen(!open); r.reload(); }}>{open ? 'Hide emails' : 'Show emails'}</button></p>
+          {open && (r.data?.length ? (
+            <div class="table-wrap" tabIndex={0} role="region" aria-label="Emails">
+              <table class="table"><thead><tr><th>When</th><th>To</th><th>Subject</th></tr></thead>
+                <tbody>{r.data.map((e) => <tr><td>{new Date(e.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>{e.to}</td><td>{e.subject}</td></tr>)}</tbody>
+              </table>
+            </div>
+          ) : <p class="muted sm">{r.loading ? 'Loading…' : 'No emails yet.'}</p>)}
+        </>
+      )}
     </section>
   );
 }

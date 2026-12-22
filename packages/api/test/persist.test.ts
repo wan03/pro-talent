@@ -227,3 +227,13 @@ describe('sign-in tables', () => {
     expect(await t.sessions.find('t3', '2027-01-01')).toBe('acc-2');
   });
 });
+
+describe('mail counts', () => {
+  it('counts per service per day', async () => {
+    const { SqlTables } = await import('../src/db/tables.ts');
+    const t = SqlTables.open(nodeSql());
+    await t.mailCounts.bump('2027-01-08', 'resend'); await t.mailCounts.bump('2027-01-08', 'resend'); await t.mailCounts.bump('2027-01-08', 'brevo');
+    await t.mailCounts.bump('2027-01-09', 'resend');
+    expect(await t.mailCounts.forDay('2027-01-08')).toEqual({ resend: 2, brevo: 1 });
+  });
+});

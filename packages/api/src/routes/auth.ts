@@ -6,7 +6,7 @@ import { getCookie, setCookie } from 'hono/cookie';
 import { CodeRequestSchema, CodeVerifySchema } from '@tt/contract';
 import { nextId, type Account } from '../store.ts';
 import { type App, type Ctx, type Env, randomToken, sameText, sha256Hex } from '../context.ts';
-import { mailerFor, signInCodeMail } from '../mail.ts';
+import { DAILY_LIMIT, MailError, WARN_AT, mailerFor, signInCodeMail } from '../mail.ts';
 
 export const CODE_MINUTES = 10;
 export const CODE_TRIES = 5;
@@ -54,7 +54,14 @@ export function register(app: App, ctx: Ctx) {
       email: b.email, codeHash: await codeHash(b.email, code), expiresAt: new Date(now + CODE_MINUTES * 60e3).toISOString(), tries: 0,
       sentAt: new Date(now).toISOString(), sentCount, windowStart: inWindow ? prev.windowStart : new Date(now).toISOString(),
     });
-    await mailerFor(c.env, tables).send(signInCodeMail(b.email, code, 'TampaTalent', CODE_MINUTES));
+    try { await mailerFor(c.env, tables).send(signInCodeMail(b.email, code, 'TampaTalent', CODE_MINUTES)); }
+    catch (e) {
+      // Nothing went out: put back what was there, so the person isn't made to wait for a code they never got.
+      if (prev) await tables.codes.put(prev); else await tables.codes.remove(b.email);
+      if (!(e instanceof MailError)) throw e;
+      console.error('sign-in email failed:', e.message);
+      return c.json({ error: 'mail_failed', message: "We couldn't send the email just now. Try again in a minute." }, 503);
+    }
     // The same answer whether or not an account exists; `known` only shapes the next screen for someone who has the inbox.
     return c.json({ sent: true, minutes: CODE_MINUTES });
   });
@@ -107,4 +114,14 @@ export function register(app: App, ctx: Ctx) {
 
   // The team reads the outbox while no email service is connected (dev and staging only: production refuses it).
   app.get('/api/admin/outbox', async (c) => c.json(await tables.outbox.recent(50)));
+  // Team → Health: which way email goes and how much of each free daily limit is used.
+  app.get('/api/admin/mail', async (c) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const sent = await tables.mailCounts.forDay(today);
+    const live = c.env?.MAIL_PROVIDER === 'live';
+    const services = Object.entries(DAILY_LIMIT)
+      .filter(([name]) => !live || (name === 'resend' ? c.env?.RESEND_API_KEY : c.env?.BREVO_API_KEY))
+      .map(([name, limit]) => ({ name, sent: sent[name] ?? 0, limit, warn: (sent[name] ?? 0) >= limit * WARN_AT }));
+    return c.json({ mode: live ? 'live' : 'outbox', day: today, services: live ? services : [] });
+  });
 }

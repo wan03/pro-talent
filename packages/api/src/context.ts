@@ -26,8 +26,13 @@ export interface Env {
   /** SHA-256 of the team key. When set, team accounts are entered only with the key, through a real session
    *  (a random token, kept hashed), never by naming the account. Unset in tests and local runs. */
   TEAM_KEY_SHA256?: string;
-  /** Where emails go. 'outbox' (the default) keeps them in the database for the team to read; production refuses it. */
-  MAIL_PROVIDER?: 'outbox';
+  /** Where emails go: 'live' sends through the services below; 'outbox' (the default) keeps them for the team to read, and production refuses it. */
+  MAIL_PROVIDER?: 'outbox' | 'live';
+  /** The sender, e.g. "TampaTalent <hello@example.com>"; its domain needs SPF and DKIM set up with both services. */
+  MAIL_FROM?: string;
+  /** Secrets for the email services; either one works alone, both back each other up. */
+  RESEND_API_KEY?: string;
+  BREVO_API_KEY?: string;
   /** Comma-separated emails that are team accounts when they sign in. A secret, never in the repo. */
   TEAM_EMAILS?: string;
 }

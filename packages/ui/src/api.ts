@@ -76,7 +76,7 @@ function sayText(e: unknown): string {
   if (paused) return `The site is paused for today and back at ${backAt(paused)}. Nothing you did is lost.`;
   const told = (e.data as { message?: string } | undefined)?.message;
   // Sign-in: the server's own words (they carry how long to wait).
-  if (told && ['wrong_code', 'code_locked', 'too_soon', 'needs_signup', 'bad_image'].includes(e.code)) return told;
+  if (told && ['wrong_code', 'code_locked', 'too_soon', 'needs_signup', 'bad_image', 'mail_failed'].includes(e.code)) return told;
   if (told && e.code === 'too_many' && e.status === 429) return told;
   if (e.code === 'payment_failed') return `${told ?? 'The payment did not go through.'} Nothing was charged. Try another card.`;
   return ({
@@ -147,6 +147,7 @@ export const get = {
   feedback: () => api<FeedbackNote[]>('/admin/feedback'),
   health: () => api<Health>('/admin/health'),
   audit: () => api<AuditEntry[]>('/admin/audit'),
+  mail: () => api<{ mode: 'live' | 'outbox'; day: string; services: { name: string; sent: number; limit: number; warn: boolean }[] }>('/admin/mail'),
   outbox: () => api<{ at: string; to: string; kind: string; subject: string; body: string }[]>('/admin/outbox'),
   ref: async (): Promise<Ref> => {
     const [meta, categories, cities, areas, venues] = await Promise.all([

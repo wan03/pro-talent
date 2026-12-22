@@ -58,6 +58,11 @@ export interface Tables {
     remove(email: string): Promise<void>;
   };
   /** Emails written but not sent anywhere: the stand-in until an email service is connected. Never used in production. */
+  /** How many emails each service sent on a day (UTC), against its free daily limit. */
+  mailCounts: {
+    bump(day: string, provider: string): Promise<void>;
+    forDay(day: string): Promise<Record<string, number>>;
+  };
   outbox: {
     add(m: OutboxRow): Promise<void>;
     /** Newest first. */
@@ -123,6 +128,11 @@ export class MemoryTables implements Tables {
     put: async (row: CodeRow) => { this.pendingCodes.set(row.email, { ...row }); },
     remove: async (email: string) => { this.pendingCodes.delete(email); },
   };
+  private readonly counts = new Map<string, number>();
+  mailCounts = {
+    bump: async (day: string, provider: string) => { const k = `${day}|${provider}`; this.counts.set(k, (this.counts.get(k) ?? 0) + 1); },
+    forDay: async (day: string) => Object.fromEntries([...this.counts].filter(([k]) => k.startsWith(`${day}|`)).map(([k, n]) => [k.split('|')[1]!, n])),
+  };
   private readonly mails: OutboxRow[] = [];
   outbox = {
     add: async (m: OutboxRow) => { this.mails.push(m); },
@@ -162,6 +172,9 @@ export const TABLE_MIGRATIONS: Migration[] = [
     'CREATE TABLE sign_in_code (email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at TEXT NOT NULL, tries INTEGER NOT NULL, sent_at TEXT NOT NULL, sent_count INTEGER NOT NULL, window_start TEXT NOT NULL) WITHOUT ROWID',
     'CREATE TABLE outbox (n INTEGER PRIMARY KEY, at TEXT NOT NULL, to_addr TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL)',
     'CREATE INDEX session_account ON session (account_id)',
+  ] },
+  { id: 6, name: 'emails sent per service per day', up: [
+    'CREATE TABLE mail_count (day TEXT NOT NULL, provider TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, provider)) WITHOUT ROWID',
   ] },
 ];
 
@@ -253,6 +266,12 @@ export class SqlTables implements Tables {
         c.email, c.codeHash, c.expiresAt, c.tries, c.sentAt, c.sentCount, c.windowStart);
     },
     remove: async (email: string) => { this.sql.exec('DELETE FROM sign_in_code WHERE email = ?', email); },
+  };
+  mailCounts = {
+    bump: async (day: string, provider: string) => {
+      this.sql.exec('INSERT INTO mail_count (day, provider, n) VALUES (?, ?, 1) ON CONFLICT (day, provider) DO UPDATE SET n = n + 1', day, provider);
+    },
+    forDay: async (day: string) => Object.fromEntries(this.sql.exec<{ provider: string; n: number }>('SELECT provider, n FROM mail_count WHERE day = ?', day).toArray().map((r) => [r.provider, r.n])),
   };
   outbox = {
     add: async (m: OutboxRow) => { this.sql.exec('INSERT INTO outbox (at, to_addr, kind, subject, body) VALUES (?, ?, ?, ?, ?)', m.at, m.to, m.kind, m.subject, m.body); },
