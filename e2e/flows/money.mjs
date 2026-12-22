@@ -2,7 +2,7 @@
 // (a declined card first, then one that works, after agreeing to the cancellation terms), the DJ marks it done
 // and adds a bank, the team moves the test clock past the hold, and the money is released. The ledger and the
 // processor still agree at the end.
-import { apiAs, ok, people, same, until } from '../lib.mjs';
+import { apiAs, book, ok, people, same, until } from '../lib.mjs';
 
 export const name = 'money';
 
@@ -13,8 +13,7 @@ export async function run({ env, browser, page }) {
   const dj = (await call(hirer.id, `/search?category=club-dj&${near}`)).results[0];
   const prof = await call(hirer.id, `/profiles/${dj.handle}?${near}`);
   const svc = prof.services.find((x) => x.packages.length);
-  const day = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10);
-  const bk = await call(hirer.id, `/bookings?${near}`, { json: { providerHandle: dj.handle, serviceId: svc.id, packageId: svc.packages[0].id, eventDate: day, startTime: '20:00', address: '1600 E 7th Ave, Tampa' } });
+  const bk = await book(call, hirer.id, { providerHandle: dj.handle, serviceId: svc.id, packageId: svc.packages[0].id, startTime: '20:00', address: '1600 E 7th Ave, Tampa' });
   const owner = all.find((a) => a.profiles.includes(dj.handle));
   await call(owner.id, `/bookings/${bk.id}/accept`, { json: {} });
 

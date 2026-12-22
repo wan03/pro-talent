@@ -10,6 +10,8 @@ export const CHROME = process.env.CHROME ?? '/usr/bin/google-chrome';
 export const SIZES = { desk: { viewport: { width: 1280, height: 900 }, colorScheme: 'light' }, phone: { viewport: { width: 390, height: 844 }, colorScheme: 'dark' } };
 
 export class Failure extends Error {}
+/** A day 30 to 330 days ahead, so runs against the same stack don't book the same talent on the same day twice. */
+export const laterDay = () => new Date(Date.now() + (30 + Math.floor(Math.random() * 300)) * 864e5).toISOString().slice(0, 10);
 export function ok(cond, what) { if (!cond) throw new Failure(what); }
 export function same(got, want, what) { if (got !== want) throw new Failure(`${what}: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`); }
 
@@ -22,13 +24,23 @@ export async function until(fn, what, ms = 10_000) {
   throw new Failure(`timed out waiting for ${what}${last instanceof Error ? ` (${last.message})` : ''}`);
 }
 
+/** Request a booking on a later day, trying another day when the talent is already busy (demo talent have bookings). */
+export async function book(call, who, body, near = 'near=27.9506,-82.4572') {
+  for (let i = 0; i < 8; i++) {
+    const r = await call(who, `/bookings?${near}`, { json: { ...body, eventDate: laterDay() }, allow: true });
+    if (r?.error !== 'date_busy') { ok(r?.id, `booking request: ${JSON.stringify(r)}`); return r; }
+  }
+  throw new Failure('no free day found in 8 tries');
+}
+
 /** The test's API helper: calls the API directly as a demo person. */
 export function apiAs(env) {
   const call = async (who, path, init = {}) => {
     const headers = { ...(who ? { 'x-demo-account': who } : {}), ...(init.json !== undefined ? { 'content-type': 'application/json' } : {}) };
-    const r = await fetch(`${env.api}/api${path}`, { method: init.method ?? (init.json !== undefined ? 'POST' : 'GET'), headers, body: init.json !== undefined ? JSON.stringify(init.json) : undefined });
+    const method = init.method ?? (init.json !== undefined ? 'POST' : 'GET');
+    const r = await fetch(`${env.api}/api${path}`, { method, headers, body: init.json !== undefined ? JSON.stringify(init.json) : undefined });
     const body = await r.json().catch(() => null);
-    if (!r.ok && !init.allow) throw new Failure(`${init.method ?? 'GET'} ${path} → ${r.status} ${JSON.stringify(body)}`);
+    if (!r.ok && !init.allow) throw new Failure(`${method} ${path} → ${r.status} ${JSON.stringify(body)}`);
     return body;
   };
   return call;
@@ -48,7 +60,8 @@ export async function people(env) {
 export async function codeFor(env, email, since = 0) {
   const { admin } = await people(env);
   const mail = await until(async () => (await apiAs(env)(admin.id, '/admin/outbox'))
-    .find((m) => m.to === email.toLowerCase() && Date.parse(m.at) >= since - 1000), `a code for ${email}`);
+    .find((m) => m.to === email.toLowerCase() && Date.parse(m.at) >= since - 1000),
+    `a code for ${email} (none came: if this stack has sent more than 20 codes this hour or 50 today from this machine, the per-network limit stopped it; run on a fresh stack)`);
   return /\b(\d{6})\b/.exec(mail.body)[1];
 }
 
