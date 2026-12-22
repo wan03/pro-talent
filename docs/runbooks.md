@@ -45,6 +45,24 @@ written per day. Past it, Cloudflare refuses until 00:00 UTC (7 PM Eastern, 8 PM
 *Tried:* here. The 503 and its time are tested (`paused.test.ts`). In the browser, with the API answering
 `paused`: the page and its wording, axe clean on a desktop and a phone, and it opened by itself when the time came.
 
+## Releasing
+
+How a release goes, so a bad one is quick to spot and undo:
+
+1. **Staging first.** On GitHub: Actions → *Deploy* → Run workflow → `staging`, from `main`. It runs every CI check,
+   then `scripts/deploy.mjs`: builds, checks the production bundle has no demo parts, deploys the API and then the
+   site, each version tagged with the commit (`wrangler deployments list` shows it), and checks the site answers.
+   Walk the change on staging.
+2. **Then production,** the same way with `production`. It waits for the repository owner's approval in GitHub before it runs.
+   Production deploys only from CI: the script refuses one from a laptop.
+3. **Database changes** run when the new API first starts, after the database marks a restore point (Team → Health →
+   Backups shows it), so there is always a point from just before the change.
+4. **Ship a Durable Object class change alone** (see below): a rollback can't cross one.
+
+*Tried:* here, as a dry run (`node scripts/deploy.mjs staging --dry-run`, the same for production): both Workers
+bundle, the production API has no demo parts, and the script refuses uncommitted changes and production outside
+CI. *For real:* waits on the GitHub repo and the staging Workers.
+
 ## A bad deploy
 
 **Signs:** right after a deploy, pages fail or errors jump, a main path breaks (sign-in, booking, paying), or people
@@ -52,7 +70,7 @@ write in.
 
 1. **Roll back first, investigate after (Cloudflare).** In the broken Worker's folder:
    ```sh
-   npx wrangler deployments list --env production    # the last 10, newest first, with their version ids
+   npx wrangler deployments list --env production    # the last 10, newest first: version ids, each tagged with its commit
    npx wrangler rollback <version-id> --env production --message "why"   # the version before the bad one
    ```
    Or in the dashboard: Workers & Pages → the Worker → Deployments → ⋯ → Rollback. It takes effect at once,

@@ -1,0 +1,46 @@
+# Releases (ENV-3): started by hand from the Actions tab, from main only. Every CI check runs first; then
+# scripts/deploy.mjs deploys the API and the Pro gate, each version tagged with the commit, and checks the site
+# answers. Production runs in the "production" environment, which needs the repository owner's approval for each run (a required
+# reviewer, set in the repository's settings). Rollback: docs/runbooks.md, "A bad deploy".
+name: Deploy
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: deploy-${{ inputs.target }}
+  cancel-in-progress: false # never stop a deploy halfway
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+  deploy:
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.target }}
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      # Pinned to exact commits: actions/checkout v7.0.1, actions/setup-node v7.2.0.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Deploy and check
+        run: node scripts/deploy.mjs "$TARGET"
+        env:
+          TARGET: ${{ inputs.target }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SITE_URL: ${{ vars.SITE_URL }}

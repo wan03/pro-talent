@@ -6,10 +6,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call: # the Deploy workflow runs every check first
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }} # a Deploy calling these checks has its own group
   cancel-in-progress: true
 jobs:
   checks:
