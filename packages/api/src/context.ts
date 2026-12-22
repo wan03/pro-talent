@@ -1,0 +1,348 @@
+// What every route shares: the store, the money service, the viewer and the helpers that shape records for the API.
+// createApp builds one context; each module in routes/ registers its routes over it.
+import { Hono, type Context } from 'hono';
+import { getCookie } from 'hono/cookie';
+import {
+  DEFAULT_RADIUS_MI, TAMPA, accessFor, parsePoint, type Booking, type Point, type ProfileCard, type ProfileFull,
+  type ViewerSource, type FeaturedOption, type NotificationKind, type FunnelRow, FEATURED_SLOTS_PER_CATEGORY,
+  FEATURED_WEEK_CENTS, dollars, type LessonClass, cancelPolicy, type CancelTerms, type Deal, type BookingMoney, type PaymentView,
+  type PayoutView, type Plan,
+} from '@tt/contract';
+import {
+  FakeProcessor, Money, MoneyError, FakeError, RELEASE_HOURS, type MethodInput, type MoneyNotice, type PaymentRec,
+  type PayoutRec, type TestCardNumber,
+} from '@tt/payments';
+import type { z } from 'zod';
+import { nextId, type Account, type BookingRec, type ClassRec, type EventRow, type ProfileRec, type Store } from './store.ts';
+import { MemoryTables, type Tables } from './db/tables.ts';
+import { MemoryFeedbackStore, type FeedbackStore } from './feedback.ts';
+
+export interface Env {
+  LOCAL_RADIUS_MI?: string;
+  /** Which money world this server is in. This API runs only the fake processor for now, so it refuses 'production'. */
+  MONEY_ENV?: 'production' | 'preview' | 'development';
+  /** Tester feedback's own SQLite database (a Durable Object). Tests pass a store instead. */
+  FEEDBACK?: DurableObjectNamespace<import('./do.ts').FeedbackDO>;
+  /** SHA-256 of the team key. When set, team accounts are entered only with the key, through a real session
+   *  (a random token, kept hashed), never by naming the account. Unset in tests and local runs. */
+  TEAM_KEY_SHA256?: string;
+}
+
+export interface AppOptions {
+  /** Where feedback goes: a store (tests), or one picked from the Worker's bindings. */
+  feedback?: FeedbackStore | ((env: Env) => FeedbackStore);
+  /** The team's "reset the demo": the database host rebuilds everything. Not offered when absent. */
+  onReset?: () => Promise<void> | void;
+  /** Records kept in real tables (events, uploads…). Default: the store's own arrays. */
+  tables?: Tables;
+  /** Team → Health: database use today against the free plan's limits. Not offered when absent. */
+  health?: () => unknown;
+}
+
+export type App = Hono<{ Bindings: Env }>;
+
+export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
+  const { feedback: feedbackStore = new MemoryFeedbackStore(), onReset, tables: given, health } = 'list' in opts ? { feedback: opts as FeedbackStore, onReset: undefined, tables: undefined, health: undefined } : opts;
+  const s = store;
+  const tables: Tables = given ?? new MemoryTables(s);
+  const radius = (c: Context<{ Bindings: Env }>) => Number(c.env?.LOCAL_RADIUS_MI ?? DEFAULT_RADIUS_MI) || DEFAULT_RADIUS_MI;
+
+  // ---------- money (fake processor: test mode only) ----------
+  const clock = () => Date.now() + (s.clockMs ?? 0);
+  const fake = new FakeProcessor(clock);
+  const money = new Money({
+    payments: fake, payouts: fake, now: clock,
+    onPlan: (accountId, plan, on) => { const a = s.accounts.get(accountId); if (a) { if (on) a.plans.add(plan as Plan['code']); else a.plans.delete(plan as Plan['code']); } },
+    notify: (n) => moneyNotice(n),
+  });
+  s.money = money;
+  s.fake = fake;
+
+  // ---------- who and where is the viewer ----------
+  // A session cookie (tt_s) names an account through the session table. The prototype's own way, naming the account
+  // in a cookie or header, still works for everyone else, but not for team accounts once a team key is set.
+  const teamLocked = (c: Context<{ Bindings: Env }>) => !!c.env?.TEAM_KEY_SHA256;
+  const teamKeyOk = async (c: Context<{ Bindings: Env }>, key: string | undefined | null) =>
+    !!key && !!c.env?.TEAM_KEY_SHA256 && sameText(await sha256Hex(key), c.env.TEAM_KEY_SHA256);
+  const viewers = new WeakMap<Request, Account | null>();
+  const namedAccount = (c: Context): Account | null => {
+    const id = c.req.header('x-demo-account') ?? getCookie(c, 'tt_demo');
+    return (id && s.accounts.get(id)) || null;
+  };
+  const viewerAccount = (c: Context): Account | null => (viewers.has(c.req.raw) ? viewers.get(c.req.raw)! : namedAccount(c));
+  const viewerPoint = (c: Context): { point: Point; source: ViewerSource } => {
+    const o = parsePoint(c.req.query('near'));
+    if (o) return { point: o, source: 'override' };
+    const d = parsePoint(c.req.header('x-viewer-point'));
+    if (d) return { point: d, source: 'device' };
+    const cf = (c.req.raw as unknown as { cf?: { latitude?: string; longitude?: string } }).cf;
+    if (cf?.latitude && cf.longitude) return { point: { lat: Number(cf.latitude), lng: Number(cf.longitude) }, source: 'ip' };
+    // Behind the app's database object, the Worker passes Cloudflare's guess along as a header.
+    const fwd = parsePoint(c.req.header('x-cf-point'));
+    if (fwd) return { point: fwd, source: 'ip' };
+    const a = viewerAccount(c);
+    if (a?.homePoint) return { point: a.homePoint, source: 'home' };
+    return { point: TAMPA, source: 'default' };
+  };
+  const hasPassport = (a: Account | null) => !!a && (a.plans.has('passport') || a.plans.has('business'));
+  const ownerHasPassport = (p: ProfileRec) => hasPassport(s.accounts.get(p.ownerAccountId) ?? null);
+  const cityCenter = (id: string) => s.cities.find((x) => x.id === id)!.center;
+
+  const accessOf = (c: Context<{ Bindings: Env }>, p: ProfileRec) => accessFor({
+    viewer: viewerPoint(c).point, viewerHasPassport: hasPassport(viewerAccount(c)),
+    profilePoint: p.point, profileTravelPoints: p.travel.willTravelCityIds.map(cityCenter),
+    profileHasPassport: ownerHasPassport(p), radiusMi: radius(c),
+  });
+
+  // ---------- shaping ----------
+  /** A category and every category under it, from this store's own tree (the team can edit it). */
+  const descendants = (id: string): Set<string> => {
+    const out = new Set([id]);
+    for (let grew = true; grew;) { grew = false; for (const x of s.categories) if (x.parentId && out.has(x.parentId) && !out.has(x.id)) { out.add(x.id); grew = true; } }
+    return out;
+  };
+  /** Today in Tampa (YYYY-MM-DD): dates on this site are Tampa days, so UTC's would roll over at 7 pm here. */
+  const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  /** A deal counts only between its start and end days (inclusive). */
+  const dealLive = (d: Deal, day = today()) => d.startsOn <= day && (!d.endsOn || d.endsOn >= day);
+  const liveDealsOf = (profileId: string) => s.deals.filter((x) => x.profileId === profileId && dealLive(x));
+  const fmtDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const liveSlot = (f: { endsOn?: string }) => !f.endsOn || f.endsOn >= today();
+  const servicesOf = (pid: string) => s.services.filter((x) => x.profileId === pid);
+  const card = (c: Context<{ Bindings: Env }>, p: ProfileRec, opts: { lessons?: boolean } = {}): ProfileCard => {
+    const svcs = servicesOf(p.id);
+    const revs = s.reviews.filter((r) => r.profileId === p.id);
+    // "From" is about what you came for: a $40 class seat isn't what a DJ's night costs, and the other way round.
+    const forThis = svcs.filter((x) => (opts.lessons ? x.kind === 'lesson' : x.kind !== 'lesson'));
+    const prices = (forThis.length ? forThis : svcs).map((x) => x.fromCents).filter((x) => x > 0);
+    const { access, distanceMi: d } = accessOf(c, p);
+    return {
+      id: p.id, handle: p.handle, kind: p.kind, name: p.name, headline: p.headline, cityId: p.cityId, areaId: p.areaId,
+      categoryIds: [...new Set(svcs.map((x) => x.categoryId))],
+      fromCents: prices.length ? Math.min(...prices) : null,
+      rating: revs.length ? Math.round((revs.reduce((a, r) => a + r.stars, 0) / revs.length) * 10) / 10 : null,
+      reviewCount: revs.length, recommendationCount: s.recommendations.filter((r) => r.profileId === p.id).length,
+      distanceMi: Math.round(d * 10) / 10, access, featured: s.featured.some((f) => f.profileId === p.id && liveSlot(f)),
+      hasDeal: liveDealsOf(p.id).length > 0, verified: p.verified, avatarUrl: p.avatarUrl, seed: p.seed,
+      teaches: svcs.some((x) => x.kind === 'lesson'),
+    };
+  };
+  const byHandle = (h: string) => [...s.profiles.values()].find((p) => p.handle === h && p.status !== 'hidden');
+  const visible = () => [...s.profiles.values()].filter((p) => p.status !== 'hidden');
+
+  const bad = (c: Context, issues: unknown) => c.json({ error: 'invalid', issues }, 400);
+  async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T> | Response> {
+    let raw: unknown;
+    try { raw = await c.req.json(); } catch { return bad(c, 'body must be JSON'); }
+    const r = schema.safeParse(raw);
+    return r.success ? r.data : bad(c, r.error.issues);
+  }
+  const needAccount = (c: Context) => viewerAccount(c) ?? null;
+  const slugify = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+  // ---------- editing your own profiles ----------
+  // Every route that edits a profile checks, through owned(), that it belongs to the signed-in account.
+  const owned = (c: Context, handle: string): ProfileRec | Response => {
+    const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
+    const p = byHandle(handle); if (!p) return c.json({ error: 'not_found' }, 404);
+    return p.ownerAccountId === a.id ? p : c.json({ error: 'not_your_profile' }, 403);
+  };
+
+  // ---------- profiles ----------
+  const fullOf = (c: Context<{ Bindings: Env }>, p: ProfileRec): ProfileFull => ({
+    ...card(c, p), about: p.about, services: servicesOf(p.id), travel: p.travel, portfolio: s.portfolio.filter((x) => x.profileId === p.id),
+    // Owners see their ended and future deals too (to manage them); everyone else only the live ones.
+    deals: viewerAccount(c)?.id === p.ownerAccountId ? s.deals.filter((x) => x.profileId === p.id) : liveDealsOf(p.id), rentals: s.rentals.filter((x) => x.profileId === p.id),
+    hasPassport: ownerHasPassport(p), cancelPolicy: cancelPolicy(p.cancelPolicy).code,
+    classes: s.classes.filter((x) => x.profileId === p.id && x.status === 'open' && x.date >= today()).sort((x, y) => (x.date + x.startTime).localeCompare(y.date + y.startTime)).map(classOut),
+  });
+
+  // Featured: up to FEATURED_SLOTS_PER_CATEGORY live spots per subcategory in the profile's home city.
+  const featuredOptions = (p: ProfileRec): FeaturedOption[] => {
+    const cats = [...new Set(servicesOf(p.id).map((x) => x.categoryId))];
+    return cats.map((categoryId) => {
+      const here = s.featured.filter((f) => f.categoryId === categoryId && f.cityId === p.cityId && liveSlot(f));
+      const m = here.find((f) => f.profileId === p.id);
+      const cat = s.categories.find((x) => x.id === categoryId); const parent = cat?.parentId ? s.categories.find((x) => x.id === cat.parentId) : undefined;
+      return { categoryId, categoryName: cat ? (parent ? `${parent.name}: ${cat.name}` : cat.name) : categoryId, cityId: p.cityId,
+        taken: here.length, slots: FEATURED_SLOTS_PER_CATEGORY, weekCents: FEATURED_WEEK_CENTS,
+        mine: m ? { endsOn: m.endsOn ?? '', position: m.position } : null };
+    });
+  };
+  const featuredPending = new Map<string, { profileId: string; categoryId: string; weeks: number }>();
+  /** Give a paid-for featured spot. If it filled up meanwhile, the payment goes back. */
+  const applyFeatured = async (profileId: string, categoryId: string, weeks: number, paid: PaymentRec) => {
+    const p = s.profiles.get(profileId)!;
+    const opt = featuredOptions(p).find((o) => o.categoryId === categoryId);
+    const add = (from: string) => { const d = new Date(`${from}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * weeks); return d.toISOString().slice(0, 10); };
+    const mine = s.featured.find((f) => f.profileId === p.id && f.categoryId === categoryId && f.cityId === p.cityId && liveSlot(f));
+    if (mine) mine.endsOn = add(mine.endsOn ?? today());
+    else if (!opt || opt.taken >= opt.slots) { await money.refund(paid.id, money.remaining(paid), 'featured spot was taken meanwhile'); }
+    else {
+      const used = new Set(s.featured.filter((f) => f.categoryId === categoryId && f.cityId === p.cityId && liveSlot(f)).map((f) => f.position));
+      let position = 1; while (used.has(position)) position++;
+      s.featured.push({ profileId: p.id, categoryId, cityId: p.cityId, position, endsOn: add(today()) });
+    }
+    return featuredOptions(p);
+  };
+
+  // ---------- availability ----------
+  // A lesson takes an hour, not the day: lessons and classes don't block a day for other work.
+  const bookedDates = (pid: string) => new Set([...s.bookings.values()].filter((b) => b.providerProfileId === pid && b.kind !== 'lesson' && ['accepted', 'confirmed'].includes(b.status)).map((b) => b.eventDate));
+  const manualDates = (pid: string) => new Set(s.busy.filter((x) => x.profileId === pid).map((x) => x.date));
+  const isBusy = (pid: string, d: string) => manualDates(pid).has(d) || bookedDates(pid).has(d);
+
+  /** A profile's cancellation terms as they stand now. */
+  const termsOf = (p: ProfileRec): CancelTerms => { const x = cancelPolicy(p.cancelPolicy); return { code: x.code, fullRefundDays: x.fullRefundDays, lateKeepPct: x.lateKeepPct }; };
+  const bookingOut = (b: BookingRec): Booking => {
+    const { requesterAccountId, quantity: _q, seed: _s, trip: _t, ...rest } = b;
+    const p = s.profiles.get(b.providerProfileId)!;
+    const svc = s.services.find((x) => x.id === b.serviceId);
+    return {
+      ...rest, requesterName: s.accounts.get(requesterAccountId)?.displayName ?? 'Someone',
+      providerName: p.name, providerHandle: p.handle, serviceTitle: svc?.title ?? '',
+      packageName: svc?.packages.find((x) => x.id === b.packageId)?.name ?? null,
+      kind: svc?.kind ?? 'gig', lessons: b.lessons ?? null, classId: b.classId ?? null,
+      cancelTerms: svc?.kind === 'lesson' ? null : (b.cancelTerms ?? termsOf(p)),
+    };
+  };
+  const payView = (p: PaymentRec): PaymentView => ({
+    id: p.id, purpose: p.purpose, description: p.description, status: p.status, amountCents: p.amountCents,
+    refundedCents: p.refunded.talentCents + p.refunded.revenueCents + p.refunded.tripCents,
+    card: p.card, failure: p.failure, createdAt: p.createdAt, livemode: p.livemode,
+  });
+  const payoutView = (po: PayoutRec): PayoutView => ({ id: po.id, bookingId: po.bookingId, amountCents: po.amountCents, label: po.label, status: po.status, releaseAt: po.releaseAt, paidAt: po.paidAt, holdReason: po.holdReason, reversedCents: po.reversedCents });
+  const bookingMoney = (b: BookingRec, role: 'requester' | 'provider'): BookingMoney | null => {
+    const p = money.paymentFor('booking', b.id); const po = money.payoutFor(b.id);
+    if (!p && !po) return null;
+    // The talent sees the amounts, never the client's card.
+    const pv = p ? (role === 'requester' ? payView(p) : { ...payView(p), card: null }) : null;
+    const parts = money.payoutsFor(b.id);
+    // Until the teacher is paid for a lesson, the student can say it went wrong (gigs: once it's done).
+    const reportable = parts.some((x) => x.status === 'scheduled') && (b.status === 'completed' || (!!b.lessons && b.status === 'confirmed'));
+    return { payment: pv, payout: po ? payoutView(po) : null, payouts: parts.map(payoutView), canReportProblem: role === 'requester' && reportable };
+  };
+  const bookingFor = (b: BookingRec, role: 'requester' | 'provider'): Booking & { role: string } => ({ ...bookingOut(b), money: bookingMoney(b, role), role });
+  /** Tell an account something happened; never tell people about their own actions. */
+  const notify = (accountId: string | null | undefined, actor: string | null, kind: NotificationKind, text: string, link: string) => {
+    if (!accountId || accountId === actor) return;
+    void tables.notes.add({ id: nextId(s, 'nt'), accountId, kind, text, link, at: new Date().toISOString(), read: false });
+  };
+  const sysMsg = (threadId: string, body: string) => void tables.messages.add({ id: nextId(s, 'msg'), threadId, authorAccountId: null, body, kind: 'system', at: new Date().toISOString() });
+
+  const myBooking = (c: Context, id: string) => {
+    const a = viewerAccount(c); const b = s.bookings.get(id);
+    if (!a || !b) return null;
+    const provider = s.profiles.get(b.providerProfileId)!;
+    const role = b.requesterAccountId === a.id ? 'requester' : provider.ownerAccountId === a.id ? 'provider' : null;
+    return role ? { a, b, role } as const : null;
+  };
+
+  // ---------- paying ----------
+  const methodOf = (b: { card?: string; token?: string }): MethodInput | Response => {
+    if (b.token) return new Response(JSON.stringify({ error: 'test_mode', message: 'This server takes only test cards.' }), { status: 400, headers: { 'content-type': 'application/json' } });
+    return { kind: 'test_card', card: b.card as TestCardNumber };
+  };
+  const moneyFail = (c: Context, e: unknown) => {
+    if (e instanceof MoneyError || e instanceof FakeError) return c.json({ error: e.code, message: e.message }, 400);
+    throw e;
+  };
+  const paymentResult = (c: Context, rec: PaymentRec, extra: Record<string, unknown> = {}) =>
+    rec.status === 'failed'
+      ? c.json({ error: 'payment_failed', message: rec.failure, payment: payView(rec), ...extra }, 402)
+      : c.json({ payment: payView(rec), ...extra });
+  const confirmPaid = (b: BookingRec, payer: Account) => {
+    if (b.status !== 'accepted') return;
+    b.status = 'confirmed';
+    const prov = s.profiles.get(b.providerProfileId)!;
+    if (b.classId) {
+      sysMsg(b.threadId, `Paid ${dollars(b.price!.totalCents)}. The seat is held; ${prov.name} is paid after the class.`);
+      notify(prov.ownerAccountId, payer.id, 'booking', `${payer.displayName} took ${b.quantity > 1 ? `${b.quantity} seats` : 'a seat'} in your class on ${fmtDay(b.eventDate)}`, `/bookings/${b.id}`);
+    } else if (b.lessons && b.lessons.total > 1) {
+      sysMsg(b.threadId, `Paid ${dollars(b.price!.totalCents)} and confirmed. The money is held, and ${prov.name} is paid for each lesson after it's marked done.`);
+      notify(prov.ownerAccountId, payer.id, 'booking', `${payer.displayName} paid for ${b.lessons.total} lessons. You're paid for each one ${RELEASE_HOURS} hours after you mark it done.`, `/bookings/${b.id}`);
+    } else {
+      sysMsg(b.threadId, `Paid ${dollars(b.price!.totalCents)} and confirmed. The money is held until the job is done.`);
+      notify(prov.ownerAccountId, payer.id, 'booking', `${payer.displayName} paid and confirmed ${fmtDay(b.eventDate)}. You're paid ${RELEASE_HOURS} hours after you mark it done.`, `/bookings/${b.id}`);
+    }
+  };
+  const seatHolders = (classId: string, st: BookingRec['status'][]) => [...s.bookings.values()].filter((b) => b.classId === classId && st.includes(b.status));
+  const seatsLeft = (x: ClassRec) => x.seats - seatHolders(x.id, ['confirmed', 'completed']).reduce((a, b) => a + b.quantity, 0);
+  const classOut = (x: ClassRec): LessonClass => {
+    const svc = s.services.find((k) => k.id === x.serviceId); const pkg = svc?.packages.find((k) => k.id === x.packageId);
+    return { id: x.id, profileId: x.profileId, serviceId: x.serviceId, packageId: x.packageId, date: x.date, startTime: x.startTime, place: x.place,
+      durationMin: pkg?.durationMin ?? null, seats: x.seats, seatsTaken: x.seats - seatsLeft(x), priceCents: pkg?.priceCents ?? 0, status: x.status, title: pkg?.name ?? svc?.title ?? 'Class' };
+  };
+
+  // ---------- money: the rest ----------
+  const admins = () => [...s.accounts.values()].filter((x) => x.isAdmin);
+  const bookingOfPayment = (p: PaymentRec) => (p.purpose === 'booking' ? s.bookings.get(p.refId) : undefined);
+  function moneyNotice(n: MoneyNotice) {
+    if (n.kind === 'payout_paid') {
+      const b = s.bookings.get(n.payout.bookingId); const prov = s.profiles.get(n.payout.profileId);
+      const what = n.payout.label ? ` for ${n.payout.label.toLowerCase()}` : '';
+      if (b) sysMsg(b.threadId, `${prov?.name ?? 'The talent'} was paid ${dollars(n.payout.amountCents)}${what}.`);
+      notify(prov?.ownerAccountId, null, 'booking', `You were paid ${dollars(n.payout.amountCents)}${what || (b ? ` for ${fmtDay(b.eventDate)}` : '')}`, b ? `/bookings/${b.id}` : '/');
+    } else if (n.kind === 'renewal_failed') {
+      notify(n.sub.accountId, null, 'booking', `Your ${n.sub.plan} renewal didn't go through, so it's off. Start it again any time.`, '/plans');
+    } else {
+      const b = bookingOfPayment(n.payment); const prov = b && s.profiles.get(b.providerProfileId);
+      const what = n.kind === 'dispute_opened'
+        ? `The client's bank reversed the payment${b ? ` for ${fmtDay(b.eventDate)}` : ''} (a chargeback). ${b ? 'Your pay is on hold while we answer it.' : ''}`
+        : `The chargeback${b ? ` for ${fmtDay(b.eventDate)}` : ''} was ${n.dispute.status}.`;
+      if (prov) notify(prov.ownerAccountId, null, 'booking', what, `/bookings/${b!.id}`);
+      for (const x of admins()) notify(x.id, null, 'booking', `Chargeback ${n.kind === 'dispute_opened' ? 'opened' : n.dispute.status}: ${dollars(n.dispute.amountCents)}, ${n.dispute.reason}`, '/money');
+    }
+  }
+
+  // ---------- business tier: shortlists ----------
+  const business = (c: Context): Account | Response => {
+    const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
+    return a.plans.has('business') ? a : c.json({ error: 'business_required' }, 402);
+  };
+  // Count sessions, not clicks: each session's events, its front end and the invite it arrived with.
+  const funnel = (events: EventRow[], keep: (e: { frontend: string; sessionId: string; invite?: string }) => boolean): FunnelRow => {
+    const by = new Map<string, Set<string>>();
+    const talent = new Set<string>();
+    for (const e of events) {
+      if (!keep(e)) continue;
+      const k = `${e.frontend}|${e.sessionId}`;
+      if (!by.has(e.name)) by.set(e.name, new Set());
+      by.get(e.name)!.add(k);
+      if (e.name === 'signup' && e.props?.talent) talent.add(k);
+    }
+    const n = (x: string) => by.get(x)?.size ?? 0;
+    const visits = n('visit');
+    return { visits, searches: n('search'), profileViews: n('profile_view'), signups: n('signup'), talentSignups: talent.size, bookingRequests: n('booking_request'),
+      talentPer100: visits ? Math.round((talent.size / visits) * 1000) / 10 : 0 };
+  };
+  const needAdmin = (c: Context) => {
+    const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
+    return a.isAdmin ? a : c.json({ error: 'admin_only' }, 403);
+  };
+
+  return {
+    feedbackStore, onReset, given, health, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
+    viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
+    fmtDay, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,
+    featuredPending, applyFeatured, bookedDates, manualDates, isBusy, termsOf, bookingOut, payView, payoutView, bookingMoney,
+    bookingFor, notify, sysMsg, myBooking, methodOf, moneyFail, paymentResult, confirmPaid, seatHolders, seatsLeft, classOut,
+    admins, bookingOfPayment, moneyNotice, business, funnel, needAdmin,
+  };
+}
+
+export type Ctx = ReturnType<typeof makeContext>;
+
+export async function sha256Hex(text: string) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+/** Compares without stopping at the first difference, so timing doesn't leak how much matched. */
+export function sameText(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let x = 0;
+  for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return x === 0;
+}
+/** 256 random bits, as hex. */
+export function randomToken() { return [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join(''); }

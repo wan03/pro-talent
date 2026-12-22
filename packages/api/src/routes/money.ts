@@ -1,0 +1,167 @@
+// Money: payment mode, bank checks, problems, payouts, the money page, subscriptions and the team money tools.
+import {
+  SubscribeSchema, BankCheckSchema, BankSchema, ProblemSchema, ClockSchema, PayoutActionSchema, DisputeDecisionSchema, dollars,
+  CANCEL_POLICIES, REFUND_FEE_ON_CLIENT_CANCEL, type AdminMoney, type MoneyPage, type PaymentsMode, type PayoutsPage, type Plan,
+} from '@tt/contract';
+import { LESSON_CANCEL_HOURS, RELEASE_HOURS, TEST_BANK, TEST_CARDS, type PayoutRec } from '@tt/payments';
+import { nextId, type ProfileRec } from '../store.ts';
+import { type App, type Ctx } from '../context.ts';
+
+export function register(app: App, ctx: Ctx) {
+  const { s, tables, clock, fake, money, fmtDay, body, needAccount, owned, featuredPending, applyFeatured, payView,
+    payoutView, bookingFor, notify, sysMsg, myBooking, methodOf, moneyFail, paymentResult, confirmPaid, admins, needAdmin } = ctx;
+  app.get('/api/payments/mode', (c) => c.json({
+    livemode: money.livemode, provider: money.providerName,
+    testCards: money.livemode ? [] : Object.entries(TEST_CARDS).map(([number, t]) => ({ number, label: t.label, brand: t.brand })),
+    testBank: money.livemode ? null : { ...TEST_BANK }, releaseHours: RELEASE_HOURS, cancelPolicies: Object.values(CANCEL_POLICIES), refundFeeOnClientCancel: REFUND_FEE_ON_CLIENT_CANCEL, lessonCancelHours: LESSON_CANCEL_HOURS,
+  } satisfies PaymentsMode));
+
+  // The payer's bank asked them to confirm (the fake processor's stand-in for 3-D Secure).
+  app.post('/api/payments/:id/bank-check', async (c) => {
+    const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
+    const rec = money.payments.get(c.req.param('id'));
+    if (!rec || rec.payerId !== a.id) return c.json({ error: 'not_found' }, 404);
+    const b = await body(c, BankCheckSchema); if (b instanceof Response) return b;
+    await money.finishBankCheck(rec.id, b.approve);
+    const extra: Record<string, unknown> = {};
+    if (rec.purpose === 'booking') {
+      const bk = s.bookings.get(rec.refId)!;
+      if (rec.status === 'paid') confirmPaid(bk, a);
+      extra.booking = bookingFor(bk, 'requester');
+    } else if (rec.purpose === 'subscription') {
+      money.activateAfterCheck(rec); extra.plans = [...a.plans];
+    } else {
+      const f = featuredPending.get(rec.id); featuredPending.delete(rec.id);
+      if (f && rec.status === 'paid') extra.options = await applyFeatured(f.profileId, f.categoryId, f.weeks, rec);
+    }
+    return paymentResult(c, rec, extra);
+  });
+
+  app.post('/api/bookings/:id/problem', async (c) => {
+    const m = myBooking(c, c.req.param('id') ?? '');
+    if (!m) return c.json({ error: 'not_found' }, 404);
+    if (m.role !== 'requester') return c.json({ error: 'not_allowed' }, 403);
+    const b = await body(c, ProblemSchema); if (b instanceof Response) return b;
+    try { money.reportProblem(m.b.id); } catch (e) { return moneyFail(c, e); }
+    const prov = s.profiles.get(m.b.providerProfileId)!;
+    sysMsg(m.b.threadId, `${m.a.displayName} reported a problem. The payment is on hold while the team looks at it.`);
+    void tables.messages.add({ id: nextId(s, 'msg'), threadId: m.b.threadId, authorAccountId: m.a.id, body: b.note, kind: 'text', at: new Date().toISOString() });
+    notify(prov.ownerAccountId, m.a.id, 'booking', `${m.a.displayName} reported a problem with ${fmtDay(m.b.eventDate)}. Your pay waits while the team looks.`, `/bookings/${m.b.id}`);
+    for (const x of admins()) notify(x.id, m.a.id, 'booking', `Problem reported on a booking with ${prov.name}: "${b.note.slice(0, 80)}"`, '/money');
+    return c.json(bookingFor(m.b, 'requester'));
+  });
+
+  // Talent: getting paid.
+  const payoutsPage = async (p: ProfileRec): Promise<PayoutsPage> => {
+    const payee = await money.refreshPayee(p.id);
+    const mine = [...money.payouts.values()].filter((x) => x.profileId === p.id).sort((x, y) => y.id.localeCompare(x.id));
+    const sum = (st: PayoutRec['status']) => mine.filter((x) => x.status === st).reduce((a, x) => a + x.amountCents, 0);
+    return {
+      payee: payee ? { ready: payee.ready, bankLast4: payee.bankLast4 } : null,
+      payouts: mine.map((po) => {
+        const b = s.bookings.get(po.bookingId);
+        return { ...payoutView(po), serviceTitle: s.services.find((x) => x.id === b?.serviceId)?.title ?? '', eventDate: b?.eventDate ?? '', clientName: s.accounts.get(b?.requesterAccountId ?? '')?.displayName ?? '' };
+      }),
+      totals: { waiting: sum('waiting_for_job'), scheduled: sum('scheduled'), onHold: sum('on_hold'), paid: sum('paid') },
+    };
+  };
+  app.get('/api/me/profiles/:handle/payouts', async (c) => {
+    const p = owned(c, c.req.param('handle')); if (p instanceof Response) return p;
+    return c.json(await payoutsPage(p));
+  });
+  app.post('/api/me/profiles/:handle/payouts/bank', async (c) => {
+    const p = owned(c, c.req.param('handle')); if (p instanceof Response) return p;
+    const b = await body(c, BankSchema); if (b instanceof Response) return b;
+    try {
+      const payee = await money.startPayee(p.id, p.name);
+      fake.addBank(payee.providerRef, b.routing, b.account);
+    } catch (e) { return moneyFail(c, e); }
+    await money.tick(); // anything already due goes out now
+    return c.json(await payoutsPage(p));
+  });
+
+  // Client: what I paid, and my plans.
+  app.get('/api/me/money', (c) => {
+    const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
+    const out: MoneyPage = {
+      payments: [...money.payments.values()].filter((p) => p.payerId === a.id).reverse().map(payView),
+      subscriptions: [...money.subscriptions.values()].filter((x) => x.accountId === a.id && x.status !== 'incomplete').map((x) => ({ plan: x.plan as Plan['code'], status: x.status, periodEnd: x.periodEnd, cancelAtPeriodEnd: x.cancelAtPeriodEnd, priceCents: x.priceCents, card: x.card })),
+    };
+    return c.json(out);
+  });
+
+  // Team: the money view, and test mode's clock.
+  const adminMoney = async (): Promise<AdminMoney> => {
+    const name = (id: string) => s.accounts.get(id)?.displayName ?? id;
+    return {
+      livemode: money.livemode, provider: money.providerName, clock: new Date(clock()).toISOString(), clockAheadHours: Math.round((s.clockMs ?? 0) / 3600000),
+      reconcile: await money.reconcile(), balances: money.ledger.balances(),
+      payments: [...money.payments.values()].reverse().slice(0, 100).map((p) => ({ ...payView(p), payerName: name(p.payerId), bookingId: p.purpose === 'booking' ? p.refId : null })),
+      payouts: [...money.payouts.values()].reverse().map((po) => { const pr = s.profiles.get(po.profileId); return { ...payoutView(po), talentName: pr?.name ?? '', handle: pr?.handle ?? '' }; }),
+      disputes: [...money.disputes.values()].reverse().map((d) => { const p = money.payments.get(d.paymentId)!; return { id: d.id, reason: d.reason, amountCents: d.amountCents, status: d.status, openedAt: d.openedAt, bookingId: p.purpose === 'booking' ? p.refId : null, payerName: name(p.payerId) }; }),
+      entries: money.ledger.entries.slice(-60).reverse().map((e) => ({ id: e.id, at: e.at, memo: e.memo, lines: e.lines })),
+    };
+  };
+  app.get('/api/admin/money', async (c) => {
+    const a = needAdmin(c); if (a instanceof Response) return a;
+    return c.json(await adminMoney());
+  });
+  app.post('/api/admin/money/clock', async (c) => {
+    const a = needAdmin(c); if (a instanceof Response) return a;
+    if (money.livemode) return c.json({ error: 'live' }, 409);
+    const b = await body(c, ClockSchema); if (b instanceof Response) return b;
+    s.clockMs = (s.clockMs ?? 0) + b.hours * 3600000;
+    await money.tick(fake.due());
+    return c.json(await adminMoney());
+  });
+  app.post('/api/admin/money/payouts/:bookingId', async (c) => {
+    const a = needAdmin(c); if (a instanceof Response) return a;
+    const b = await body(c, PayoutActionSchema); if (b instanceof Response) return b;
+    const id = c.req.param('bookingId'); const bk = s.bookings.get(id);
+    try {
+      if (b.action === 'release') money.release(id);
+      else if (b.action === 'keep') money.keepForLoss(id);
+      else {
+        const rec = money.paymentFor('booking', id); if (!rec) return c.json({ error: 'not_found' }, 404);
+        const left = money.remaining(rec);
+        await money.refund(rec.id, left, 'the team refunded the client');
+        if (bk) {
+          sysMsg(bk.threadId, `The team refunded ${dollars(left.talentCents + left.revenueCents + left.tripCents)} to the client.`);
+          const prov = s.profiles.get(bk.providerProfileId);
+          notify(bk.requesterAccountId, a.id, 'booking', `You were refunded ${dollars(left.talentCents + left.revenueCents + left.tripCents)} for ${fmtDay(bk.eventDate)}`, `/bookings/${id}`);
+          notify(prov?.ownerAccountId, a.id, 'booking', `The team refunded the client for ${fmtDay(bk.eventDate)}`, `/bookings/${id}`);
+        }
+      }
+    } catch (e) { return moneyFail(c, e); }
+    if (b.action === 'release' && bk) sysMsg(bk.threadId, 'The team released the payment to the talent.');
+    await money.tick(fake.due());
+    return c.json(await adminMoney());
+  });
+  app.post('/api/admin/money/disputes/:id', async (c) => {
+    const a = needAdmin(c); if (a instanceof Response) return a;
+    const b = await body(c, DisputeDecisionSchema); if (b instanceof Response) return b;
+    const d = money.disputes.get(c.req.param('id')); if (!d) return c.json({ error: 'not_found' }, 404);
+    try { fake.decideDispute(d.providerRef, b.outcome); } catch (e) { return moneyFail(c, e); }
+    await money.tick(fake.due());
+    return c.json(await adminMoney());
+  });
+
+  // ---------- subscriptions (simulated) ----------
+  app.post('/api/subscriptions', async (c) => {
+    const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
+    const b = await body(c, SubscribeSchema); if (b instanceof Response) return b;
+    const plan = s.plans.find((x) => x.code === b.plan)!;
+    const method = methodOf(b); if (method instanceof Response) return method;
+    try {
+      const r = await money.subscribe({ accountId: a.id, plan: plan.code, planName: plan.name, priceCents: plan.priceCents, method });
+      return paymentResult(c, r.payment, { plans: [...a.plans] });
+    } catch (e) { return moneyFail(c, e); }
+  });
+  /** Cancel: a paid plan stays on until its month ends. Demo plans (never paid) stop now. */
+  app.delete('/api/subscriptions/:plan', (c) => {
+    const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
+    const sub = money.cancelSubscription(a.id, c.req.param('plan'));
+    if (!sub) a.plans.delete(c.req.param('plan') as Plan['code']);
+    return c.json({ plans: [...a.plans], endsOn: sub?.periodEnd ?? null });
+  });
+}
