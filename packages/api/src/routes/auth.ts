@@ -92,6 +92,7 @@ export function register(app: App, ctx: Ctx) {
     const b = await body(c, CodeVerifySchema); if (b instanceof Response) return b;
     const bad = await checkCode(c, b.email, b.code); if (bad) return bad;
     let a = byEmail(b.email);
+    if (a?.pausedAt) return c.json({ error: 'account_paused', message: 'This account is paused while the team checks it. Write to support and we will help you get back in.' }, 403);
     let profile: unknown = null;
     const created = !a;
     if (!a) {

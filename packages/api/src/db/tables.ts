@@ -62,6 +62,8 @@ export interface Tables {
     remove(tokenHash: string): Promise<void>;
     /** Sign out everywhere: every session of this account. Returns how many ended. */
     removeAllFor(accountId: string): Promise<number>;
+    /** Devices signed in to this account now. */
+    countFor(accountId: string, now: string): Promise<number>;
   };
   /** Sign-in codes waiting to be used, one per email. Only a hash of the code is kept. */
   codes: {
@@ -144,6 +146,7 @@ export class MemoryTables implements Tables {
       let n = 0; for (const [k, v] of this.live) if (v.accountId === accountId) { this.live.delete(k); n++; }
       return n;
     },
+    countFor: async (accountId: string, now: string) => [...this.live.values()].filter((v) => v.accountId === accountId && v.expiresAt > now).length,
   };
   private readonly pendingCodes = new Map<string, CodeRow>();
   codes = {
@@ -308,6 +311,8 @@ export class SqlTables implements Tables {
       this.sql.exec('DELETE FROM session WHERE account_id = ?', accountId);
       return n;
     },
+    countFor: async (accountId: string, now: string) =>
+      this.sql.exec<{ n: number }>('SELECT count(*) AS n FROM session WHERE account_id = ? AND expires_at > ?', accountId, now).toArray()[0]?.n ?? 0,
   };
   codes = {
     get: async (email: string) => {

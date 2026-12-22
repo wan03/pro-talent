@@ -134,8 +134,16 @@ export function register(app: App, ctx: Ctx) {
       else if (b.action === 'keep') money.keepForLoss(id);
       else {
         const rec = money.paymentFor('booking', id); if (!rec) return c.json({ error: 'not_found' }, 404);
-        const left = money.remaining(rec);
-        await money.refund(rec.id, left, 'the team refunded the client');
+        const all = money.remaining(rec);
+        const allCents = all.talentCents + all.revenueCents + all.tripCents;
+        if (b.refundCents && b.refundCents > allCents) return c.json({ error: 'too_much', message: `Only ${dollars(allCents)} is left to refund.` }, 400);
+        // Part of it: our fee and the trip fee come back in the same share as the whole, the rest from the talent's pay.
+        const left = !b.refundCents || b.refundCents === allCents ? all : (() => {
+          const share = b.refundCents! / allCents;
+          const revenueCents = Math.round(all.revenueCents * share), tripCents = Math.round(all.tripCents * share);
+          return { revenueCents, tripCents, talentCents: b.refundCents! - revenueCents - tripCents };
+        })();
+        await money.refund(rec.id, left, b.refundCents && b.refundCents < allCents ? 'the team refunded part to the client' : 'the team refunded the client');
         if (bk) {
           sysMsg(bk.threadId, `The team refunded ${dollars(left.talentCents + left.revenueCents + left.tripCents)} to the client.`);
           const prov = s.profiles.get(bk.providerProfileId);

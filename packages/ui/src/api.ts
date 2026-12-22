@@ -1,7 +1,7 @@
 // The one way front ends talk to the backend. Same calls against the fake server and the real one.
 import * as trail from './trail.ts';
 import type {
-  FeedbackNote, FeedbackStatus, CancelPolicyCode, Blocked, ReportKind, BackupPointView,
+  FeedbackNote, FeedbackStatus, CancelPolicyCode, Blocked, ReportKind, BackupPointView, AdminAccount,
   PortfolioComment, FeaturedOption, Notification, Results, Invite, Availability, Report, Verification, VerificationQueueItem,
   Area, Booking, BookingRequest, Category, City, Frontend, FunnelEvent, GigApplication, Meta, Point, Post, PriceBreakdown, Shortlist, TravelPolicy,
   PortfolioItem, ProfileCard, ProfileFull, ProfilePreview, Recommendation, Review, SearchResult, TravelOffer, Venue, ViewerSource,
@@ -119,6 +119,8 @@ function sayText(e: unknown): string {
     not_a_class: 'Pick a group class option from a lesson service.',
     past_date: 'Pick a day from tomorrow on.',
     not_waiting: 'Pay for this lesson is on hold while the team looks at a problem.',
+    account_paused: 'This account is paused while the team checks it. Write to support and we will help you get back in.',
+    email_taken: 'Another account uses that email.',
     already_reported: 'You already reported this. The team will look at it.',
     blocked: "You can't message or book this person.",
     yours: 'That is yours.',
@@ -153,6 +155,8 @@ export const get = {
   feedback: () => api<FeedbackNote[]>('/admin/feedback'),
   health: () => api<Health>('/admin/health'),
   backups: () => api<{ points: BackupPointView[]; canRestore: boolean }>('/admin/backups'),
+  adminAccounts: (q: string) => api<AdminAccount[]>(`/admin/accounts?q=${encodeURIComponent(q)}`),
+  adminAccount: (id: string) => api<AdminAccount>(`/admin/accounts/${encodeURIComponent(id)}`),
   audit: () => api<AuditEntry[]>('/admin/audit'),
   emailPrefs: () => api<EmailPrefs>('/me/email'),
   deleteCheck: () => api<{ blockers: string[]; profiles: string[]; unpaidRequestsToCancel: number }>('/me/delete'),
@@ -281,7 +285,7 @@ export const act = {
   problem: (bookingId: string, note: string) => api<Booking>(`/bookings/${bookingId}/problem`, { method: 'POST', json: { note } }),
   setupBank: (h: string, routing: string, account: string) => api<PayoutsPage>(`/me/profiles/${encodeURIComponent(h)}/payouts/bank`, { method: 'POST', json: { routing, account } }),
   clock: (hours: number) => api<AdminMoney>('/admin/money/clock', { method: 'POST', json: { hours } }),
-  payoutAction: (bookingId: string, action: 'release' | 'keep' | 'refund') => api<AdminMoney>(`/admin/money/payouts/${bookingId}`, { method: 'POST', json: { action } }),
+  payoutAction: (bookingId: string, action: 'release' | 'keep' | 'refund', refundCents?: number) => api<AdminMoney>(`/admin/money/payouts/${bookingId}`, { method: 'POST', json: { action, refundCents } }),
   decideDispute: (id: string, outcome: 'won' | 'lost') => api<AdminMoney>(`/admin/money/disputes/${id}`, { method: 'POST', json: { outcome } }),
 
   // your own profiles
@@ -319,6 +323,11 @@ export const act = {
   reportThing: (kind: ReportKind, id: string, reason: string, note: string) => kind === 'profile'
     ? api<{ ok: true }>(`/profiles/${encodeURIComponent(id)}/report`, { method: 'POST', json: { reason, note } })
     : api<{ ok: true }>('/reports', { method: 'POST', json: { kind, id, reason, note } }),
+  adminSignout: (id: string) => api<AdminAccount>(`/admin/accounts/${encodeURIComponent(id)}/signout`, { method: 'POST' }),
+  adminPause: (id: string, paused: boolean, note: string) => api<AdminAccount>(`/admin/accounts/${encodeURIComponent(id)}/pause`, { method: 'POST', json: { paused, note } }),
+  adminEmail: (id: string, email: string) => api<AdminAccount>(`/admin/accounts/${encodeURIComponent(id)}/email`, { method: 'PUT', json: { email, confirm: 'CHANGE' } }),
+  hideProfile: (h: string, note: string) => api<{ ok: true }>(`/admin/profiles/${encodeURIComponent(h)}/hide`, { method: 'POST', json: { note } }),
+  unhideProfile: (h: string) => api<{ ok: true }>(`/admin/profiles/${encodeURIComponent(h)}/unhide`, { method: 'POST' }),
   restore: (to: { bookmark?: string; at?: string }) => api<{ undo: string }>('/admin/backups/restore', { method: 'POST', json: { ...to, confirm: 'RESTORE' } }),
   block: (b: { threadId: string } | { handle: string }) => api<{ ok: true }>('/me/blocks', { method: 'POST', json: b }),
   unblock: (id: string) => api<{ ok: true }>(`/me/blocks/${encodeURIComponent(id)}`, { method: 'DELETE' }),

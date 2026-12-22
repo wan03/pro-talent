@@ -387,6 +387,16 @@ export interface Report {
   /** Open reports on the same thing from different people. */
   openOnTarget: number; targetHidden: boolean;
 }
+/** Team → People: one account, for helping its owner (a hacked account, a wrong email, a refund). */
+export interface AdminAccount {
+  id: Id; displayName: string; email: string | null; isAdmin: boolean;
+  /** Set while the team has stopped sign-in to it. */
+  pausedAt: string | null; pausedNote: string | null; deletedAt: string | null;
+  profiles: { handle: string; name: string; status: string }[];
+  /** Devices signed in right now. */
+  sessions: number;
+  bookings: { asClient: number; asTalent: number };
+}
 /** A moment the database can be put back to (Team → Health). */
 export interface BackupPointView { n: number; at: string; reason: string; bookmark: string | null }
 /** Someone you blocked. */

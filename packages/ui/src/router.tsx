@@ -14,6 +14,7 @@ import { CategoriesScreen, MoneyScreen, ReportsScreen, ResultsScreen, TeamLogScr
 import { PaymentsScreen } from './pay.tsx';
 import { FeedbackScreen } from './feedback-team.tsx';
 import { HealthScreen } from './health.tsx';
+import { PeopleScreen } from './team-people.tsx';
 import { LegalScreen } from './legal.tsx';
 
 function Screens() {
@@ -37,6 +38,7 @@ function Screens() {
     case 'lists': return <ListsScreen />;
     case 'results': return <ResultsScreen />;
     case 'reports': return <ReportsScreen />;
+    case 'people': return <PeopleScreen />;
     case 'categories': return <CategoriesScreen />;
     case 'verify': return <VerifyQueueScreen />;
     case 'money': return <MoneyScreen />;

@@ -21,6 +21,7 @@ import * as moneyRoutes from './routes/money.ts';
 import * as feedRoutes from './routes/feed.ts';
 import * as eventsRoutes from './routes/events.ts';
 import * as teamRoutes from './routes/team.ts';
+import * as peopleRoutes from './routes/people.ts';
 import * as feedbackRoutes from './routes/feedback.ts';
 
 export type { AppOptions, Env } from './context.ts';
@@ -47,10 +48,12 @@ export function createApp(store?: Store, opts: AppOptions | FeedbackStore = {}) 
     let a: Account | null = null;
     const token = getCookie(c, 'tt_s');
     if (token) a = s.accounts.get((await tables.sessions.find(await sha256Hex(token), new Date().toISOString())) ?? '') ?? null;
+    // A paused account is signed out everywhere, whatever it still holds.
     if (!a) {
       a = namedAccount(c);
       if (a?.isAdmin && teamLocked(c) && !(await teamKeyOk(c, c.req.header('x-team-key')))) a = null;
     }
+    if (a?.pausedAt) a = null;
     viewers.set(c.req.raw, a);
     await next();
   });
@@ -89,6 +92,7 @@ export function createApp(store?: Store, opts: AppOptions | FeedbackStore = {}) 
   feedRoutes.register(app, ctx);
   eventsRoutes.register(app, ctx);
   teamRoutes.register(app, ctx);
+  peopleRoutes.register(app, ctx);
   feedbackRoutes.register(app, ctx);
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));

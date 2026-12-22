@@ -12,6 +12,8 @@ export interface Account {
   emailOff?: EmailTopic[];
   /** Random, for the turn-off link in emails (works without signing in). */
   unsubToken?: string;
+  /** Set while the team has stopped sign-in to it (a hacked account); its sessions were ended then. */
+  pausedAt?: string; pausedNote?: string;
   /** Set when the person deleted their account: what's left is a nameless placeholder that money records point at. */
   deletedAt?: string;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accessFor, distanceMi, priceBooking, TAMPA, type ProfileFull, type SearchResult } from '@tt/contract';
+import { accessFor, distanceMi, priceBooking, TAMPA, type AdminMoney, type ProfileFull, type SearchResult } from '@tt/contract';
 import { createApp } from '../src/app.ts';
 import { buildSeed } from '../src/seed/people.ts';
 import { findDate, interpret } from '../src/ai.ts';
@@ -784,6 +784,32 @@ describe('payments (fake processor)', () => {
     expect((await get()).money!.payout!.status).toBe('on_hold');
     await call(`/api/admin/money/payouts/${b.id}`, { method: 'POST', as: admin, body: JSON.stringify({ action: 'release' }) });
     expect((await get()).money!.payout!.status).toBe('paid');
+  });
+
+  it('the team refunds part of a held payment: fees back in the same share, then the rest of the pay is released', async () => {
+    const { call, b, hirer, owner, admin, get, clock, bank, store } = await booked(C.ok);
+    await bank();
+    await call(`/api/bookings/${b.id}/complete`, { method: 'POST', as: owner });
+    await call(`/api/bookings/${b.id}/problem`, { method: 'POST', as: hirer, body: JSON.stringify({ note: 'They played half the set.' }) });
+    await clock(24 * 10);
+    const held = (await get()).money!.payout!.amountCents;
+    const act = (body: unknown) => call(`/api/admin/money/payouts/${b.id}`, { method: 'POST', as: admin, body: JSON.stringify(body) });
+    expect((await act({ action: 'refund', refundCents: b.price.totalCents + 1 })).status).toBe(400);
+    const m = await (await act({ action: 'refund', refundCents: 10_000 })).json() as AdminMoney;
+    const pay = m.payments.find((x) => x.bookingId === b.id)!;
+    expect(pay.refundedCents).toBe(10_000);
+    expect(pay.status).toBe('partly_refunded');
+    expect(m.reconcile.matches).toBe(true);
+    const rec = store.money!.paymentFor('booking', b.id)!;
+    const share = 10_000 / (rec.split.talentCents + rec.split.revenueCents + rec.split.tripCents);
+    expect(rec.refunded.revenueCents).toBe(Math.round(rec.split.revenueCents * share));
+    expect(rec.refunded.talentCents + rec.refunded.revenueCents + rec.refunded.tripCents).toBe(10_000);
+    // Still held: the team then pays the talent what's left of their share.
+    expect((await get()).money!.payout!.status).toBe('on_hold');
+    await act({ action: 'release' });
+    const out = (await get()).money!.payout!;
+    expect(out.status).toBe('paid');
+    expect(out.amountCents).toBe(held - rec.refunded.talentCents);
   });
 
   it('the fraud card turns into a chargeback; the team wins it and the talent is paid', async () => {

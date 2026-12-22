@@ -93,10 +93,10 @@ export const NotTeam = () => {
   const s = useSession();
   return <Empty title="This is the team's screen">{s.me.demo === false ? 'Sign in with a team account to see it.' : 'Switch to "Demo: team (admin)" with Switch person, at the top.'}</Empty>;
 };
-export function TeamTabs({ on }: { on: 'results' | 'reports' | 'verify' | 'categories' | 'money' | 'feedback' | 'health' | 'log' }) {
+export function TeamTabs({ on }: { on: 'results' | 'reports' | 'people' | 'verify' | 'categories' | 'money' | 'feedback' | 'health' | 'log' }) {
   return (
     <div class="tabs edit-tabs team-tabs" role="tablist">
-      {([['results', 'Results'], ['reports', 'Reports'], ['verify', 'Verification'], ['categories', 'Categories'], ['money', 'Money'], ['feedback', 'Feedback'], ['health', 'Health'], ['log', 'Team log']] as const).map(([k, l]) => <a role="tab" aria-selected={on === k} class={on === k ? 'on' : ''} href={`#/${k}`}>{l}</a>)}
+      {([['results', 'Results'], ['reports', 'Reports'], ['people', 'People'], ['verify', 'Verification'], ['categories', 'Categories'], ['money', 'Money'], ['feedback', 'Feedback'], ['health', 'Health'], ['log', 'Team log']] as const).map(([k, l]) => <a role="tab" aria-selected={on === k} class={on === k ? 'on' : ''} href={`#/${k}`}>{l}</a>)}
     </div>
   );
 }
@@ -133,6 +133,21 @@ export function ReportsScreen() {
       </div>
       {done.length > 0 && <><h2>Settled</h2><div class="list">{done.map((x) => <div class="card report done"><div><Badge>{KIND_WORD[x.kind]}</Badge> <b>{x.what}</b> · {REPORT_REASONS[x.reason]}</div><div class="muted sm">{x.status === 'hidden' ? 'Taken down' : 'Cleared'} · reported by {x.reporterName}, {date(x.at)}</div></div>)}</div></>}
     </div>
+  );
+}
+
+/** Give back part of a held payment (a job half done). The rest stays held: then pay the talent or refund the rest. */
+function PartRefund({ bookingId, busy, run }: { bookingId: string; busy: boolean; run: (fn: () => Promise<AdminMoney>) => void }) {
+  const [open, setOpen] = useState(false);
+  const [amt, setAmt] = useState('');
+  const cents = Math.round(Number(amt) * 100);
+  if (!open) return <button class="btn ghost sm" disabled={busy} onClick={() => setOpen(true)}>Refund part…</button>;
+  return (
+    <form class="row" onSubmit={(e) => { e.preventDefault(); if (cents > 0) run(async () => { const m = await act.payoutAction(bookingId, 'refund', cents); setOpen(false); setAmt(''); return m; }); }}>
+      <label class="field inline"><span class="sr-only">Amount to refund, in dollars</span><input class="input sm" inputMode="decimal" placeholder="$ amount" value={amt} onInput={(e) => setAmt(e.currentTarget.value.replace(/[^0-9.]/g, ''))} aria-label="Amount to refund, in dollars" /></label>
+      <button class="btn sm" disabled={busy || !(cents > 0)}>Refund {cents > 0 ? money(cents) : ''}</button>
+      <button type="button" class="link sm" onClick={() => setOpen(false)}>Cancel</button>
+    </form>
   );
 }
 
@@ -273,6 +288,7 @@ export function MoneyScreen() {
               <div class="row">
                 <button class="btn sm" disabled={busy || open} onClick={() => run(() => act.payoutAction(x.bookingId, 'release'))}>Pay the talent</button>
                 {x.holdReason === 'problem' && <button class="btn ghost sm" disabled={busy} onClick={() => run(() => act.payoutAction(x.bookingId, 'refund'))}>Refund the client in full</button>}
+                {x.holdReason === 'problem' && <PartRefund bookingId={x.bookingId} busy={busy} run={run} />}
                 {lost && <button class="btn ghost sm" disabled={busy} onClick={() => run(() => act.payoutAction(x.bookingId, 'keep'))}>Keep the talent's share to cover it</button>}
               </div>
             </div>

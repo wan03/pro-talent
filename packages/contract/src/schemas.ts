@@ -185,7 +185,8 @@ export const BankCheckSchema = z.object({ approve: z.boolean() });
 export const BankSchema = z.object({ routing: z.string().regex(/^\d{9}$/), account: z.string().regex(/^\d{4,17}$/) });
 export const ProblemSchema = z.object({ note: z.string().min(1).max(2000) });
 export const ClockSchema = z.object({ hours: z.number().int().min(1).max(24 * 90) });
-export const PayoutActionSchema = z.object({ action: z.enum(['release', 'keep', 'refund']) });
+/** refundCents: give back only this much (the rest of the hold is then released or kept); left out, all that's left. */
+export const PayoutActionSchema = z.object({ action: z.enum(['release', 'keep', 'refund']), refundCents: z.number().int().positive().max(100_000_000).optional() });
 export const DisputeDecisionSchema = z.object({ outcome: z.enum(['won', 'lost']) });
 export const NotificationsReadSchema = z.object({ ids: z.array(z.string()).max(200).optional() });
 export const InviteSchema = z.object({ frontend: z.enum(FRONTENDS), label: z.string().trim().min(2).max(60) });
@@ -198,6 +199,10 @@ export const BlockSchema = z.union([z.object({ threadId: z.string().min(1).max(6
 export const RestoreSchema = z.object({
   bookmark: z.string().min(1).max(200).optional(), at: z.iso.datetime().optional(), confirm: z.literal('RESTORE'),
 }).refine((x) => !!x.bookmark !== !!x.at, { message: 'Give a backup point or a time, not both.' });
+export const AccountPauseSchema = z.object({ paused: z.boolean(), note: z.string().trim().max(300).default('') });
+/** The team sets an account's email (giving a hacked account back to its owner): typed out, since it moves sign-in. */
+export const AdminEmailSchema = z.object({ email: z.email().max(254).transform((x) => x.toLowerCase()), confirm: z.literal('CHANGE') });
+export const ProfileHideSchema = z.object({ note: z.string().trim().min(3).max(300) });
 export const ReportActionSchema = z.object({ action: z.enum(['hide', 'dismiss']) });
 export const CategoryNewSchema = z.object({ parentId: z.string().nullable(), name: z.string().trim().min(2).max(60), group: z.enum(['creative', 'nightlife', 'vendor']).optional() });
 export const CategoryEditSchema = z.object({ name: z.string().trim().min(2).max(60).optional(), active: z.boolean().optional(), sort: z.number().int().min(0).max(999).optional() });

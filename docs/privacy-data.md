@@ -10,7 +10,8 @@ in its own store. Card and bank numbers never reach us: the payment processor ho
 
 | Data | Whose | Where | Who can see it | Kept |
 |---|---|---|---|---|
-| Display name, email | Every account | Store: `accounts` | The person; the team | While the account exists |
+| Display name, email | Every account | Store: `accounts` | The person; the team (Team → People, to help the owner: every look-up and change is in the team log) | While the account exists |
+| Sign-in paused (when, and the team's note why) | An account the team paused (a hacked account) | Store: `accounts` | The team | Until the team lifts it |
 | Home point (lat/lng, from the device or the city picked) | Every account | Store: `accounts.homePoint` | Nobody but the server: used to measure distance | While the account exists; cleared on request |
 | Approximate location from the IP address | Visitors | Not stored: read per request from Cloudflare | — | Not kept |
 | Profile: name, headline, about, photo, prices, area | Talent | Store: `profiles`, `services`, `portfolio`, `upload` table | Public (that's the point) | While the profile exists |
