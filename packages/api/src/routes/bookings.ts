@@ -195,7 +195,10 @@ export function register(app: App, ctx: Ctx) {
     const l = left(rec);
     return { talentCents: Math.min(refundCents, l.talentCents), tripCents: l.tripCents, revenueCents: by === 'talent' || REFUND_FEE_ON_CLIENT_CANCEL ? l.revenueCents : 0 };
   };
-  const canAsk = (b: BookingRec) => b.status === 'confirmed' && !b.lessons && !b.classId;
+  // Only before the event day: afterwards the client reports a problem instead (otherwise a pro who simply hasn't
+  // marked the job done yet would refund everything by not answering).
+  const dayNow = () => new Date(clock()).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const canAsk = (b: BookingRec) => b.status === 'confirmed' && !b.lessons && !b.classId && b.eventDate > dayNow();
   const settleRequest = async (b: BookingRec, how: 'accepted' | 'no_answer') => {
     const req = b.cancelRequest!; const rec = money.paymentFor('booking', b.id);
     const r = rec ? await money.cancelBooking(b.id, req.by, b.eventDate, agreedSplit(rec, req.by, req.refundCents)) : null;
@@ -212,6 +215,7 @@ export function register(app: App, ctx: Ctx) {
   });
   app.post('/api/bookings/:id/cancel-request', async (c) => {
     const m = myBooking(c, c.req.param('id') ?? ''); if (!m) return c.json({ error: 'not_found' }, 404);
+    if (m.b.status === 'confirmed' && m.b.eventDate <= dayNow()) return c.json({ error: 'event_day_passed', message: 'The day of the event has come. If something went wrong, report a problem instead.' }, 409);
     if (!canAsk(m.b)) return c.json({ error: 'bad_state', message: 'Only a paid gig can be cancelled on other terms.' }, 409);
     if (m.b.cancelRequest) return c.json({ error: 'request_open', message: 'A request to cancel is already waiting for an answer.' }, 409);
     const b = await body(c, CancelRequestSchema); if (b instanceof Response) return b;

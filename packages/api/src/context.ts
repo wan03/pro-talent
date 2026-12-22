@@ -82,7 +82,9 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   const namedAccount = (c: Context): Account | null => {
     const id = c.req.header('x-demo-account') ?? getCookie(c, 'tt_demo');
     const a = id ? s.accounts.get(id) : undefined;
-    return a && !a.deletedAt ? a : null;
+    // Only the fictional demo people can be switched to by id. Anyone who signed up is reached only through their
+    // own session: an account id is not a secret (ids are sequential and listed), so it must never sign anyone in.
+    return a && a.seed && !a.deletedAt ? a : null;
   };
   const viewerAccount = (c: Context): Account | null => (viewers.has(c.req.raw) ? viewers.get(c.req.raw)! : namedAccount(c));
   const viewerPoint = (c: Context): { point: Point; source: ViewerSource } => {
@@ -423,8 +425,22 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
     return { profile: card(c, p) };
   };
 
+  /**
+   * Limits per network address, counted in our own database. Cloudflare sets cf-connecting-ip and a visitor can't
+   * change it; without it (tests, tools on this machine) nothing is limited here. Limits are [per hour, per day].
+   */
+  const ipLimited = async (c: Context, name: string, [perHour, perDay]: [number, number]): Promise<Response | null> => {
+    const ip = c.req.header('cf-connecting-ip');
+    if (!ip) return null;
+    const now = new Date().toISOString();
+    if (!(await tables.limits.hit(`${name}:${ip}`, now.slice(0, 13), perHour)) || !(await tables.limits.hit(`${name}:${ip}`, now.slice(0, 10), perDay))) {
+      return c.json({ error: 'too_many', message: 'Too many tries from this network. Try again later.' }, 429);
+    }
+    return null;
+  };
+
   return {
-    nearestCity, createProfile, envNow, TOPIC_WORDS, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
+    ipLimited, nearestCity, createProfile, envNow, TOPIC_WORDS, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
     feedbackStore, onReset, given, health, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
     fmtDay, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,

@@ -340,6 +340,8 @@ function CancelRequestBox({ b, prov, busy, step }: { b: Booking & { role: string
   const [reason, setReason] = useState('');
   const r = b.cancelRequest;
   const price = b.price!.providerCents;
+  // From the event day on, a new request isn't offered (a problem report is); one already open can still be answered.
+  if (!r && b.eventDate <= new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })) return null;
   if (r) {
     const mine = (prov ? 'talent' : 'client') === r.by;
     const who = r.by === 'talent' ? (prov ? 'You' : b.providerName) : (prov ? b.requesterName : 'You');

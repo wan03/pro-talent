@@ -199,9 +199,12 @@ describe('API', () => {
     expect(r.headers.get('set-cookie')).toMatch(/tt_s=[0-9a-f]{64}.*HttpOnly.*Secure.*SameSite=Lax/i);
     const found = await (await call('/api/search?category=photography&q=nia')).json() as SearchResult;
     expect(found.results.map((x) => x.handle)).toContain('nia-shoots');
-    const second = await call('/api/me/profiles', { method: 'POST', as: out.id, body: JSON.stringify({ name: 'Nia Shoots', categorySlug: 'flyers', headline: 'Flyers too' }) });
+    // From here on they act through their own session, as a real person does (their id alone signs nobody in).
+    const cookie = /tt_s=[0-9a-f]{64}/.exec(r.headers.get('set-cookie')!)![0];
+    expect((await (await call('/api/me', { as: out.id })).json() as { account: unknown }).account).toBeNull();
+    const second = await call('/api/me/profiles', { method: 'POST', headers: { cookie }, body: JSON.stringify({ name: 'Nia Shoots', categorySlug: 'flyers', headline: 'Flyers too' }) });
     expect(((await second.json()) as { handle: string }).handle).toBe('nia-shoots-2');
-    const me = await (await call('/api/me', { as: out.id })).json() as { account: { profiles: unknown[] } };
+    const me = await (await call('/api/me', { headers: { cookie } })).json() as { account: { profiles: unknown[] } };
     expect(me.account.profiles).toHaveLength(2);
   });
 
@@ -720,6 +723,22 @@ describe('payments (fake processor)', () => {
     const done = await call(`/api/payments/${r.payment.id}/bank-check`, { method: 'POST', as: hirer, body: JSON.stringify({ approve: true }) });
     expect(done.status).toBe(200);
     expect((await get()).status).toBe('confirmed');
+  });
+
+  it('a bank check approved after the booking was cancelled charges nothing', async () => {
+    const { pay, get, call, hirer, b, clock } = await booked();
+    const r = await (await pay(C.check)).json() as { payment: { id: string; status: string } };
+    expect(r.payment.status).toBe('needs_bank_check');
+    expect((await call(`/api/bookings/${b.id}/cancel`, { method: 'POST', as: hirer, body: '{}' })).status).toBe(200);
+    expect((await get()).status).toBe('cancelled');
+    const late = await call(`/api/payments/${r.payment.id}/bank-check`, { method: 'POST', as: hirer, body: JSON.stringify({ approve: true }) });
+    expect(late.status).toBe(409);
+    expect(((await late.json()) as { error: string }).error).toBe('booking_not_open');
+    const after = await get();
+    expect(after.status).toBe('cancelled');
+    expect(after.money?.payment?.status).toBe('failed');
+    expect(after.money?.payout ?? null).toBeNull();
+    expect((await clock(1)).reconcile.matches).toBe(true);
   });
 
   it('a late cancel by the client: the preview and the refund agree', async () => {

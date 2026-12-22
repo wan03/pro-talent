@@ -25,6 +25,7 @@ export function register(app: App, ctx: Ctx) {
   };
   app.post('/api/feedback', async (c) => {
     const b = await body(c, FeedbackInSchema); if (b instanceof Response) return b;
+    const limited = await ctx.ipLimited(c, 'feedback', [30, 100]); if (limited) return limited;
     if ((await fb(c).recentCount(b.testerId, new Date(Date.now() - 3600_000).toISOString())) >= FEEDBACK_PER_HOUR) return c.json({ error: 'too_many' }, 429);
     const a = viewerAccount(c);
     const { screenshot, voice, ...rest } = b;
@@ -56,6 +57,12 @@ export function register(app: App, ctx: Ctx) {
     if (!url) return c.json({ error: 'not_found' }, 404);
     const [head, data] = url.split(',', 2);
     const bytes = Uint8Array.from(atob(data ?? ''), (ch) => ch.charCodeAt(0));
-    return new Response(bytes, { headers: { 'content-type': head!.slice(5).split(';')[0]!, 'cache-control': 'private, max-age=3600' } });
+    // Served only as the picture or sound types the app makes; anything else (an older note) downloads as bytes.
+    const type = head!.slice(5).split(';')[0]!;
+    const safe = /^(image\/(png|jpeg|webp)|audio\/(webm|mp4|ogg))$/.test(type);
+    return new Response(bytes, { headers: {
+      'content-type': safe ? type : 'application/octet-stream', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; sandbox", ...(safe ? {} : { 'content-disposition': 'attachment' }),
+    } });
   });
 }

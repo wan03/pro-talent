@@ -14,6 +14,8 @@ export const SESSION_DAYS = 30;
 /** One new code a minute, and at most this many an hour, per email. */
 export const RESEND_SECONDS = 60;
 export const CODES_PER_HOUR = 5;
+/** Codes one network address may ask for, per hour and per day (a household or office shares one). */
+export const CODES_PER_IP: [number, number] = [20, 50];
 
 /** A uniformly random six-digit code. */
 export function newCode(): string {
@@ -49,6 +51,8 @@ export function register(app: App, ctx: Ctx) {
     const inWindow = prev && now - Date.parse(prev.windowStart) < 3600e3;
     const sentCount = inWindow ? prev.sentCount + 1 : 1;
     if (sentCount > CODES_PER_HOUR) return c.json({ error: 'too_many', message: 'Too many codes for this email. Try again in an hour.' }, 429);
+    // Per network too: otherwise many addresses from one place could use up the day's emails for everyone.
+    const limited = await ctx.ipLimited(c, 'code', CODES_PER_IP); if (limited) return limited;
     const code = newCode();
     await tables.codes.put({
       email: key, codeHash: await codeHash(key, code), expiresAt: new Date(now + CODE_MINUTES * 60e3).toISOString(), tries: 0,

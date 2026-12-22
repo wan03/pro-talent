@@ -59,6 +59,16 @@ describe('cancelling', () => {
     expect(await t.proCancels()).toBe(0);
   });
 
+  it('no cancel request once the event day has come: a problem report is the way then', async () => {
+    const t = setup();
+    const g = await t.paidGig();
+    g.bk.eventDate = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const r = await t.post(`/api/bookings/${g.id}/cancel-request`, t.client.id, { refundCents: g.rec.split.talentCents, reason: 'Changed my mind' });
+    expect(r.status).toBe(409);
+    expect(((await r.json()) as { error: string }).error).toBe('event_day_passed');
+    expect(g.bk.cancelRequest ?? null).toBeNull();
+  });
+
   it('the pro asks; a no keeps the booking; a later ask with no answer in time goes through and counts', async () => {
     const t = setup();
     const g = await t.paidGig();

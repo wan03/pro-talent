@@ -77,6 +77,15 @@ for (const [name, make] of kinds) describe(`tester feedback (${name})`, () => {
     expect((await call('/api/feedback', { method: 'POST', body: JSON.stringify(note({ text: '  ', voice: null, face: null })) })).status).toBe(400);
   });
 
+  it('a screenshot or voice note must be a picture or sound the app makes: SVG and HTML are refused', async () => {
+    const { call } = setup();
+    const send = (x: object) => call('/api/feedback', { method: 'POST', body: JSON.stringify(note(x)) });
+    const svg = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')}`;
+    expect((await send({ screenshot: svg })).status).toBe(400);
+    expect((await send({ voice: { dataUrl: 'data:audio/x-html;base64,PGh0bWw+', seconds: 1 } })).status).toBe(400);
+    expect((await send({ screenshot: 'data:image/png;base64,iVBORw0KGgo=' })).status).toBe(201);
+  });
+
   it('caps how many notes one tester sends an hour', async () => {
     const { call } = setup();
     const one = () => call('/api/feedback', { method: 'POST', body: JSON.stringify(note({ screenshot: null, voice: null })) });

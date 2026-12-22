@@ -9,7 +9,7 @@ import { type App, type Ctx } from '../context.ts';
 
 export function register(app: App, ctx: Ctx) {
   const { s, tables, clock, fake, money, fmtDay, body, needAccount, owned, featuredPending, applyFeatured, payView,
-    payoutView, bookingFor, notify, sysMsg, myBooking, methodOf, moneyFail, paymentResult, confirmPaid, admins, needAdmin } = ctx;
+    payoutView, bookingFor, notify, sysMsg, myBooking, methodOf, moneyFail, paymentResult, confirmPaid, admins, needAdmin, seatsLeft } = ctx;
   app.get('/api/payments/mode', (c) => c.json({
     livemode: money.livemode, provider: money.providerName,
     testCards: money.livemode ? [] : Object.entries(TEST_CARDS).map(([number, t]) => ({ number, label: t.label, brand: t.brand })),
@@ -22,6 +22,17 @@ export function register(app: App, ctx: Ctx) {
     const rec = money.store.payment(c.req.param('id') ?? '');
     if (!rec || rec.payerId !== a.id) return c.json({ error: 'not_found' }, 404);
     const b = await body(c, BankCheckSchema); if (b instanceof Response) return b;
+    // Only take the money if the booking still wants it: it may have been cancelled, or its class filled up, while
+    // the bank was asking. Then the check is declined and nothing is charged.
+    if (rec.purpose === 'booking' && rec.status === 'needs_bank_check') {
+      const bk = s.bookings.get(rec.refId);
+      const cls = bk?.classId ? s.classes.find((x) => x.id === bk.classId) : undefined;
+      const open = !!bk && bk.status === 'accepted' && (!cls || seatsLeft(cls) >= bk.quantity);
+      if (!open) {
+        await money.finishBankCheck(rec.id, false);
+        return c.json({ error: 'booking_not_open', message: 'This booking was cancelled or its class filled up, so nothing was charged.', booking: bk ? bookingFor(bk, 'requester') : null }, 409);
+      }
+    }
     await money.finishBankCheck(rec.id, b.approve);
     const extra: Record<string, unknown> = {};
     if (rec.purpose === 'booking') {

@@ -219,7 +219,8 @@ export const FeedbackInSchema = z.object({
   onScreenMs: z.number().min(0), visitMs: z.number().min(0),
   pointed: z.object({ selector: short(400), text: short(200), rect: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }) }).nullable(),
   // About 1.5 MB of JPEG and about 2 minutes of compressed voice.
-  screenshot: z.string().startsWith('data:image/').max(2_000_000).nullable(),
-  voice: z.object({ dataUrl: z.string().startsWith('data:audio/').max(3_000_000), seconds: z.number().min(0).max(180) }).nullable(),
+  // Only the formats the app makes: no SVG or HTML, which a browser could run.
+  screenshot: z.string().regex(/^data:image\/(png|jpeg|webp)[;,]/).max(2_000_000).nullable(),
+  voice: z.object({ dataUrl: z.string().regex(/^data:audio\/(webm|mp4|ogg)[;,]/).max(3_000_000), seconds: z.number().min(0).max(180) }).nullable(),
 }).refine((x) => x.text.trim() || x.face || x.voice, { message: 'Say something, pick a face, or record a note' });
 export const FeedbackUpdateSchema = z.object({ status: z.enum(Object.keys(FEEDBACK_STATUSES) as [FeedbackStatus, ...FeedbackStatus[]]).optional(), teamNote: z.string().max(2000).optional() });

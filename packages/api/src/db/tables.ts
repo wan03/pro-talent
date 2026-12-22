@@ -68,6 +68,11 @@ export interface Tables {
   };
   /** Emails written but not sent anywhere: the stand-in until an email service is connected. Never used in production. */
   /** How many emails each service sent on a day (UTC), against its free daily limit. */
+  /** Counters per key and time window (e.g. sign-in codes per network address per hour). */
+  limits: {
+    /** Count one more for `key` in `window`; false (and not counted) once `max` is reached. */
+    hit(key: string, window: string, max: number): Promise<boolean>;
+  };
   mailCounts: {
     bump(day: string, provider: string): Promise<void>;
     forDay(day: string): Promise<Record<string, number>>;
@@ -142,6 +147,14 @@ export class MemoryTables implements Tables {
     remove: async (email: string) => { this.pendingCodes.delete(email); },
   };
   private readonly counts = new Map<string, number>();
+  private readonly hits = new Map<string, number>();
+  limits = {
+    hit: async (key: string, window: string, max: number) => {
+      const k = `${window}|${key}`; const n = this.hits.get(k) ?? 0;
+      if (n >= max) return false;
+      this.hits.set(k, n + 1); return true;
+    },
+  };
   mailCounts = {
     bump: async (day: string, provider: string) => { const k = `${day}|${provider}`; this.counts.set(k, (this.counts.get(k) ?? 0) + 1); },
     forDay: async (day: string) => Object.fromEntries([...this.counts].filter(([k]) => k.startsWith(`${day}|`)).map(([k, n]) => [k.split('|')[1]!, n])),
@@ -190,6 +203,9 @@ export const TABLE_MIGRATIONS: Migration[] = [
     'CREATE TABLE mail_count (day TEXT NOT NULL, provider TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, provider)) WITHOUT ROWID',
   ] },  MONEY_MIGRATION,
   { id: 8, name: 'bookings, conversations, reviews and busy days in their own tables', up: RECORD_KINDS.flatMap((k) => SqlRecords.ddl(SPECS[k] as never)) },
+  { id: 9, name: 'counters for limits per network address', up: [
+    'CREATE TABLE rate_limit (key TEXT NOT NULL, window TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (key, window)) WITHOUT ROWID',
+  ] },
 ];
 
 type MsgRow = { id: string; thread_id: string; author_account_id: string | null; body: string; kind: Message['kind']; at: string };
@@ -292,6 +308,18 @@ export class SqlTables implements Tables {
         c.email, c.codeHash, c.expiresAt, c.tries, c.sentAt, c.sentCount, c.windowStart);
     },
     remove: async (email: string) => { this.sql.exec('DELETE FROM sign_in_code WHERE email = ?', email); },
+  };
+  private limitsSweptAt = '';
+  limits = {
+    hit: async (key: string, window: string, max: number) => {
+      // Windows are labelled by their start ('2026-12-22T15' an hour, '2026-12-22' a day): old ones are dropped once an hour.
+      const hour = new Date().toISOString().slice(0, 13);
+      if (this.limitsSweptAt !== hour) { this.sql.exec('DELETE FROM rate_limit WHERE window < ?', new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10)); this.limitsSweptAt = hour; }
+      const n = this.sql.exec<{ n: number }>('SELECT n FROM rate_limit WHERE key = ? AND window = ?', key, window).toArray()[0]?.n ?? 0;
+      if (n >= max) return false;
+      this.sql.exec('INSERT INTO rate_limit (key, window, n) VALUES (?, ?, 1) ON CONFLICT (key, window) DO UPDATE SET n = n + 1', key, window);
+      return true;
+    },
   };
   mailCounts = {
     bump: async (day: string, provider: string) => {

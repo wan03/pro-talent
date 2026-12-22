@@ -157,3 +157,48 @@ describe('sign-in with email codes', () => {
     expect(mailerFor({ MONEY_ENV: 'preview' }, new MemoryTables(buildSeed())).name).toBe('outbox');
   });
 });
+
+describe('an account id signs nobody in', () => {
+  it('someone who signed up can only be reached through their own session, not the demo switcher', async () => {
+    const t = setup();
+    await t.ask('victim@example.com');
+    const v = await t.post('/api/auth/verify', { email: 'victim@example.com', code: await t.lastCode('victim@example.com'), signup: t.join });
+    const id = ((await v.json()) as { id: string }).id;
+    const cookie = t.cookieOf(v)!;
+    expect((await t.me(cookie))!.id).toBe(id);
+    // The demo header, the demo cookie and the demo sign-in route all refuse a real account.
+    expect(((await (await t.call('/api/me', { as: id })).json()) as { account: unknown }).account).toBeNull();
+    expect(((await (await t.call('/api/me', { cookie: `tt_demo=${id}` })).json()) as { account: unknown }).account).toBeNull();
+    expect((await t.call('/api/me/export', { as: id })).status).toBe(401);
+    expect((await t.post('/api/me/email/change', { email: 'attacker@example.com' }, `tt_demo=${id}`)).status).toBe(401);
+    expect((await t.post(`/api/demo/login/${id}`, {})).status).toBe(404);
+    // Nor is it listed among the demo people.
+    const listed = (await (await t.call('/api/demo/accounts')).json()) as { id: string }[];
+    expect(listed.some((a) => a.id === id)).toBe(false);
+    // The demo people still work.
+    expect(listed.length).toBeGreaterThan(10);
+    expect(((await (await t.call('/api/me', { as: listed[0]!.id })).json()) as { account: { id: string } }).account.id).toBe(listed[0]!.id);
+  });
+});
+
+describe('limits per network address', () => {
+  it('many addresses from one network get 20 codes an hour, then a 429; another network is unaffected', async () => {
+    const t = setup();
+    const from = (ip: string, email: string) => t.call('/api/auth/code', { method: 'POST', body: JSON.stringify({ email }), headers: { 'cf-connecting-ip': ip } });
+    for (let i = 0; i < 20; i++) expect((await from('203.0.113.7', `n${i}@example.com`)).status).toBe(200);
+    const r = await from('203.0.113.7', 'n20@example.com');
+    expect(r.status).toBe(429);
+    expect(((await r.json()) as { error: string }).error).toBe('too_many');
+    expect((await from('198.51.100.9', 'n20@example.com')).status).toBe(200);
+  });
+
+  it('the database keeps the count, per window', async () => {
+    const { SqlTables } = await import('../src/db/tables.ts');
+    const { nodeSql } = await import('./sqlite-node.ts');
+    const tables = SqlTables.open(nodeSql());
+    for (let i = 0; i < 3; i++) expect(await tables.limits.hit('code:1.2.3.4', '2026-12-22T15', 3)).toBe(true);
+    expect(await tables.limits.hit('code:1.2.3.4', '2026-12-22T15', 3)).toBe(false);
+    expect(await tables.limits.hit('code:1.2.3.4', '2026-12-22T16', 3)).toBe(true);
+    expect(await tables.limits.hit('code:5.6.7.8', '2026-12-22T15', 3)).toBe(true);
+  });
+});

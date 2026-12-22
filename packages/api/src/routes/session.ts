@@ -25,7 +25,7 @@ export function register(app: App, ctx: Ctx) {
   });
 
   // ---------- demo login ----------
-  app.get('/api/demo/accounts', (c) => c.json([...s.accounts.values()].filter((a) => a.displayName.startsWith('Demo:') || visible().some((p) => p.ownerAccountId === a.id)).slice(0, 80).map((a) => ({
+  app.get('/api/demo/accounts', (c) => c.json([...s.accounts.values()].filter((a) => a.seed && (a.displayName.startsWith('Demo:') || visible().some((p) => p.ownerAccountId === a.id))).slice(0, 80).map((a) => ({
     id: a.id, displayName: a.displayName, plans: [...a.plans],
     profiles: visible().filter((p) => p.ownerAccountId === a.id).map((p) => p.handle),
   }))));
@@ -35,7 +35,8 @@ export function register(app: App, ctx: Ctx) {
   };
   app.post('/api/demo/login/:id', async (c) => {
     const a = s.accounts.get(c.req.param('id'));
-    if (!a) return c.json({ error: 'not_found' }, 404);
+    // Demo people only (see namedAccount): a real account can't be entered by its id.
+    if (!a || !a.seed || a.deletedAt) return c.json({ error: 'not_found' }, 404);
     await endSession(c);
     if (a.isAdmin && teamLocked(c)) {
       // The team is entered with the key, into a real session; the account id alone never works.
