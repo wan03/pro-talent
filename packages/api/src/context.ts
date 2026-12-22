@@ -49,12 +49,14 @@ export interface AppOptions {
   tables?: Tables;
   /** Team → Health: database use today against the free plan's limits. Not offered when absent. */
   health?: () => unknown;
+  /** Where the money records live. Default: in memory (saved with the store). */
+  moneyStore?: import('@tt/payments').MoneyStore;
 }
 
 export type App = Hono<{ Bindings: Env }>;
 
 export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
-  const { feedback: feedbackStore = new MemoryFeedbackStore(), onReset, tables: given, health } = 'list' in opts ? { feedback: opts as FeedbackStore, onReset: undefined, tables: undefined, health: undefined } : opts;
+  const { feedback: feedbackStore = new MemoryFeedbackStore(), onReset, tables: given, health, moneyStore } = 'list' in opts ? { feedback: opts as FeedbackStore, onReset: undefined, tables: undefined, health: undefined, moneyStore: undefined } : opts;
   const s = store;
   const tables: Tables = given ?? new MemoryTables(s);
   const radius = (c: Context<{ Bindings: Env }>) => Number(c.env?.LOCAL_RADIUS_MI ?? DEFAULT_RADIUS_MI) || DEFAULT_RADIUS_MI;
@@ -63,7 +65,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   const clock = () => Date.now() + (s.clockMs ?? 0);
   const fake = new FakeProcessor(clock);
   const money = new Money({
-    payments: fake, payouts: fake, now: clock,
+    payments: fake, payouts: fake, now: clock, store: moneyStore,
     onPlan: (accountId, plan, on) => { const a = s.accounts.get(accountId); if (a) { if (on) a.plans.add(plan as Plan['code']); else a.plans.delete(plan as Plan['code']); } },
     notify: (n) => moneyNotice(n),
   });

@@ -7,6 +7,7 @@ import type { Store } from '../store.ts';
 import { load, save, tables, wipe, type Roots, type SaveStats } from './persist.ts';
 import { legacyTables, loadLegacy } from './legacy.ts';
 import { SqlTables } from './tables.ts';
+import { SqlMoneyStore } from './money-tables.ts';
 import { FREE_LIMITS, Meter } from './meter.ts';
 import type { Sql } from './sql.ts';
 
@@ -21,6 +22,8 @@ export class AppHost {
   loaded = false;
   /** Records in real tables (events, uploads…). */
   tables!: SqlTables;
+  /** Money records in real tables (payments, payouts, the ledger…). */
+  money!: SqlMoneyStore;
   /** What the database costs today against the free plan's limits. */
   readonly meter: Meter;
   private readonly sql: Sql;
@@ -37,6 +40,7 @@ export class AppHost {
     this.tx(() => {
       this.meter.start();
       this.tables = SqlTables.open(this.sql);
+      this.money = new SqlMoneyStore(this.sql);
       // The seed's shape tells load() which field is a Map, a Set, a list or a value.
       this.start(buildSeed());
       const have = tables(this.sql);
@@ -52,9 +56,14 @@ export class AppHost {
       }
       if (!got) { this.tables.takeFrom(this.store); this.saved = save(this.sql, this.roots(), null).saved; return; }
       Object.assign(this.store, got.roots.app);
-      if (got.roots.money) this.store.money!.restore(got.roots.money);
+      // Money an older start kept in the saved store moves to its tables, once.
+      const oldMoney = got.roots.money as Record<string, unknown> | undefined;
+      let moneyMoved = false;
+      if (oldMoney && Object.keys(oldMoney).length && this.money.empty()) { this.money.takeFrom(oldMoney); moneyMoved = true; }
       if (got.roots.fake) this.store.fake!.restore(got.roots.fake);
       this.saved = this.moved ? save(this.sql, this.roots(), null).saved : got.saved;
+      // The old money.* values leave the saved store (save drops kinds that are gone).
+      if (moneyMoved) this.saved = save(this.sql, this.roots(), this.saved).saved;
       // Events and uploads an older start kept in the store move to their tables, once.
       if (this.tables.takeFrom(this.store)) this.saved = save(this.sql, this.roots(), this.saved).saved;
       this.loaded = true;
@@ -65,7 +74,7 @@ export class AppHost {
 
   private start(store: Store) {
     this.store = store;
-    this.app = createApp(store, { feedback: this.feedback, onReset: () => this.reset(), tables: this.tables, health: () => this.health() });
+    this.app = createApp(store, { feedback: this.feedback, onReset: () => this.reset(), tables: this.tables, health: () => this.health(), moneyStore: this.money });
   }
 
   /** Start the demo over: fresh fictional records and money, test clock back to now. */
@@ -73,6 +82,7 @@ export class AppHost {
     this.tx(() => {
       wipe(this.sql);
       this.tables.wipe();
+      this.money.wipe();
       const fresh = buildSeed();
       const { money, fake } = this.store;
       // The running app holds this store object: refill it rather than replace it.
@@ -86,7 +96,9 @@ export class AppHost {
 
   /** Save what the last request changed. */
   persist() {
-    this.tx(() => { const r = save(this.sql, this.roots(), this.saved); this.saved = r.saved; this.lastSave = r.stats; });
+    try {
+      this.tx(() => { this.money.flush(); const r = save(this.sql, this.roots(), this.saved); this.saved = r.saved; this.lastSave = r.stats; });
+    } catch (e) { this.money.forget(); throw e; }
   }
 
   async handle(req: Request, env: Env): Promise<Response> {

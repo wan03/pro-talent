@@ -60,8 +60,17 @@ services) stays in the saved store for now and loads at start (~55 rows).
 - `event` (tracking; append-only) and `upload` (photo bytes, by id, indexed by account), migration 1.
 - `message` (indexed by conversation, kept in order) and `notification` (by account and time; a partial index on
   unread), migration 2. The inbox reads one row per conversation for its "last message".
+- Money, migration 7 (`packages/api/src/db/money-tables.ts`): `payment`, `payout`, `dispute`, `payee`,
+  `subscription`, `ledger_entry` + `ledger_line` + `ledger_balance`, `processor_event`, `money_meta` (the id
+  counter). Lookup columns plus a `body` with the whole record. The money service asks a `MoneyStore` for what it
+  needs (`packages/payments/src/store.ts`); the SQL one reads nothing at start, reads each lookup through an index,
+  and writes back what a request changed in the host's transaction (`flush`). Ledger rows are refused any change or
+  delete by triggers (lifted only by the demo reset), each entry is checked to sum to zero when written, and the
+  running totals move in the same transaction. Money an older database kept in the saved store moves over once.
+  Tested in `test/money-tables.test.ts`: totals match the lines and sum to zero; the triggers hold; a start reads
+  the same rows with 1 or 12 paid bookings; the move-over.
 
-**Next: money** (one transaction per money action; the ledger can't be changed, only added to)
+**Money, as planned** (built: see Done above; one transaction per request; the ledger can't be changed, only added to)
 ```sql
 CREATE TABLE payment (id TEXT PRIMARY KEY, purpose TEXT NOT NULL CHECK (purpose IN ('booking','subscription','featured')),
   ref_id TEXT NOT NULL, payer_account_id TEXT NOT NULL, payee_profile_id TEXT,
