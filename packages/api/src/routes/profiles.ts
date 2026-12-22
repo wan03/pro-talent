@@ -7,6 +7,7 @@ import {
 import type { z } from 'zod';
 import { nextId, type ProfileRec, type Store } from '../store.ts';
 import { type App, type Ctx } from '../context.ts';
+import { cleanImage } from '../images.ts';
 
 export function register(app: App, ctx: Ctx) {
   const { s, tables, viewerAccount, servicesOf, card, byHandle, bad, body, needAccount, owned, fullOf, notify } = ctx;
@@ -132,8 +133,11 @@ export function register(app: App, ctx: Ctx) {
     const bin = atob(data);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    // The bytes must be the image type claimed; what a camera hides in the file (GPS, EXIF, text) is removed.
+    const clean = cleanImage(bytes, head.slice(5, head.indexOf(';')));
+    if (!clean.ok) return c.json({ error: 'bad_image', reason: clean.reason, message: "That file isn't a photo we can use. Try a JPEG, PNG or WebP." }, 400);
     const id = nextId(s, 'up');
-    await tables.uploads.put({ id, accountId: a.id, mime: head.slice(5, head.indexOf(';')), bytes, at: new Date().toISOString() });
+    await tables.uploads.put({ id, accountId: a.id, mime: clean.mime, bytes: clean.bytes, at: new Date().toISOString() });
     return c.json({ url: `/api/uploads/${id}` }, 201);
   });
   app.get('/api/uploads/:id', async (c) => {

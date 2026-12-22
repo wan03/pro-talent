@@ -16,7 +16,7 @@ in its own store. Card and bank numbers never reach us: the payment processor ho
 | Profile: name, headline, about, photo, prices, area | Talent | Store: `profiles`, `services`, `portfolio`, `upload` table | Public (that's the point) | While the profile exists |
 | Profile point | Talent | Store: `profiles.point` | Nobody: the API sends the area name and a distance. The point is the area's center, never an address | While the profile exists |
 | Photos uploaded | Talent, testers | `upload` table (bytes) | Public when used on a profile | While used; *proposed:* unused uploads deleted after 30 days |
-| Photo metadata (camera, **GPS**) | Talent | Inside the uploaded bytes | Anyone who downloads the photo | **Gap:** stripped on upload is SEC-2; until then a photo can carry where it was taken |
+| Photo metadata (camera, GPS, text) | Talent | Not kept | — | Removed before storing: the browser redraws each photo, and the server strips EXIF, XMP, IPTC and text chunks from any upload (`packages/api/src/images.ts`) |
 | Verification: phone, ID check result, business number | Talent | Store: `verifications` | The person; the team | *Proposed:* phone and business number while verified; the ID check keeps only the result |
 | Bookings: date, place or venue, notes, price | Client and talent | Store: `bookings` | The two people on the booking; the team | 7 years (money records: tax and disputes), *proposed* |
 | Messages | Participants | `message` table | The people in the conversation. No team screen reads them today; one for reports and disputes would be logged in `audit` | *Proposed:* while either account exists, then 2 years for disputes |

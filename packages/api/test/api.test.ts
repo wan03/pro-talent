@@ -267,6 +267,11 @@ describe('API', () => {
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     expect((await call('/api/uploads', { method: 'POST', body: JSON.stringify({ dataUrl: png }) })).status).toBe(401);
     expect((await call('/api/uploads', { method: 'POST', as, body: JSON.stringify({ dataUrl: 'data:text/html;base64,PGI+' }) })).status).toBe(400);
+    expect((await call('/api/uploads', { method: 'POST', as, body: JSON.stringify({ dataUrl: `data:image/jpeg;base64,${btoa('<html><script>alert(1)</script></html>')}` }) })).status).toBe(400);
+    const gps = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4QCcRXhpZgAATU0AKgAAAAgAAgEPAAIAAAAIAAAAJoglAAQAAAABAAAALgAAAABUZXN0Q2FtAAAEAAEAAgAAAAJOAAAAAAIABQAAAAMAAABkAAMAAgAAAAJXAAAAAAQABQAAAAMAAAB8AAAAAAAAABsAAAABAAAAOQAAAAEAAAAAAAAAAQAAAFIAAAABAAAAGwAAAAEAAAAAAAAAAf/+AA1zZWNyZXQgbm90Zf/bAEMACAYGBwYFCAcHBwkJCAoMFA0MCwsMGRITDxQdGh8eHRocHCAkLicgIiwjHBwoNyksMDE0NDQfJzk9ODI8LjM0Mv/bAEMBCQkJDAsMGA0NGDIhHCEyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMv/AABEIABAAEAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AM6iiivmz7g//9k=';
+    const stored = await (await call('/api/uploads', { method: 'POST', as, body: JSON.stringify({ dataUrl: gps }) })).json() as { url: string };
+    const served = new Uint8Array(await (await call(stored.url, { as })).arrayBuffer());
+    expect(new TextDecoder('latin1').decode(served)).not.toMatch(/TestCam|Exif/);
     const up = await (await call('/api/uploads', { method: 'POST', as, body: JSON.stringify({ dataUrl: png }) })).json() as { url: string };
     const img = await call(up.url);
     expect(img.status).toBe(200);
