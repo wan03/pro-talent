@@ -1,4 +1,5 @@
 // Every front end mounts <App brand={…} />: same screens, its own Home, look and words.
+import { useEffect } from 'preact/hooks';
 import { SessionProvider, useRoute, useSession, type Brand } from './app.tsx';
 import { BookScreen } from './book.tsx';
 import { ListsScreen } from './business.tsx';
@@ -17,9 +18,18 @@ import { HealthScreen } from './health.tsx';
 import { PeopleScreen } from './team-people.tsx';
 import { LegalScreen } from './legal.tsx';
 
+/** Tab titles; a profile and a search name themselves (useTitle). */
+const TITLES: Record<string, string> = {
+  book: 'Book', bookings: 'Bookings', inbox: 'Messages', gigs: 'Gig calls', join: 'Join', signin: 'Sign in', me: 'Settings',
+  plans: 'Plans', edit: 'Edit profile', lists: 'Saved', payments: 'Payments', legal: 'Terms and policies',
+  results: 'Team', reports: 'Team · Reports', people: 'Team · People', categories: 'Team · Categories', verify: 'Team · Verification',
+  money: 'Team · Money', feedback: 'Team · Feedback', health: 'Team · Health', log: 'Team · Log',
+};
+
 function Screens() {
   const { path: [a, b] } = useRoute();
-  const { brand: { Home, screens } } = useSession();
+  const { brand: { Home, screens, name } } = useSession();
+  useEffect(() => { if (a !== 'p' && a !== 'search') document.title = a && TITLES[a] ? `${TITLES[a]} · ${name}` : name; }, [a, name]);
   const Own = a ? screens?.[a] : undefined;
   if (Own) return <Own arg={b} />;
   switch (a) {

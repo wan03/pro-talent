@@ -5,7 +5,7 @@ import { cancelPolicy, cancelTermsText, type PortfolioItem, type ProfileFull, ty
 import { act, get, say, track } from './api.ts';
 import { SaveToList } from './business.tsx';
 import { editHref } from './edit.tsx';
-import { go, href, useRoute, useSession } from './app.tsx';
+import { go, href, useRoute, useSession, useTitle } from './app.tsx';
 import { Avatar, Badge, Distance, Loading, Modal, PortfolioTile, Problem, Stars, date, money, shareUrl, useLoad } from './parts.tsx';
 import { Calendar } from './calendar.tsx';
 import { ClassList, LessonFacts, clockTime, isLesson, optionLine } from './lessons.tsx';
@@ -16,6 +16,7 @@ export function ProfileScreen({ handle }: { handle: string }) {
   const p = useLoad(() => get.profile(handle), [handle, s.me.account?.id]);
   const rv = useLoad(() => get.reviews(handle), [handle]);
   useEffect(() => { track(s.brand.frontend, 'profile_view', { handle }); }, [handle]);
+  useTitle(p.data ? `${p.data.name}: ${p.data.headline}` : null);
   const own = !!s.me.account?.profiles.some((x) => x.handle === handle);
   useWhere(p.data ? {
     screen: 'profile',

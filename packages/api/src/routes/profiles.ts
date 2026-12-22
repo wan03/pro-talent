@@ -144,6 +144,8 @@ export function register(app: App, ctx: Ctx) {
     const u = await tables.uploads.get(c.req.param('id')); if (!u) return c.json({ error: 'not_found' }, 404);
     return c.body(u.bytes, 200, { 'content-type': u.mime, 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' });
   });
+  // Every profile anyone can find, for the sitemap (/sitemap.xml on the live site). Hidden ones are left out.
+  app.get('/api/sitemap', (c) => c.json({ handles: [...s.profiles.values()].filter((p) => p.status !== 'hidden').map((p) => p.handle).sort() }));
   app.get('/api/profiles/:handle', (c) => {
     const p = byHandle(c.req.param('handle'));
     if (!p) return c.json({ error: 'not_found' }, 404);

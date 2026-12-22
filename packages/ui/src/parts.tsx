@@ -136,9 +136,6 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-/** A profile's link to send around. Deployed, /s/p/handle carries the preview tags WhatsApp and Instagram read; on
- *  the local dev server (no gate in front) it's the plain profile address. */
-export function shareUrl(handle: string) {
-  const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
-  return local ? `${location.origin}${location.pathname}#/p/${handle}` : `${location.origin}/s/p/${handle}`;
-}
+/** A profile's own address, to send around: deployed, /p/handle carries the preview tags WhatsApp and Instagram read
+ *  (the gate puts them in); anywhere, the app opens it on the profile. */
+export const shareUrl = (handle: string) => `${location.origin}/p/${handle}`;

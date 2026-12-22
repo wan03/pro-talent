@@ -3,7 +3,7 @@ import { moment, useWhere } from './feedback.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import type { Category, SearchResult } from '@tt/contract/core';
 import { get, track } from './api.ts';
-import { go, useRoute, useSession } from './app.tsx';
+import { go, useRoute, useSession, useTitle } from './app.tsx';
 import { Empty, Loading, Problem, TalentRow, date, money, useLoad } from './parts.tsx';
 
 export function AiBox({ big, initial = '' }: { big?: boolean; initial?: string }) {
@@ -32,6 +32,9 @@ export function SearchScreen() {
   const sort = query.get('sort') ?? 'best';
   const maxPrice = query.get('maxPrice') ?? '';
   const others = query.get('preview') === '1';
+  const titleCat = s.ref.categories.find((c) => c.slug === category);
+  const parent = titleCat?.parentId ? s.ref.categories.find((c) => c.id === titleCat.parentId) : undefined;
+  useTitle(titleCat ? (parent ? `${parent.name}: ${titleCat.name}` : titleCat.name) : ask ? `“${ask}”` : 'Find talent');
   const [showFilters, setShowFilters] = useState(false);
   const attrs = [...query.entries()].filter(([k]) => k.startsWith('attr.'));
   const set = (k: string, v: string | undefined) => {

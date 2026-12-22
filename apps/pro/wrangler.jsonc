@@ -18,7 +18,8 @@
       "name": "tampa-talent-pro-prod",
       "minify": true,
       "services": [{ "binding": "API", "service": "tampa-talent-api-prod" }],
-      "vars": { "BRAND_NAME": "TampaTalent Pro" }
+      // Only the live site can be found by search engines (PRD-2).
+      "vars": { "BRAND_NAME": "TampaTalent Pro", "INDEXABLE": "1" }
     }
   }
 }

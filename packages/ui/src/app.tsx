@@ -5,6 +5,11 @@ import type { Category, Frontend } from '@tt/contract/core';
 import { get, pausedUntil, track, type Me, type Ref } from './api.ts';
 
 // ---------- routing (hash, so any static host works) ----------
+// A profile's own address (/p/handle, what people share and search engines list) opens that profile in the app.
+{
+  const own = typeof location !== 'undefined' && !location.hash && /^\/p\/([a-z0-9-]{1,80})\/?$/.exec(location.pathname);
+  if (own) history.replaceState(null, '', `/${location.search}#/p/${own[1]}`);
+}
 export interface Route { path: string[]; query: URLSearchParams }
 const parse = (): Route => {
   const [p = '', q = ''] = location.hash.replace(/^#/, '').split('?');
@@ -17,6 +22,11 @@ export function href(path: string, query?: Record<string, string | undefined>) {
   return `#${path}${s ? `?${s}` : ''}`;
 }
 export const go = (path: string, query?: Record<string, string | undefined>) => { location.hash = href(path, query).slice(1); };
+/** The tab's title for this screen: "what · brand", or just the brand. */
+export function useTitle(what: string | null | undefined) {
+  const { brand } = useSession();
+  useEffect(() => { document.title = what ? `${what} · ${brand.name}` : brand.name; }, [what, brand.name]);
+}
 export function useRoute() {
   const [r, set] = useState(parse);
   useEffect(() => {

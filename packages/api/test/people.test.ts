@@ -90,8 +90,11 @@ describe('Team → People', () => {
     expect((await call('/api/admin/profiles/nia-shoots/hide', { method: 'POST', cookie: team, body: JSON.stringify({ note: '' }) })).status).toBe(400);
     expect((await call('/api/admin/profiles/nia-shoots/hide', { method: 'POST', cookie: team, body: JSON.stringify({ note: 'Three clients said you never showed up.' }) })).status).toBe(200);
     expect((await call('/api/profiles/nia-shoots')).status).toBe(404);
+    const map = async () => ((await (await call('/api/sitemap')).json()) as { handles: string[] }).handles;
+    expect(await map()).not.toContain('nia-shoots'); // and out of the sitemap
     expect(store.notifications.some((n) => /never showed up/.test(n.text))).toBe(true);
     await call('/api/admin/profiles/nia-shoots/unhide', { method: 'POST', cookie: team });
     expect((await call('/api/profiles/nia-shoots')).status).toBe(200);
+    expect(await map()).toContain('nia-shoots');
   });
 });
