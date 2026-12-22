@@ -1,7 +1,8 @@
 // The money service: takes payments, holds a booking's money until the job is done, pays the talent, refunds and
 // handles chargebacks. It writes every movement to the ledger and talks to a processor only through the ports.
 import { LESSON_CANCEL_HOURS, RELEASE_HOURS } from '@tt/contract/core';
-import { Ledger, type Cents, type Entry } from './ledger.ts';
+import { checkEntry, type Account, type Cents, type Line } from './ledger.ts';
+import { MemoryMoneyStore, type MoneyStore } from './store.ts';
 import type { CardSummary, MethodInput, PaymentsPort, PayoutsPort, ProviderEvent, ProviderPayment } from './provider.ts';
 
 export { LESSON_CANCEL_HOURS, RELEASE_HOURS };
@@ -53,6 +54,8 @@ export interface MoneyDeps {
   onPlan?: (accountId: string, plan: string, active: boolean) => void;
   /** Told when something happens on its own (the clock or the processor), so the site can tell the people involved. */
   notify?: (n: MoneyNotice) => void;
+  /** Where records live; in memory when not given. */
+  store?: MoneyStore;
 }
 export type MoneyNotice =
   | { kind: 'payout_paid'; payout: PayoutRec }
@@ -60,45 +63,44 @@ export type MoneyNotice =
   | { kind: 'renewal_failed'; sub: SubscriptionRec };
 
 export class Money {
-  readonly ledger: Ledger;
-  readonly payments = new Map<string, PaymentRec>();
-  readonly payouts = new Map<string, PayoutRec>();
-  readonly disputes = new Map<string, DisputeRec>();
-  readonly payees = new Map<string, PayeeRec>();
-  readonly subscriptions = new Map<string, SubscriptionRec>();
-  private seen = new Set<string>();
-  private seq = 0;
+  readonly store: MoneyStore;
   readonly now: () => number;
 
   constructor(private readonly d: MoneyDeps) {
     this.now = d.now ?? Date.now;
-    this.ledger = new Ledger(d.payments.livemode);
+    this.store = d.store ?? new MemoryMoneyStore();
   }
   get livemode() { return this.d.payments.livemode; }
-  /** Everything this service keeps, by reference, for saving (the API stores it in SQLite). */
-  parts(): Record<string, unknown> {
-    return { payments: this.payments, payouts: this.payouts, disputes: this.disputes, payees: this.payees, subscriptions: this.subscriptions, entries: this.ledger.entries, seen: this.seen, seq: this.seq };
+  /** The ledger's read side: balances come from running totals, entries by what they're about. */
+  get ledger() {
+    const st = this.store;
+    return {
+      balance: (account: Account): Cents => st.balance(account),
+      balances: (prefix = ''): Record<Account, Cents> => st.balances(prefix),
+      /** The whole ledger sums to zero, always. */
+      total: (): Cents => Object.values(st.balances()).reduce((a, b) => a + b, 0),
+      count: () => st.entryCount(),
+      recent: (n: number) => st.recentEntries(n),
+    };
   }
-  /** Put saved parts back (after a restart). */
-  restore(p: Record<string, unknown>) {
-    const fill = <K, V>(m: Map<K, V>, from: unknown) => { m.clear(); for (const [k, v] of (from as Map<K, V>) ?? []) m.set(k, v); };
-    fill(this.payments, p.payments); fill(this.payouts, p.payouts); fill(this.disputes, p.disputes); fill(this.payees, p.payees); fill(this.subscriptions, p.subscriptions);
-    this.ledger.entries.length = 0; this.ledger.entries.push(...((p.entries as Entry[]) ?? []));
-    this.seen.clear(); for (const x of (p.seen as Set<string>) ?? []) this.seen.add(x);
-    this.seq = Number(p.seq ?? 0);
-  }
+  /** In-memory records, for the saved store (a database store saves itself). */
+  parts(): Record<string, unknown> { return this.store instanceof MemoryMoneyStore ? this.store.parts() : {}; }
+  /** Put saved parts back (after a restart, or empty for a demo reset). */
+  restore(p: Record<string, unknown>) { if (this.store instanceof MemoryMoneyStore) this.store.restore(p); }
   get providerName() { return this.d.payments.name; }
-  private id(p: string) { return `${p}-${(++this.seq).toString(36)}`; }
+  private id(p: string) { return `${p}-${this.store.nextSeq().toString(36)}`; }
   private iso(ms = this.now()) { return new Date(ms).toISOString(); }
   private post(memo: string, ref: { kind: 'payment' | 'payout' | 'dispute'; id: string }, providerRef: string | null, lines: [string, Cents][]) {
-    this.ledger.post({ id: this.id('le'), at: this.iso(), memo, ref, provider: this.d.payments.name, providerRef, lines: lines.map(([account, amountCents]) => ({ account, amountCents })) });
+    const kept: Line[] = lines.map(([account, amountCents]) => ({ account, amountCents })).filter((l) => l.amountCents !== 0);
+    checkEntry(kept);
+    this.store.postEntry({ id: this.id('le'), at: this.iso(), memo, ref, provider: this.d.payments.name, providerRef, livemode: this.livemode, lines: kept });
   }
 
   // ---------- taking a payment ----------
 
   /** Take a payment. A second call for the same thing while one is paid or awaiting the bank returns that one. */
   async charge(i: { purpose: Purpose; refId: string; payerId: string; payeeProfileId?: string | null; split: Split; revenueAccount: RevenueAccount; method: MethodInput; description: string }): Promise<PaymentRec> {
-    const prior = [...this.payments.values()].filter((p) => p.purpose === i.purpose && p.refId === i.refId);
+    const prior = this.store.paymentsFor(i.purpose, i.refId);
     const live = prior.find((p) => p.status !== 'failed');
     if (live && i.purpose === 'booking') return live;
     const amountCents = i.split.talentCents + i.split.revenueCents + i.split.tripCents;
@@ -111,14 +113,14 @@ export class Money {
       status: 'failed', providerRef: pp.ref, card: pp.card, failure: null, feeCents: 0,
       refunded: { talentCents: 0, revenueCents: 0, tripCents: 0 }, createdAt: this.iso(), livemode: this.livemode,
     };
-    this.payments.set(rec.id, rec);
+    this.store.addPayment(rec);
     this.apply(rec, pp);
     return rec;
   }
 
   /** The payer passed (or failed) their bank's check. */
   async finishBankCheck(paymentId: string, approve: boolean): Promise<PaymentRec> {
-    const rec = this.payments.get(paymentId); if (!rec) throw new MoneyError('not_found', 'No such payment.');
+    const rec = this.store.payment(paymentId); if (!rec) throw new MoneyError('not_found', 'No such payment.');
     if (rec.status !== 'needs_bank_check') return rec;
     this.apply(rec, await this.d.payments.completeAction(rec.providerRef, approve));
     return rec;
@@ -138,16 +140,16 @@ export class Money {
     this.post(`Card fee: ${rec.description}`, { kind: 'payment', id: rec.id }, rec.providerRef, [['expense:processor_fees', pp.feeCents], ['processor:balance', -pp.feeCents]]);
     if (rec.purpose === 'booking' && rec.payeeProfileId && s.talentCents > 0) {
       const po: PayoutRec = { id: this.id('po'), paymentId: rec.id, bookingId: rec.refId, profileId: rec.payeeProfileId, amountCents: s.talentCents, label: null, status: 'waiting_for_job', releaseAt: null, holdReason: null, heldFrom: null, providerRef: null, paidAt: null, reversedCents: 0, feeCents: 0 };
-      this.payouts.set(po.id, po);
+      this.store.addPayout(po);
     }
   }
 
   paymentFor(purpose: Purpose, refId: string): PaymentRec | undefined {
-    const all = [...this.payments.values()].filter((p) => p.purpose === purpose && p.refId === refId);
+    const all = this.store.paymentsFor(purpose, refId);
     return all.find((p) => p.status !== 'failed') ?? all.at(-1);
   }
   /** Every part of a booking's pay, oldest first. */
-  payoutsFor(bookingId: string): PayoutRec[] { return [...this.payouts.values()].filter((p) => p.bookingId === bookingId); }
+  payoutsFor(bookingId: string): PayoutRec[] { return this.store.payoutsForBooking(bookingId); }
   /** The one to show for a booking: what still waits for the job, else the latest part. */
   payoutFor(bookingId: string): PayoutRec | undefined { const all = this.payoutsFor(bookingId); return all.find((p) => p.status === 'waiting_for_job') ?? all.at(-1); }
   private schedule(po: PayoutRec) { po.status = 'scheduled'; po.releaseAt = this.iso(this.now() + RELEASE_HOURS * HOUR); }
@@ -172,7 +174,7 @@ export class Money {
     w.amountCents -= amountCents;
     const po: PayoutRec = { ...w, id: this.id('po'), amountCents, label };
     this.schedule(po);
-    this.payouts.set(po.id, po);
+    this.store.addPayout(po);
     return po;
   }
   /** The client says something went wrong: the talent's unpaid pay waits for the team. */
@@ -195,14 +197,14 @@ export class Money {
   /** After a lost chargeback the team may keep the talent's unpaid share to cover it, instead of paying it. */
   keepForLoss(bookingId: string) {
     const held = this.payoutsFor(bookingId).filter((p) => p.status === 'on_hold');
-    const lost = held.length > 0 && [...this.disputes.values()].some((d) => d.paymentId === held[0]!.paymentId && d.status === 'lost');
+    const lost = held.length > 0 && this.store.disputesForPayment(held[0]!.paymentId).some((d) => d.status === 'lost');
     if (!lost) throw new MoneyError('not_allowed', 'Only after a lost chargeback, before the talent is paid.');
     for (const po of held) {
       this.post('Talent share kept to cover a lost chargeback', { kind: 'payout', id: po.id }, null, [[`payable:talent:${po.profileId}`, po.amountCents], ['expense:dispute_losses', -po.amountCents]]);
       po.status = 'cancelled'; po.amountCents = 0;
     }
   }
-  private openDisputeFor(paymentId: string) { return [...this.disputes.values()].some((d) => d.paymentId === paymentId && d.status === 'open'); }
+  private openDisputeFor(paymentId: string) { return this.store.disputesForPayment(paymentId).some((d) => d.status === 'open'); }
 
   // ---------- refunds ----------
 
@@ -237,18 +239,18 @@ export class Money {
 
   /** Give money back. If the talent was already paid, their share comes back from them first. */
   async refund(paymentId: string, r: Split, memo: string): Promise<PaymentRec> {
-    const rec = this.payments.get(paymentId); if (!rec) throw new MoneyError('not_found', 'No such payment.');
+    const rec = this.store.payment(paymentId); if (!rec) throw new MoneyError('not_found', 'No such payment.');
     if (rec.status !== 'paid' && rec.status !== 'partly_refunded') throw new MoneyError('not_refundable', 'This payment cannot be refunded.');
     const left = this.remaining(rec);
     if (r.talentCents > left.talentCents || r.revenueCents > left.revenueCents || r.tripCents > left.tripCents || Object.values(r).some((x) => x < 0)) throw new MoneyError('too_much', 'More than what is left to refund.');
     if (this.openDisputeFor(rec.id)) throw new MoneyError('dispute_open', 'The card network is already handling this payment.');
     const total = r.talentCents + r.revenueCents + r.tripCents;
     if (!total) return rec;
-    const n = [...this.ledger.entries].filter((e) => e.ref.id === rec.id && e.memo.startsWith('Refund')).length;
+    const n = this.store.entriesFor('payment', rec.id).filter((e) => e.memo.startsWith('Refund')).length;
     // The talent's share comes out of what isn't paid yet first (waiting, then scheduled, then held), then is taken
     // back from what was paid, newest first.
     let need = r.talentCents;
-    const parts = [...this.payouts.values()].filter((p) => p.paymentId === rec.id);
+    const parts = this.store.payoutsForPayment(rec.id);
     const order: PayoutStatus[] = ['waiting_for_job', 'scheduled', 'on_hold'];
     for (const st of order) for (const po of parts.filter((p) => p.status === st)) {
       if (!need) break;
@@ -291,14 +293,14 @@ export class Money {
   // ---------- talent payouts ----------
 
   async startPayee(profileId: string, name: string): Promise<PayeeRec> {
-    const have = this.payees.get(profileId); if (have) return have;
+    const have = this.store.payee(profileId); if (have) return have;
     const r = await this.d.payouts.createPayee({ profileId, name, idempotencyKey: `payee:${profileId}` });
     const p: PayeeRec = { profileId, providerRef: r.ref, ready: false, bankLast4: null };
-    this.payees.set(profileId, p);
+    this.store.addPayee(p);
     return p;
   }
   async refreshPayee(profileId: string): Promise<PayeeRec | undefined> {
-    const p = this.payees.get(profileId); if (!p) return undefined;
+    const p = this.store.payee(profileId); if (!p) return undefined;
     const st = await this.d.payouts.getPayee(p.providerRef);
     p.ready = st.canReceive; p.bankLast4 = st.bankLast4;
     return p;
@@ -307,7 +309,7 @@ export class Money {
   private async payOut(po: PayoutRec) {
     const payee = await this.refreshPayee(po.profileId);
     if (!payee?.ready) return; // paid when they finish setting up payouts
-    const pay = this.payments.get(po.paymentId)!;
+    const pay = this.store.payment(po.paymentId)!;
     const t = await this.d.payouts.transfer({ payeeRef: payee.providerRef, amountCents: po.amountCents, sourcePaymentRef: pay.providerRef, group: po.bookingId, idempotencyKey: `tr:${po.id}` });
     po.status = 'paid'; po.paidAt = this.iso(); po.providerRef = t.ref; po.feeCents = t.feeCents;
     this.post('Paid to talent', { kind: 'payout', id: po.id }, t.ref, [[`payable:talent:${po.profileId}`, po.amountCents], ['processor:balance', -po.amountCents]]);
@@ -320,37 +322,37 @@ export class Money {
   /** Handle processor events: each id once, in any order. */
   async handle(events: ProviderEvent[]) {
     for (const ev of events) {
-      if (this.seen.has(ev.id)) continue;
+      if (this.store.seen(ev.id)) continue;
       if (ev.type === 'dispute.opened') {
-        const rec = [...this.payments.values()].find((p) => p.providerRef === ev.paymentRef);
+        const rec = this.store.paymentByProviderRef(ev.paymentRef);
         if (!rec) continue; // not ours yet: leave unseen so a later delivery is handled
         const d: DisputeRec = { id: this.id('dsp'), paymentId: rec.id, providerRef: ev.disputeRef, reason: ev.reason, amountCents: ev.amountCents, status: 'open', openedAt: this.iso(), closedAt: null };
-        this.disputes.set(d.id, d);
+        this.store.addDispute(d);
         this.post(`Chargeback opened (${ev.reason})`, { kind: 'dispute', id: d.id }, ev.disputeRef, [['dispute:held', ev.amountCents], ['expense:dispute_fees', ev.feeCents], ['processor:balance', -(ev.amountCents + ev.feeCents)]]);
-        for (const po of [...this.payouts.values()].filter((p) => p.paymentId === rec.id)) {
+        for (const po of this.store.payoutsForPayment(rec.id)) {
           if (po.status === 'scheduled' || po.status === 'waiting_for_job') { po.heldFrom = po.status; po.status = 'on_hold'; po.holdReason = 'dispute'; }
         }
         this.d.notify?.({ kind: 'dispute_opened', dispute: d, payment: rec });
       } else {
-        const d = [...this.disputes.values()].find((x) => x.providerRef === ev.disputeRef);
+        const d = this.store.disputeByProviderRef(ev.disputeRef);
         if (!d) continue; // the "closed" came before the "opened": wait for it
         if (d.status === 'open') {
           d.status = ev.outcome; d.closedAt = this.iso();
           if (ev.outcome === 'won') this.post('Chargeback won', { kind: 'dispute', id: d.id }, d.providerRef, [['processor:balance', d.amountCents], ['dispute:held', -d.amountCents]]);
           else this.post('Chargeback lost', { kind: 'dispute', id: d.id }, d.providerRef, [['expense:dispute_losses', d.amountCents], ['dispute:held', -d.amountCents]]);
-          const po = [...this.payouts.values()].find((p) => p.paymentId === d.paymentId && p.status === 'on_hold' && p.holdReason === 'dispute');
+          const po = this.store.payoutsForPayment(d.paymentId).find((p) => p.status === 'on_hold' && p.holdReason === 'dispute');
           if (ev.outcome === 'won' && po) this.release(po.bookingId);
-          this.d.notify?.({ kind: 'dispute_closed', dispute: d, payment: this.payments.get(d.paymentId)! });
+          this.d.notify?.({ kind: 'dispute_closed', dispute: d, payment: this.store.payment(d.paymentId)! });
         }
       }
-      this.seen.add(ev.id);
+      this.store.markSeen(ev.id);
     }
   }
 
   // ---------- subscriptions ----------
 
   async subscribe(i: { accountId: string; plan: string; planName: string; priceCents: Cents; method: MethodInput }): Promise<{ sub: SubscriptionRec | null; payment: PaymentRec }> {
-    const existing = [...this.subscriptions.values()].find((x) => x.accountId === i.accountId && x.plan === i.plan && x.status === 'active');
+    const existing = this.store.subscriptionsFor(i.accountId).find((x) => x.plan === i.plan && x.status === 'active');
     if (existing) {
       existing.cancelAtPeriodEnd = false;
       return { sub: existing, payment: this.paymentFor('subscription', existing.id)! };
@@ -358,16 +360,16 @@ export class Money {
     const sub: SubscriptionRec = { id: this.id('sub'), accountId: i.accountId, plan: i.plan, priceCents: i.priceCents, method: i.method, card: null, periodEnd: '', status: 'incomplete', cancelAtPeriodEnd: false };
     const payment = await this.charge({ purpose: 'subscription', refId: sub.id, payerId: i.accountId, split: { talentCents: 0, revenueCents: i.priceCents, tripCents: 0 }, revenueAccount: 'revenue:subscriptions', method: i.method, description: `${i.planName}, first month` });
     if (payment.status === 'failed') return { sub: null, payment };
-    this.subscriptions.set(sub.id, sub);
+    this.store.addSubscription(sub);
     sub.card = payment.card;
     if (payment.status === 'paid') this.startPeriod(sub);
     return { sub, payment };
   }
   /** A subscription whose first payment passed the bank check. */
   activateAfterCheck(payment: PaymentRec) {
-    const sub = payment.purpose === 'subscription' ? this.subscriptions.get(payment.refId) : undefined;
+    const sub = payment.purpose === 'subscription' ? this.store.subscription(payment.refId) : undefined;
     if (sub && payment.status === 'paid' && sub.status !== 'active') this.startPeriod(sub);
-    if (sub && payment.status === 'failed') this.subscriptions.delete(sub.id);
+    if (sub && payment.status === 'failed') this.store.removeSubscription(sub.id);
   }
   private startPeriod(sub: SubscriptionRec) {
     const from = sub.periodEnd ? Date.parse(sub.periodEnd) : this.now();
@@ -377,19 +379,19 @@ export class Money {
   }
   /** Cancel: it stays on until the paid month ends. */
   cancelSubscription(accountId: string, plan: string): SubscriptionRec | undefined {
-    const sub = [...this.subscriptions.values()].find((x) => x.accountId === accountId && x.plan === plan && x.status === 'active');
+    const sub = this.store.subscriptionsFor(accountId).find((x) => x.plan === plan && x.status === 'active');
     if (sub) sub.cancelAtPeriodEnd = true;
     return sub;
   }
   /** Account deleted: every plan stops now, with no more charges. The records stay (tax). */
   endSubscriptions(accountId: string): number {
     let n = 0;
-    for (const sub of this.subscriptions.values()) if (sub.accountId === accountId && sub.status !== 'ended') { sub.status = 'ended'; sub.cancelAtPeriodEnd = true; n++; }
+    for (const sub of this.store.subscriptionsFor(accountId)) if (sub.status !== 'ended') { sub.status = 'ended'; sub.cancelAtPeriodEnd = true; n++; }
     return n;
   }
   private async renew(sub: SubscriptionRec) {
     if (sub.cancelAtPeriodEnd) { sub.status = 'ended'; this.d.onPlan?.(sub.accountId, sub.plan, false); return; }
-    const n = [...this.payments.values()].filter((p) => p.refId === sub.id).length;
+    const n = this.store.paymentsFor('subscription', sub.id).length;
     const payment = await this.charge({ purpose: 'subscription', refId: sub.id, payerId: sub.accountId, split: { talentCents: 0, revenueCents: sub.priceCents, tripCents: 0 }, revenueAccount: 'revenue:subscriptions', method: sub.method, description: `${sub.plan} renewal ${n + 1}` });
     if (payment.status === 'paid') this.startPeriod(sub);
     else { sub.status = 'past_due'; this.d.onPlan?.(sub.accountId, sub.plan, false); this.d.notify?.({ kind: 'renewal_failed', sub }); }
@@ -400,9 +402,9 @@ export class Money {
   /** Run what is due: processor events, payouts whose window passed, renewals. Safe to run any time, any number of times. */
   async tick(events: ProviderEvent[] = []) {
     await this.handle(events);
-    const now = this.now();
-    for (const po of this.payouts.values()) if (po.status === 'scheduled' && po.releaseAt && Date.parse(po.releaseAt) <= now) await this.payOut(po);
-    for (const sub of this.subscriptions.values()) if (sub.status === 'active' && Date.parse(sub.periodEnd) <= now) await this.renew(sub);
+    const now = this.iso();
+    for (const po of this.store.duePayouts(now)) await this.payOut(po);
+    for (const sub of this.store.dueSubscriptions(now)) await this.renew(sub);
   }
 
   /** Does the ledger agree with the processor's balance? */

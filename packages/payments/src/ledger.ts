@@ -35,32 +35,3 @@ export function checkEntry(lines: Line[]): void {
   }
   if (sum !== 0) throw new LedgerError(`entry does not balance: off by ${sum} cents`);
 }
-
-export class Ledger {
-  readonly entries: Entry[] = [];
-  constructor(private readonly livemode: boolean) {}
-
-  post(e: Omit<Entry, 'lines' | 'livemode'> & { lines: Line[] }): Entry {
-    const lines = e.lines.filter((l) => l.amountCents !== 0);
-    checkEntry(lines);
-    const entry: Entry = { ...e, lines, livemode: this.livemode };
-    this.entries.push(entry);
-    return entry;
-  }
-
-  balance(account: Account): Cents {
-    let b = 0;
-    for (const e of this.entries) for (const l of e.lines) if (l.account === account) b += l.amountCents;
-    return b;
-  }
-
-  /** Every account with its balance; accounts that start with `prefix` when given. */
-  balances(prefix = ''): Record<Account, Cents> {
-    const out: Record<string, Cents> = {};
-    for (const e of this.entries) for (const l of e.lines) if (l.account.startsWith(prefix)) out[l.account] = (out[l.account] ?? 0) + l.amountCents;
-    return out;
-  }
-
-  /** The whole ledger sums to zero, always. */
-  total(): Cents { return this.entries.reduce((a, e) => a + e.lines.reduce((b, l) => b + l.amountCents, 0), 0); }
-}

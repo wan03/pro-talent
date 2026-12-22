@@ -19,7 +19,7 @@ export function register(app: App, ctx: Ctx) {
     return { profiles, pids, asClient, asPro };
   };
   /** A payment that took (or may still take) money. */
-  const paidFor = (bookingId: string) => [...money.payments.values()].some((p) => p.refId === bookingId && (p.status === 'paid' || p.status === 'needs_bank_check' || p.status === 'partly_refunded'));
+  const paidFor = (bookingId: string) => money.store.paymentsFor('booking', bookingId).some((p) => (p.status === 'paid' || p.status === 'needs_bank_check' || p.status === 'partly_refunded'));
 
   // ---------- download ----------
   app.get('/api/me/export', async (c) => {
@@ -28,7 +28,7 @@ export function register(app: App, ctx: Ctx) {
     const threads = [...s.threads.values()].filter((t) => t.participantIds.includes(a.id) || pids.has(t.profileId));
     const nameOf = (id: string | null) => (id === null ? 'TampaTalent' : id === a.id ? 'You' : s.accounts.get(id)?.displayName ?? GONE_NAME);
     const myBookingIds = new Set(asClient.map((b) => b.id));
-    const payments = [...money.payments.values()].filter((p) => p.payerId === a.id);
+    const payments = money.store.paymentsByPayer(a.id);
     const out = {
       exportedAt: new Date().toISOString(),
       about: 'Everything TampaTalent keeps about your account. Card and bank numbers are held by the payment processor, not us.',
@@ -46,8 +46,8 @@ export function register(app: App, ctx: Ctx) {
           verification: v ? { phone: v.phone, phoneConfirmed: v.phoneConfirmed, idChecked: v.idChecked, businessNumber: v.sunbiz } : null,
           reviewsReceived: s.reviews.filter((x) => x.profileId === p.id),
           recommendationsReceived: s.recommendations.filter((x) => x.profileId === p.id).map(({ authorAccountId: _, ...r }) => r),
-          payouts: [...money.payouts.values()].filter((x) => x.profileId === p.id),
-          payoutAccount: money.payees.get(p.id) ? { ready: money.payees.get(p.id)!.ready, bankLast4: money.payees.get(p.id)!.bankLast4 } : null,
+          payouts: money.store.payoutsForProfile(p.id),
+          payoutAccount: ((pe) => (pe ? { ready: pe.ready, bankLast4: pe.bankLast4 } : null))(money.store.payee(p.id)),
         };
       }),
       bookingsYouMade: asClient.map((b) => bookingFor(b, 'requester')),
@@ -66,7 +66,7 @@ export function register(app: App, ctx: Ctx) {
       notifications: (await tables.notes.forAccount(a.id, 10_000)).items,
       uploads: (await tables.uploads.listFor(a.id)).map((u) => ({ ...u, url: `/api/uploads/${u.id}` })),
       payments,
-      subscriptions: [...money.subscriptions.values()].filter((x) => x.accountId === a.id),
+      subscriptions: money.store.subscriptionsFor(a.id),
       reportsYouMade: s.reports.filter((x) => x.reporterAccountId === a.id).map(({ reporterAccountId: _, ...r }) => r),
     };
     c.header('content-disposition', `attachment; filename="tampatalent-data-${out.exportedAt.slice(0, 10)}.json"`);
@@ -80,10 +80,10 @@ export function register(app: App, ctx: Ctx) {
     const why: string[] = [];
     const paidOpen = [...asClient, ...asPro].filter((b) => b.status === 'confirmed' || (OPEN.has(b.status) && paidFor(b.id)));
     if (paidOpen.length) why.push(`${paidOpen.length} paid ${paidOpen.length === 1 ? 'booking is' : 'bookings are'} still open. Finish or cancel ${paidOpen.length === 1 ? 'it' : 'them'} first.`);
-    const owed = [...money.payouts.values()].filter((p) => pids.has(p.profileId) && (p.status === 'waiting_for_job' || p.status === 'scheduled' || p.status === 'on_hold'));
+    const owed = [...pids].flatMap((id) => money.store.payoutsForProfile(id)).filter((p) => (p.status === 'waiting_for_job' || p.status === 'scheduled' || p.status === 'on_hold'));
     if (owed.length) why.push(`${owed.length} ${owed.length === 1 ? 'payout is' : 'payouts are'} still on the way to you. Delete after ${owed.length === 1 ? 'it is' : 'they are'} paid.`);
-    const mine = new Set([...money.payments.values()].filter((p) => p.payerId === accountId || (p.payeeProfileId && pids.has(p.payeeProfileId))).map((p) => p.id));
-    const disputes = [...money.disputes.values()].filter((d) => d.status === 'open' && mine.has(d.paymentId));
+    const mine = [...money.store.paymentsByPayer(accountId), ...[...pids].flatMap((id) => money.store.paymentsToProfile(id))];
+    const disputes = mine.flatMap((p) => money.store.disputesForPayment(p.id)).filter((d) => d.status === 'open');
     if (disputes.length) why.push('A chargeback is open on one of your payments. Delete after it is settled.');
     return why;
   };
@@ -122,7 +122,7 @@ export function register(app: App, ctx: Ctx) {
       const city = s.cities.find((x) => x.id === p.cityId);
       Object.assign(p, { name: 'Deleted profile', handle: `deleted-${p.id}`, headline: '', about: '', avatarUrl: null, status: 'hidden', areaId: null, verified: false, deletedAt: now });
       if (city) p.point = { ...city.center };
-      for (const pay of money.payments.values()) if (pay.payeeProfileId === p.id && oldName) pay.description = pay.description.split(oldName).join('Deleted profile');
+      for (const pay of money.store.paymentsToProfile(p.id)) if (oldName) pay.description = pay.description.split(oldName).join('Deleted profile');
       s.verifications.delete(p.id);
     }
     const itemIds = new Set(s.portfolio.filter((i) => pids.has(i.profileId)).map((i) => i.id));

@@ -19,7 +19,7 @@ export function register(app: App, ctx: Ctx) {
   // The payer's bank asked them to confirm (the fake processor's stand-in for 3-D Secure).
   app.post('/api/payments/:id/bank-check', async (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
-    const rec = money.payments.get(c.req.param('id'));
+    const rec = money.store.payment(c.req.param('id') ?? '');
     if (!rec || rec.payerId !== a.id) return c.json({ error: 'not_found' }, 404);
     const b = await body(c, BankCheckSchema); if (b instanceof Response) return b;
     await money.finishBankCheck(rec.id, b.approve);
@@ -54,7 +54,7 @@ export function register(app: App, ctx: Ctx) {
   // Talent: getting paid.
   const payoutsPage = async (p: ProfileRec): Promise<PayoutsPage> => {
     const payee = await money.refreshPayee(p.id);
-    const mine = [...money.payouts.values()].filter((x) => x.profileId === p.id).sort((x, y) => y.id.localeCompare(x.id));
+    const mine = money.store.payoutsForProfile(p.id).reverse();
     const sum = (st: PayoutRec['status']) => mine.filter((x) => x.status === st).reduce((a, x) => a + x.amountCents, 0);
     return {
       payee: payee ? { ready: payee.ready, bankLast4: payee.bankLast4 } : null,
@@ -84,8 +84,8 @@ export function register(app: App, ctx: Ctx) {
   app.get('/api/me/money', (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const out: MoneyPage = {
-      payments: [...money.payments.values()].filter((p) => p.payerId === a.id).reverse().map(payView),
-      subscriptions: [...money.subscriptions.values()].filter((x) => x.accountId === a.id && x.status !== 'incomplete').map((x) => ({ plan: x.plan as Plan['code'], status: x.status, periodEnd: x.periodEnd, cancelAtPeriodEnd: x.cancelAtPeriodEnd, priceCents: x.priceCents, card: x.card })),
+      payments: money.store.paymentsByPayer(a.id).reverse().map(payView),
+      subscriptions: money.store.subscriptionsFor(a.id).filter((x) => x.status !== 'incomplete').map((x) => ({ plan: x.plan as Plan['code'], status: x.status, periodEnd: x.periodEnd, cancelAtPeriodEnd: x.cancelAtPeriodEnd, priceCents: x.priceCents, card: x.card })),
     };
     return c.json(out);
   });
@@ -96,10 +96,10 @@ export function register(app: App, ctx: Ctx) {
     return {
       livemode: money.livemode, provider: money.providerName, clock: new Date(clock()).toISOString(), clockAheadHours: Math.round((s.clockMs ?? 0) / 3600000),
       reconcile: await money.reconcile(), balances: money.ledger.balances(),
-      payments: [...money.payments.values()].reverse().slice(0, 100).map((p) => ({ ...payView(p), payerName: name(p.payerId), bookingId: p.purpose === 'booking' ? p.refId : null })),
-      payouts: [...money.payouts.values()].reverse().map((po) => { const pr = s.profiles.get(po.profileId); return { ...payoutView(po), talentName: pr?.name ?? '', handle: pr?.handle ?? '' }; }),
-      disputes: [...money.disputes.values()].reverse().map((d) => { const p = money.payments.get(d.paymentId)!; return { id: d.id, reason: d.reason, amountCents: d.amountCents, status: d.status, openedAt: d.openedAt, bookingId: p.purpose === 'booking' ? p.refId : null, payerName: name(p.payerId) }; }),
-      entries: money.ledger.entries.slice(-60).reverse().map((e) => ({ id: e.id, at: e.at, memo: e.memo, lines: e.lines })),
+      payments: money.store.recentPayments(100).map((p) => ({ ...payView(p), payerName: name(p.payerId), bookingId: p.purpose === 'booking' ? p.refId : null })),
+      payouts: money.store.recentPayouts(100).map((po) => { const pr = s.profiles.get(po.profileId); return { ...payoutView(po), talentName: pr?.name ?? '', handle: pr?.handle ?? '' }; }),
+      disputes: money.store.recentDisputes(100).map((d) => { const p = money.store.payment(d.paymentId)!; return { id: d.id, reason: d.reason, amountCents: d.amountCents, status: d.status, openedAt: d.openedAt, bookingId: p.purpose === 'booking' ? p.refId : null, payerName: name(p.payerId) }; }),
+      entries: money.ledger.recent(60).map((e) => ({ id: e.id, at: e.at, memo: e.memo, lines: e.lines })),
     };
   };
   app.get('/api/admin/money', async (c) => {
@@ -140,7 +140,7 @@ export function register(app: App, ctx: Ctx) {
   app.post('/api/admin/money/disputes/:id', async (c) => {
     const a = needAdmin(c); if (a instanceof Response) return a;
     const b = await body(c, DisputeDecisionSchema); if (b instanceof Response) return b;
-    const d = money.disputes.get(c.req.param('id')); if (!d) return c.json({ error: 'not_found' }, 404);
+    const d = money.store.dispute(c.req.param('id') ?? ''); if (!d) return c.json({ error: 'not_found' }, 404);
     try { fake.decideDispute(d.providerRef, b.outcome); } catch (e) { return moneyFail(c, e); }
     await money.tick(fake.due());
     return c.json(await adminMoney());

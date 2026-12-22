@@ -86,7 +86,7 @@ describe('the app in SQLite', () => {
     expect((await call('/api/admin/demo/reset', { method: 'POST', as: hirer })).status).toBe(403);
     expect((await call('/api/admin/demo/reset', { method: 'POST', as: admin })).status).toBe(200);
     expect(h.store.bookings.has(bookingId)).toBe(false);
-    expect(h.store.money!.payments.size).toBe(0);
+    expect(h.store.money!.store.recentPayments(1)).toEqual([]);
     const h2 = new AppHost(sql, tx, fb);
     expect(snapshot(h2)).toBe(snapshot(h));
   });

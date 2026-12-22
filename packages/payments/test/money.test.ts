@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DISPUTE_AFTER_MS, LESSON_CANCEL_HOURS, FakeProcessor, Ledger, LedgerError, Money, RELEASE_HOURS, TEST_BANK, UnsafeConfig,
+  DISPUTE_AFTER_MS, LESSON_CANCEL_HOURS, FakeProcessor, checkEntry, LedgerError, Money, RELEASE_HOURS, TEST_BANK, UnsafeConfig,
   cardFee, checkMoneyConfig, payoutFee, type CancelRule, type ProviderEvent, type Split, type TestCardNumber,
 } from '../src/index.ts';
 
@@ -22,12 +22,10 @@ function setup() {
 
 describe('ledger', () => {
   it('refuses entries that do not balance or are not whole cents', () => {
-    const l = new Ledger(false);
-    const base = { id: 'x', at: '', memo: '', ref: { kind: 'payment' as const, id: 'p' }, provider: 'fake', providerRef: null };
-    expect(() => l.post({ ...base, lines: [{ account: 'a', amountCents: 100 }, { account: 'b', amountCents: -99 }] })).toThrow(LedgerError);
-    expect(() => l.post({ ...base, lines: [{ account: 'a', amountCents: 0.5 }, { account: 'b', amountCents: -0.5 }] })).toThrow(LedgerError);
-    l.post({ ...base, lines: [{ account: 'a', amountCents: 100 }, { account: 'b', amountCents: -100 }] });
-    expect(l.total()).toBe(0);
+    expect(() => checkEntry([{ account: 'a', amountCents: 100 }, { account: 'b', amountCents: -99 }])).toThrow(LedgerError);
+    expect(() => checkEntry([{ account: 'a', amountCents: 0.5 }, { account: 'b', amountCents: -0.5 }])).toThrow(LedgerError);
+    expect(() => checkEntry([])).toThrow(LedgerError);
+    checkEntry([{ account: 'a', amountCents: 100 }, { account: 'b', amountCents: -100 }]);
   });
 });
 
@@ -46,7 +44,7 @@ describe('test cards', () => {
     const { money, book, ok } = setup();
     expect(await book('4000000000000002')).toMatchObject({ status: 'failed', failure: 'The card was declined.' });
     expect(await book('4000000000009995')).toMatchObject({ status: 'failed', failure: 'The card does not have enough money.' });
-    expect(money.ledger.entries).toHaveLength(0);
+    expect(money.ledger.count()).toBe(0);
     expect(await book('4242424242424242')).toMatchObject({ status: 'paid' });
     await ok();
   });
@@ -54,13 +52,13 @@ describe('test cards', () => {
     const { money, book } = setup();
     const a = await book('4242424242424242'); const b = await book('4242424242424242');
     expect(b.id).toBe(a.id);
-    expect([...money.payments.values()]).toHaveLength(1);
+    expect(money.store.recentPayments(100)).toHaveLength(1);
   });
   it('the bank-check card waits for the check, then passes or fails', async () => {
     const { money, book, ok } = setup();
     const p = await book('4000002500003155');
     expect(p.status).toBe('needs_bank_check');
-    expect(money.ledger.entries).toHaveLength(0);
+    expect(money.ledger.count()).toBe(0);
     expect((await money.finishBankCheck(p.id, true)).status).toBe('paid');
     const q = await book('4000002500003155', 'bk-2');
     expect((await money.finishBankCheck(q.id, false)).status).toBe('failed');
@@ -164,7 +162,7 @@ describe('chargebacks', () => {
     const { money, fake, book, ready, advance, ok } = setup();
     await ready(); await book('4000000000000259'); money.jobDone('bk-1');
     await advance(DISPUTE_AFTER_MS);
-    const d = [...money.disputes.values()][0]!;
+    const d = money.store.recentDisputes(100)[0]!;
     expect(d).toMatchObject({ status: 'open', reason: 'fraudulent' });
     expect(money.payoutFor('bk-1')).toMatchObject({ status: 'on_hold', holdReason: 'dispute' });
     await ok();
@@ -177,7 +175,7 @@ describe('chargebacks', () => {
     const { money, fake, book, ready, advance, ok } = setup();
     await ready(); await book('4000000000002685'); money.jobDone('bk-1');
     await advance(DISPUTE_AFTER_MS);
-    const d = [...money.disputes.values()][0]!;
+    const d = money.store.recentDisputes(100)[0]!;
     expect(d.reason).toBe('product_not_received');
     expect(() => money.keepForLoss('bk-1')).toThrow();
     fake.decideDispute(d.providerRef, 'lost'); await advance(1000);
@@ -193,8 +191,8 @@ describe('chargebacks', () => {
     const closed: ProviderEvent = { id: 'evt_2', type: 'dispute.closed', disputeRef: 'dp_1', outcome: 'lost' };
     await money.handle([closed]);                 // early: ignored, not marked seen
     await money.handle([opened, opened, closed, closed]);
-    expect([...money.disputes.values()]).toHaveLength(1);
-    expect([...money.disputes.values()][0]!.status).toBe('lost');
+    expect(money.store.recentDisputes(100)).toHaveLength(1);
+    expect(money.store.recentDisputes(100)[0]!.status).toBe('lost');
     expect(money.ledger.balance('expense:dispute_losses')).toBe(44000);
     expect(money.ledger.total()).toBe(0);
   });
