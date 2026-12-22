@@ -23,14 +23,19 @@ As of 2026-12-19. The research behind this was done 2026-12-19 and is summarized
   chargebacks (test: the team picks won or lost), and a clock to move test time forward. `MONEY_ENV=production` refuses
   to start the fake processor. 8 API tests on top.
 - Differences from the plan above, on purpose for now: the card is charged when the client pays after acceptance
-  (no authorize-at-request yet); the cancellation rule (`CANCEL_RULE` in `money.ts`) is a **placeholder** until the
-  rule is decided; Connect's $2/month per active account is not booked yet.
+  (no authorize-at-request yet); Connect's $2/month per active account is not booked yet.
+- Cancellation (gigs): each pro picks a preset in `packages/contract/src/cancel.ts` — Flexible (full refund until 2
+  days before, then the pro keeps 50%), Moderate (7 days, 50%; the default) or Strict (14 days, 100%). The numbers
+  live only there. A booking copies the pro's terms when the client pays (`cancelTerms`) and is settled by them, so
+  changing a preset never touches a paid booking. When the client cancels, our service fee is kept, as Upwork keeps
+  its marketplace fee (`REFUND_FEE_ON_CLIENT_CANCEL`); when the pro cancels, the client gets everything back. The
+  terms are shown on the profile and in the pay dialog.
 - Lessons (2026-12-21): a booking can be paid out in parts. A lesson pack is charged once; each lesson marked done
   splits its share off the held payout into its own 72 h payout (`partDone`), and the last lesson releases the rest, so
   rounding never strands cents. Refunds take from unpaid parts first, then reverse paid ones newest first; a problem
   or chargeback holds every unpaid part. In Stripe terms: several transfers in one `transfer_group`. The lesson
-  cancellation rule (`LESSON_CANCEL_HOURS`, `lessonCancelRefund`) is a **placeholder** too: lessons not given come back
-  with our fee on them; a student cancelling within 24 h of the next lesson pays for that lesson; the teacher
+  cancellation rule (`LESSON_CANCEL_HOURS`, `lessonCancelRefund`) is a **placeholder**: lessons not given come back
+  (our fee on them only if `REFUND_FEE_ON_CLIENT_CANCEL`); a student cancelling within 24 h of the next lesson pays for that lesson; the teacher
   cancelling gives everything back. A group class seat is a booking with no accept step; calling a class off refunds
   every paid seat in full.
 - Still to build: Stripe adapter (needs Stripe test keys), webhooks endpoint, Postgres storage for the ledger (it lives

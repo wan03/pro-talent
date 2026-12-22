@@ -1,6 +1,6 @@
 // In-memory store. Internal records carry what the API hides (exact points, Passport, owner).
 import type {
-  Area, Booking, NotificationKind, Category, City, Deal, Id, Package, Plan, Point, PortfolioItem, Post, ProfileKind,
+  Area, Booking, CancelPolicyCode, NotificationKind, Category, City, Deal, Id, Package, Plan, Point, PortfolioItem, Post, ProfileKind,
   ProfileStatus, Recommendation, RentalItem, Review, Service, TravelOffer, TravelPolicy, Venue,
 } from '@tt/contract';
 
@@ -13,6 +13,8 @@ export interface ProfileRec {
   id: Id; handle: string; ownerAccountId: Id; kind: ProfileKind; name: string; headline: string; about: string;
   cityId: Id; areaId: Id | null; point: Point; status: ProfileStatus; verified: boolean;
   travel: TravelPolicy; seed: boolean;
+  /** Gigs: the cancellation preset; unset means the default. */
+  cancelPolicy?: CancelPolicyCode;
   /** Served by the front end from /photos; null draws initials. */
   avatarUrl: string | null;
 }

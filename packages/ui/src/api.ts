@@ -1,7 +1,7 @@
 // The one way front ends talk to the backend. Same calls against the fake server and the real one.
 import * as trail from './trail.ts';
 import type {
-  FeedbackNote, FeedbackStatus,
+  FeedbackNote, FeedbackStatus, CancelPolicyCode,
   PortfolioComment, FeaturedOption, Notification, Results, Invite, Availability, Report, Verification, VerificationQueueItem,
   Area, Booking, BookingRequest, Category, City, Frontend, FunnelEvent, GigApplication, Meta, Point, Post, PriceBreakdown, Shortlist, TravelPolicy,
   PortfolioItem, ProfileCard, ProfileFull, ProfilePreview, Recommendation, Review, SearchResult, TravelOffer, Venue, ViewerSource,
@@ -207,6 +207,7 @@ export interface ServiceEdit {
 }
 export interface ProfileEdit {
   name?: string; headline?: string; about?: string; areaSlug?: string | null; avatarUrl?: string | null; travel?: Partial<TravelPolicy>;
+  cancelPolicy?: CancelPolicyCode;
 }
 const me = (h: string) => `/me/profiles/${encodeURIComponent(h)}`;
 const sl = (name: string, h?: string) => `/shortlists/${encodeURIComponent(name)}${h ? `/${encodeURIComponent(h)}` : ''}`;

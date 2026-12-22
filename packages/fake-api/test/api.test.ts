@@ -724,6 +724,28 @@ describe('payments (fake processor)', () => {
     expect(after.money!.payment!.status).toBe('partly_refunded');
   });
 
+  it('cancellation presets: the pro picks one, the booking keeps the terms it was paid under', async () => {
+    const { call, b, hirer, owner, dj, pay } = await booked(undefined, 'soon');
+    const edit = (cancelPolicy: string) => call(`/api/me/profiles/${dj.handle}`, { method: 'PATCH', as: owner, body: JSON.stringify({ cancelPolicy }) });
+    expect((await edit('lenient')).status).toBe(400);
+    expect(((await (await edit('strict')).json()) as ProfileFull).cancelPolicy).toBe('strict');
+    const before = await (await call(`/api/bookings/${b.id}`, { as: hirer })).json() as { cancelTerms: { code: string; lateKeepPct: number } };
+    expect(before.cancelTerms).toMatchObject({ code: 'strict', fullRefundDays: 14, lateKeepPct: 100 });
+    expect((await pay(C.ok)).status).toBe(200);
+    await edit('flexible'); // later changes don't touch a paid booking
+    const after = await (await call(`/api/bookings/${b.id}`, { as: hirer })).json() as { cancelTerms: { code: string } };
+    expect(after.cancelTerms.code).toBe('strict');
+    // Strict, a few days out: nothing back for the client; the pro keeps their price; our fee is kept.
+    const prev = await (await call(`/api/bookings/${b.id}/cancel-preview`, { as: hirer })).json() as { refundCents: number; talentKeepsCents: number };
+    expect(prev).toMatchObject({ refundCents: 0, talentKeepsCents: b.price.providerCents });
+    // The pro cancelling instead gives everything back, our fee included.
+    const byPro = await (await call(`/api/bookings/${b.id}/cancel-preview`, { as: owner })).json() as { refundCents: number };
+    expect(byPro.refundCents).toBe(b.price.totalCents);
+    const mode = await (await call('/api/payments/mode')).json() as { cancelPolicies: { code: string }[]; refundFeeOnClientCancel: boolean };
+    expect(mode.cancelPolicies.map((x) => x.code)).toEqual(['flexible', 'moderate', 'strict']);
+    expect(mode.refundFeeOnClientCancel).toBe(false);
+  });
+
   it('a reported problem holds the pay until the team releases it', async () => {
     const { call, b, hirer, owner, admin, get, clock, bank } = await booked(C.ok);
     await bank();
@@ -842,7 +864,7 @@ describe('lessons', () => {
     expect(g.money!.payouts.reduce((a, x) => a + x.amountCents, 0)).toBe(pack.priceCents);
   });
 
-  it('the student cancels a pack after one lesson: the unused lessons come back with the fee on them', async () => {
+  it('the student cancels a pack after one lesson: the unused lessons come back, our fee kept', async () => {
     const { svc, book, call, owner, hirer, get } = await teacher();
     const pack = svc.packages.find((x) => x.lesson?.type === 'pack')!;
     const b = await (await book({ packageId: pack.id, eventDate: '2027-04-01' })).json() as { id: string; price: { providerCents: number; platformFeeCents: number } };
@@ -852,7 +874,7 @@ describe('lessons', () => {
     await call(`/api/bookings/${b.id}/next-lesson`, { method: 'POST', as: owner, body: JSON.stringify({ date: '2027-04-08' }) });
     const pv = await (await call(`/api/bookings/${b.id}/cancel-preview`, { as: hirer })).json() as { refundCents: number; talentKeepsCents: number; lateLesson: boolean };
     const lesson1 = Math.round(b.price.providerCents / 5);
-    expect(pv).toMatchObject({ refundCents: b.price.providerCents - lesson1 + Math.round((b.price.platformFeeCents * 4) / 5), talentKeepsCents: lesson1, lateLesson: false });
+    expect(pv).toMatchObject({ refundCents: b.price.providerCents - lesson1, talentKeepsCents: lesson1, lateLesson: false });
     expect((await call(`/api/bookings/${b.id}/cancel`, { method: 'POST', as: hirer })).status).toBe(200);
     const g = await get(b.id);
     expect(g.status).toBe('cancelled');

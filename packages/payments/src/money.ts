@@ -8,15 +8,14 @@ export const RELEASE_HOURS = 72;
 const HOUR = 3600 * 1000;
 
 /**
- * Cancellation rule. PLACEHOLDER until the rule is decided (and a lawyer reads it): the client cancels a paid
- * booking more than 7 days out → everything back; within 7 days → half the talent's share back, our fee kept, the
- * talent keeps the other half. The talent cancels → everything back.
+ * How a client's cancellation is settled. The site passes the terms the booking was paid under (the pro's preset):
+ * more than `fullRefundDays` out, the talent's share comes back in full; inside it, the talent keeps `lateKeepPct`.
+ * `refundFee` says whether our service fee comes back too. The talent cancels → everything back, fee included.
  */
-export const CANCEL_RULE = { fullRefundDays: 7, lateTalentSharePct: 50 } as const;
+export interface CancelRule { fullRefundDays: number; lateKeepPct: number; refundFee: boolean }
 /**
- * Lessons. PLACEHOLDER until the rule is decided: lessons not yet given always come back, with our fee on them;
- * a student cancelling within 24 hours of the next lesson pays for that one lesson. The teacher cancels → all of
- * what's left back.
+ * Lessons: lessons not yet given always come back (our fee on them only if `refundFee`); a student cancelling within
+ * 24 hours of the next lesson pays for that one lesson. The teacher cancels → all of what's left back.
  */
 export const LESSON_CANCEL_HOURS = 24;
 
@@ -208,19 +207,21 @@ export class Money {
 
   // ---------- refunds ----------
 
-  /** What a cancellation gives back, by who cancels and how far out the event is. */
-  cancelRefund(rec: PaymentRec, by: 'client' | 'talent', eventDate: string): Split {
+  /** What a cancellation gives back, by who cancels, how far out the event is, and the booking's terms. */
+  cancelRefund(rec: PaymentRec, by: 'client' | 'talent', eventDate: string, rule: CancelRule): Split {
     const left = this.remaining(rec);
     if (by === 'talent') return left;
+    const revenueCents = rule.refundFee ? left.revenueCents : 0;
     const days = (Date.parse(`${eventDate}T12:00:00Z`) - this.now()) / (24 * HOUR);
-    if (days > CANCEL_RULE.fullRefundDays) return left;
-    return { talentCents: Math.round((left.talentCents * CANCEL_RULE.lateTalentSharePct) / 100), revenueCents: 0, tripCents: left.tripCents };
+    if (days > rule.fullRefundDays) return { ...left, revenueCents };
+    const keepPct = Math.min(100, Math.max(0, rule.lateKeepPct));
+    return { talentCents: left.talentCents - Math.round((left.talentCents * keepPct) / 100), revenueCents, tripCents: left.tripCents };
   }
   /**
    * Lessons: what a cancellation gives back. What isn't earned yet (the pay still waiting for lessons) comes back with
    * our fee on those lessons; a student cancelling late pays for the next lesson.
    */
-  lessonCancelRefund(rec: PaymentRec, by: 'client' | 'talent', lessons: { total: number; done: number; nextAt: string | null }): Split {
+  lessonCancelRefund(rec: PaymentRec, by: 'client' | 'talent', lessons: { total: number; done: number; nextAt: string | null }, refundFee = true): Split {
     const left = this.remaining(rec);
     const waiting = this.payoutsFor(rec.refId).filter((p) => p.status === 'waiting_for_job').reduce((a, p) => a + p.amountCents, 0);
     const unused = lessons.total - lessons.done;
@@ -228,7 +229,7 @@ export class Money {
     const late = by === 'client' && !!lessons.nextAt && Date.parse(lessons.nextAt) - this.now() < LESSON_CANCEL_HOURS * HOUR;
     const back = late ? unused - 1 : unused;
     const talentCents = late ? waiting - Math.round(waiting / unused) : waiting;
-    const revenueCents = Math.min(left.revenueCents, Math.round((rec.split.revenueCents * back) / lessons.total));
+    const revenueCents = by === 'client' && !refundFee ? 0 : Math.min(left.revenueCents, Math.round((rec.split.revenueCents * back) / lessons.total));
     return { talentCents, revenueCents, tripCents: left.tripCents };
   }
   remaining(rec: PaymentRec): Split {
@@ -275,13 +276,13 @@ export class Money {
   }
 
   /**
-   * A booking won't happen (cancelled): refund by the rule (or by `split`, worked out by the caller, for lessons),
+   * A booking won't happen (cancelled): refund by the booking's rule (or by a split the caller worked out, for lessons),
    * and pay the talent whatever they keep.
    */
-  async cancelBooking(bookingId: string, by: 'client' | 'talent', eventDate: string, split?: Split): Promise<{ refund: Split; talentKeeps: Cents } | null> {
+  async cancelBooking(bookingId: string, by: 'client' | 'talent', eventDate: string, how: CancelRule | Split): Promise<{ refund: Split; talentKeeps: Cents } | null> {
     const rec = this.paymentFor('booking', bookingId);
     if (!rec || (rec.status !== 'paid' && rec.status !== 'partly_refunded')) return null;
-    const r = split ?? this.cancelRefund(rec, by, eventDate);
+    const r = 'talentCents' in how ? how : this.cancelRefund(rec, by, eventDate, how);
     await this.refund(rec.id, r, by === 'talent' ? 'the talent cancelled' : 'the client cancelled');
     for (const po of this.payoutsFor(bookingId)) if (po.status === 'waiting_for_job' && po.amountCents > 0) this.schedule(po);
     const keeps = this.payoutsFor(bookingId).filter((p) => p.status !== 'cancelled').reduce((a, p) => a + p.amountCents - p.reversedCents, 0);

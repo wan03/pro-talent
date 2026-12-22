@@ -16,11 +16,12 @@ import {
   PaySchema, BankCheckSchema, BankSchema, ProblemSchema, ClockSchema, PayoutActionSchema, DisputeDecisionSchema, dollars,
   FeedbackInSchema, FeedbackUpdateSchema, type FeedbackNote,
   ClassNewSchema, NextLessonSchema, type LessonClass, type LessonClassMine, type LessonProgress,
+  CANCEL_POLICIES, REFUND_FEE_ON_CLIENT_CANCEL, cancelPolicy, type CancelTerms,
   type AdminMoney, type BookingMoney, type MoneyPage, type PaymentView, type PaymentsMode, type PayoutView, type PayoutsPage, type Plan,
 } from '@tt/contract';
 import {
-  CANCEL_RULE, FakeProcessor, LESSON_CANCEL_HOURS, Money, MoneyError, FakeError, RELEASE_HOURS, TEST_BANK, TEST_CARDS, checkMoneyConfig,
-  type MethodInput, type MoneyNotice, type PaymentRec, type PayoutRec, type TestCardNumber,
+  FakeProcessor, LESSON_CANCEL_HOURS, Money, MoneyError, FakeError, RELEASE_HOURS, TEST_BANK, TEST_CARDS, checkMoneyConfig,
+  type CancelRule, type MethodInput, type MoneyNotice, type PaymentRec, type PayoutRec, type TestCardNumber,
 } from '@tt/payments';
 import type { z } from 'zod';
 import { buildSeed } from './seed/people.ts';
@@ -281,6 +282,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
     if (b.headline !== undefined) p.headline = b.headline;
     if (b.about !== undefined) p.about = b.about;
     if (b.avatarUrl !== undefined) p.avatarUrl = b.avatarUrl;
+    if (b.cancelPolicy !== undefined) p.cancelPolicy = b.cancelPolicy;
     if (b.travel) {
       const cities = b.travel.willTravelCityIds?.filter((id) => id !== p.cityId && s.cities.some((x) => x.id === id));
       p.travel = { ...p.travel, ...b.travel, ...(cities ? { willTravelCityIds: [...new Set(cities)] } : {}) };
@@ -473,7 +475,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
   const fullOf = (c: Context<{ Bindings: Env }>, p: ProfileRec): ProfileFull => ({
     ...card(c, p), about: p.about, services: servicesOf(p.id), travel: p.travel, portfolio: s.portfolio.filter((x) => x.profileId === p.id),
     deals: s.deals.filter((x) => x.profileId === p.id), rentals: s.rentals.filter((x) => x.profileId === p.id),
-    hasPassport: ownerHasPassport(p),
+    hasPassport: ownerHasPassport(p), cancelPolicy: cancelPolicy(p.cancelPolicy).code,
     classes: s.classes.filter((x) => x.profileId === p.id && x.status === 'open' && x.date >= today()).sort((x, y) => (x.date + x.startTime).localeCompare(y.date + y.startTime)).map(classOut),
   });
   app.get('/api/profiles/:handle', (c) => {
@@ -924,6 +926,10 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
       inClass: r.cls && me ? [...s.bookings.values()].find((x) => x.classId === r.cls!.id && x.requesterAccountId === me.id && ['accepted', 'confirmed'].includes(x.status))?.id ?? null : null });
   });
 
+  /** A profile's cancellation terms as they stand now. */
+  const termsOf = (p: ProfileRec): CancelTerms => { const x = cancelPolicy(p.cancelPolicy); return { code: x.code, fullRefundDays: x.fullRefundDays, lateKeepPct: x.lateKeepPct }; };
+  /** The rule a paid gig is settled by: the terms it was paid under (older bookings: the pro's current preset). */
+  const ruleOf = (b: BookingRec): CancelRule => { const t = b.cancelTerms ?? termsOf(s.profiles.get(b.providerProfileId)!); return { fullRefundDays: t.fullRefundDays, lateKeepPct: t.lateKeepPct, refundFee: REFUND_FEE_ON_CLIENT_CANCEL }; };
   const bookingOut = (b: BookingRec): Booking => {
     const { requesterAccountId, quantity: _q, seed: _s, trip: _t, ...rest } = b;
     const p = s.profiles.get(b.providerProfileId)!;
@@ -933,6 +939,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
       providerName: p.name, providerHandle: p.handle, serviceTitle: svc?.title ?? '',
       packageName: svc?.packages.find((x) => x.id === b.packageId)?.name ?? null,
       kind: svc?.kind ?? 'gig', lessons: b.lessons ?? null, classId: b.classId ?? null,
+      cancelTerms: svc?.kind === 'lesson' ? null : (b.cancelTerms ?? termsOf(p)),
     };
   };
   const payView = (p: PaymentRec): PaymentView => ({
@@ -1065,7 +1072,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
     // Paid: either side may cancel; the money goes back by the cancellation rule.
     const by = m.role === 'provider' ? 'talent' : 'client';
     const rec0 = money.paymentFor('booking', m.b.id);
-    const r = await money.cancelBooking(m.b.id, by, m.b.eventDate, m.b.lessons && rec0 ? lessonSplit(m.b, rec0, by) : undefined);
+    const r = await money.cancelBooking(m.b.id, by, m.b.eventDate, m.b.lessons && rec0 ? lessonSplit(m.b, rec0, by) : ruleOf(m.b));
     m.b.status = 'cancelled';
     const back = r ? r.refund.talentCents + r.refund.revenueCents + r.refund.tripCents : 0;
     const prov = s.profiles.get(m.b.providerProfileId)!;
@@ -1081,7 +1088,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
     const rec = money.paymentFor('booking', m.b.id);
     if (!rec || (rec.status !== 'paid' && rec.status !== 'partly_refunded')) return c.json({ refundCents: 0, talentKeepsCents: 0, paid: false });
     const by = m.role === 'provider' ? 'talent' : 'client';
-    const r = m.b.lessons ? lessonSplit(m.b, rec, by) : money.cancelRefund(rec, by, m.b.eventDate);
+    const r = m.b.lessons ? lessonSplit(m.b, rec, by) : money.cancelRefund(rec, by, m.b.eventDate, ruleOf(m.b));
     const back = r.talentCents + r.revenueCents + r.tripCents;
     const late = !!m.b.lessons && by === 'client' && r.talentCents < money.payoutsFor(m.b.id).filter((x) => x.status === 'waiting_for_job').reduce((a, x) => a + x.amountCents, 0);
     return c.json({ refundCents: back, talentKeepsCents: rec.split.talentCents - rec.refunded.talentCents - r.talentCents, paid: true, lessons: m.b.lessons ?? null, lateLesson: late });
@@ -1127,6 +1134,8 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
     const method = methodOf(b); if (method instanceof Response) return method;
     const prov = s.profiles.get(m.b.providerProfileId)!;
     const svc = s.services.find((x) => x.id === m.b.serviceId);
+    // The booking keeps the cancellation terms the client saw when paying, whatever the pro picks later.
+    if (svc?.kind !== 'lesson') m.b.cancelTerms = termsOf(prov);
     let rec: PaymentRec;
     try {
       rec = await money.charge({
@@ -1183,7 +1192,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
   });
   const lessonSplit = (b: BookingRec, rec: PaymentRec, by: 'client' | 'talent') => {
     const L = b.lessons!;
-    return money.lessonCancelRefund(rec, by, { total: L.total, done: L.done, nextAt: L.next ? tampaAt(L.next.date, L.next.startTime) : null });
+    return money.lessonCancelRefund(rec, by, { total: L.total, done: L.done, nextAt: L.next ? tampaAt(L.next.date, L.next.startTime) : null }, REFUND_FEE_ON_CLIENT_CANCEL);
   };
   /** The teacher marks the next lesson done: that lesson's pay starts its 72 h clock; the last one finishes the booking. */
   const lessonDone = (b: BookingRec, actor: Account | null): { code: string; message: string } | null => {
@@ -1301,7 +1310,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
   app.get('/api/payments/mode', (c) => c.json({
     livemode: money.livemode, provider: money.providerName,
     testCards: money.livemode ? [] : Object.entries(TEST_CARDS).map(([number, t]) => ({ number, label: t.label, brand: t.brand })),
-    testBank: money.livemode ? null : { ...TEST_BANK }, releaseHours: RELEASE_HOURS, cancelRule: { ...CANCEL_RULE }, lessonCancelHours: LESSON_CANCEL_HOURS,
+    testBank: money.livemode ? null : { ...TEST_BANK }, releaseHours: RELEASE_HOURS, cancelPolicies: Object.values(CANCEL_POLICIES), refundFeeOnClientCancel: REFUND_FEE_ON_CLIENT_CANCEL, lessonCancelHours: LESSON_CANCEL_HOURS,
   } satisfies PaymentsMode));
 
   // The payer's bank asked them to confirm (the fake processor's stand-in for 3-D Secure).

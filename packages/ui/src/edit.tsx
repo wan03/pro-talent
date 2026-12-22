@@ -8,7 +8,7 @@ import { act, get, say, type DealEdit, type RentalEdit, type ServiceEdit } from 
 import { go, href, useRoute, useSession } from './app.tsx';
 import { Avatar, Badge, Empty, Loading, PortfolioTile, Problem, date, money, useLoad } from './parts.tsx';
 import { Calendar } from './calendar.tsx';
-import { LESSON_AGES, LESSON_LEVELS, LESSON_WHERE, type LessonInfo, type LessonType } from '@tt/contract/core';
+import { CANCEL_POLICIES, LESSON_AGES, LESSON_LEVELS, LESSON_WHERE, type CancelPolicyCode, type LessonInfo, type LessonType } from '@tt/contract/core';
 import { ClassesPanel, optionLine } from './lessons.tsx';
 
 const TABS = [['basics', 'Basics'], ['work', 'Photo and work'], ['services', 'Services and prices'], ['travel', 'Travel'], ['calendar', 'Calendar'], ['deals', 'Deals'], ['rentals', 'Rentals'], ['promote', 'Get featured'], ['payouts', 'Get paid'], ['verify', 'Get verified']] as const;
@@ -190,8 +190,31 @@ function Services({ p, done }: { p: ProfileFull; done: (p: ProfileFull) => void 
             <button class="btn ghost" onClick={() => setAdding('gig')}>+ Add another service</button>
             {!p.services.some((x) => x.kind === 'lesson') && <button class="btn ghost" onClick={() => setAdding('lesson')}>+ Add lessons</button>}
           </div>}
+      <CancelPolicyPanel p={p} done={done} />
       <ClassesPanel p={p} />
     </>
+  );
+}
+
+// ---------- cancellations ----------
+const days = (n: number) => (n === 1 ? '1 day' : `${n} days`);
+function CancelPolicyPanel({ p, done }: { p: ProfileFull; done: (p: ProfileFull) => void }) {
+  const [pick, setPick] = useState<CancelPolicyCode>(p.cancelPolicy);
+  const save = useSave();
+  return (
+    <form class="card form" onSubmit={(e) => { e.preventDefault(); save.run(async () => done(await act.editProfile(p.handle, { cancelPolicy: pick }))); }}>
+      <fieldset class="field">
+        <legend><b>If the client cancels</b></legend>
+        <span class="muted sm">Clients see this before they pay, and a booking keeps the rule it was paid under. If you cancel, the client gets everything back. Lessons have their own rule: 24 hours before the next lesson.</span>
+        {Object.values(CANCEL_POLICIES).map((x) => (
+          <label class="check">
+            <input type="radio" name="cancel-policy" value={x.code} checked={pick === x.code} onChange={() => setPick(x.code)} />
+            <span><b>{x.name}</b> · full refund until {days(x.fullRefundDays)} before the date; after that you keep {x.lateKeepPct}% of your price.</span>
+          </label>
+        ))}
+      </fieldset>
+      <div class="row"><button class="btn" disabled={save.busy || pick === p.cancelPolicy}>Save</button><save.Note /></div>
+    </form>
   );
 }
 

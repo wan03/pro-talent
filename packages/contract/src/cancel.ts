@@ -1,0 +1,40 @@
+// Cancellation presets for gigs. Each pro picks one; a booking keeps the terms it was paid under, so changing the
+// numbers here only affects bookings paid after the change. Lessons follow their own rule (lessonCancelHours).
+
+export type CancelPolicyCode = 'flexible' | 'moderate' | 'strict';
+
+/** The terms a booking is paid under. */
+export interface CancelTerms {
+  code: CancelPolicyCode;
+  /** The client gets the pro's price back in full when cancelling more than this many days before the date. */
+  fullRefundDays: number;
+  /** Inside that window, the pro keeps this share of their price; the rest goes back to the client. */
+  lateKeepPct: number;
+}
+
+export interface CancelPolicy extends CancelTerms { name: string }
+
+export const CANCEL_POLICIES: Record<CancelPolicyCode, CancelPolicy> = {
+  flexible: { code: 'flexible', name: 'Flexible', fullRefundDays: 2, lateKeepPct: 50 },
+  moderate: { code: 'moderate', name: 'Moderate', fullRefundDays: 7, lateKeepPct: 50 },
+  strict: { code: 'strict', name: 'Strict', fullRefundDays: 14, lateKeepPct: 100 },
+};
+export const CANCEL_POLICY_CODES = Object.keys(CANCEL_POLICIES) as CancelPolicyCode[];
+export const DEFAULT_CANCEL_POLICY: CancelPolicyCode = 'moderate';
+
+/**
+ * Our service fee when the client cancels a paid booking. false: kept, like Upwork's marketplace fee (Stripe keeps
+ * its own fee on a refund too). When the pro cancels, the client always gets everything back, our fee included.
+ */
+export const REFUND_FEE_ON_CLIENT_CANCEL = false;
+
+export const cancelPolicy = (code: CancelPolicyCode | null | undefined): CancelPolicy => CANCEL_POLICIES[code ?? DEFAULT_CANCEL_POLICY] ?? CANCEL_POLICIES[DEFAULT_CANCEL_POLICY];
+
+const days = (n: number) => (n === 1 ? '1 day' : `${n} days`);
+
+/** One sentence a client reads before paying. */
+export function cancelTermsText(t: CancelTerms): string {
+  const late = t.lateKeepPct >= 100 ? 'no refund' : `${100 - t.lateKeepPct}% of the price back`;
+  const fee = REFUND_FEE_ON_CLIENT_CANCEL ? '' : ' The service fee is not refunded.';
+  return `Cancel more than ${days(t.fullRefundDays)} before the date for the full price back; after that, ${late}.${fee} If the pro cancels, you get everything back.`;
+}

@@ -1,7 +1,7 @@
 // Bookings (both sides), messages, and the booking steps: request → quote → accept → confirm → done → review.
 import { moment, useWhere } from './feedback.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Booking, BookingStatus } from '@tt/contract/core';
+import { REFUND_FEE_ON_CLIENT_CANCEL, cancelPolicy, cancelTermsText, type Booking, type BookingStatus } from '@tt/contract/core';
 import { act, get, say, type Msg } from './api.ts';
 import { go, href, useRoute, useSession } from './app.tsx';
 import { PriceLines } from './book.tsx';
@@ -142,6 +142,7 @@ export function BookingDetail({ id }: { id: string }) {
               pay={(card) => act.pay(b.id, card)} onClose={() => setPaying(false)}
               onPaid={() => { setPaying(false); setPaid(true); bk.reload(); moment(b.classId ? 'seat-paid' : 'paid', b.classId ? 'Paying for a class seat' : 'Paying for a booking'); }}>
               <p class="muted sm">We hold your payment until the job is done. {b.providerName} is paid after that, unless you report a problem.</p>
+              {b.cancelTerms && <p class="muted sm"><b>{cancelPolicy(b.cancelTerms.code).name} cancellation.</b> {cancelTermsText(b.cancelTerms)}</p>}
             </PayDialog>
           )}
           {cancelling && b.status === 'confirmed' && (
@@ -152,7 +153,7 @@ export function BookingDetail({ id }: { id: string }) {
                 : cancelling.lessons
                   ? <p class="sm">{prov ? 'The student' : 'You'} get{prov ? 's' : ''} <b>{money(cancelling.refundCents, { exact: true })}</b> back for the {cancelling.lessons.total - cancelling.lessons.done - (cancelling.lateLesson ? 1 : 0)} {cancelling.lessons.total - cancelling.lessons.done - (cancelling.lateLesson ? 1 : 0) === 1 ? 'lesson' : 'lessons'} not given.
                       {cancelling.talentKeepsCents > 0 ? ` ${prov ? 'You keep' : `${b.providerName} keeps`} ${money(cancelling.talentKeepsCents, { exact: true })} for ${cancelling.lateLesson ? `lessons already given and the next one, which is less than ${24} hours away` : 'the lessons already given'}.` : ''}</p>
-                  : <p class="sm">{prov ? 'The client' : 'You'} get{prov ? 's' : ''} <b>{money(cancelling.refundCents, { exact: true })}</b> back.{cancelling.talentKeepsCents > 0 ? ` ${prov ? 'You keep' : `${b.providerName} keeps`} ${money(cancelling.talentKeepsCents, { exact: true })} because it's within a week of the date.` : ''}</p>}
+                  : <p class="sm">{prov ? 'The client' : 'You'} get{prov ? 's' : ''} <b>{money(cancelling.refundCents, { exact: true })}</b> back.{cancelling.talentKeepsCents > 0 ? ` ${prov ? 'You keep' : `${b.providerName} keeps`} ${money(cancelling.talentKeepsCents, { exact: true })} because it's within ${b.cancelTerms?.fullRefundDays ?? 7} days of the date.` : ''}{!prov && !REFUND_FEE_ON_CLIENT_CANCEL && b.price && b.price.platformFeeCents > 0 && cancelling.refundCents < b.price.totalCents ? ' The service fee is not refunded.' : ''}</p>}
               <div class="row"><button class="btn" disabled={busy} onClick={async () => { await step('cancel'); setCancelling(null); moment('cancelled', 'Cancelling a booking'); }}>Cancel booking</button><button class="btn ghost" onClick={() => setCancelling(null)}>Keep it</button></div>
             </div>
           )}

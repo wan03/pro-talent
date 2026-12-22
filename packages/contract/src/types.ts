@@ -1,6 +1,8 @@
 // The API contract: shapes the fake server returns today and the real backend returns later.
 // Money is integer cents (USD). Dates are ISO strings. Points are { lat, lng }.
 
+import type { CancelPolicy, CancelPolicyCode, CancelTerms } from './cancel.ts';
+
 export type Id = string;
 export type Cents = number;
 
@@ -149,6 +151,8 @@ export interface ProfileFull extends ProfileCard {
   deals: Deal[];
   rentals: RentalItem[];
   hasPassport: boolean;
+  /** Gigs: the cancellation preset the pro picked. */
+  cancelPolicy: CancelPolicyCode;
   /** Group classes still to come. */
   classes: LessonClass[];
 }
@@ -249,6 +253,8 @@ export interface Booking {
   lessons?: LessonProgress | null;
   classId?: Id | null;
   kind?: ServiceKind;
+  /** Gigs: the cancellation terms — those it was paid under, or the pro's current preset before paying. */
+  cancelTerms?: CancelTerms | null;
 }
 
 // ---------- business tier ----------
@@ -366,7 +372,8 @@ export interface PaymentsMode {
   testCards: TestCard[];
   testBank: { routing: string; account: string } | null;
   releaseHours: number;
-  cancelRule: { fullRefundDays: number; lateTalentSharePct: number };
+  cancelPolicies: CancelPolicy[];
+  refundFeeOnClientCancel: boolean;
   /** Lessons: a student cancelling within this many hours of the next lesson pays for that lesson. */
   lessonCancelHours?: number;
 }

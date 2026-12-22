@@ -81,6 +81,7 @@ export const ProfileEditSchema = z.object({
   /** From POST /api/uploads, or null to go back to initials. */
   avatarUrl: z.string().max(300).nullable(),
   travel: TravelEditSchema,
+  cancelPolicy: z.enum(['flexible', 'moderate', 'strict']),
 }).partial();
 export const PackageEditSchema = z.object({
   name: z.string().trim().min(1).max(80),

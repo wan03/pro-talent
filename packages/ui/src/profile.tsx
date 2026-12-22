@@ -1,7 +1,7 @@
 // A profile: who, what they offer (packages or quote), work, verified reviews, recommendations, travel, rentals.
 import { moment, useWhere } from './feedback.tsx';
 import { useEffect, useState } from 'preact/hooks';
-import { REPORT_REASONS, type PortfolioItem, type ProfileFull, type ProfilePreview, type Service } from '@tt/contract/core';
+import { REPORT_REASONS, cancelPolicy, cancelTermsText, type PortfolioItem, type ProfileFull, type ProfilePreview, type Service } from '@tt/contract/core';
 import { act, get, say, track } from './api.ts';
 import { SaveToList } from './business.tsx';
 import { editHref } from './edit.tsx';
@@ -189,6 +189,7 @@ function Full({ p, reviews, reloadReviews }: { p: ProfileFull; reviews?: Awaited
               <div class="tabs">{p.services.map((x) => <button class={x.id === svc?.id ? 'on' : ''} onClick={() => setSvc(x)}>{x.title}</button>)}</div>
             )}
             {svc && <ServiceBox p={p} svc={svc} mine={!!mine} />}
+            {svc && !isLesson(svc) && <p class="muted sm cancel-terms"><b>{cancelPolicy(p.cancelPolicy).name} cancellation.</b> {cancelTermsText(cancelPolicy(p.cancelPolicy))}</p>}
             <button class="btn ghost wide" onClick={message} disabled={mine}>Message</button>
             {msgErr && <p class="problem sm">{msgErr}</p>}
             <SaveToList p={p} />

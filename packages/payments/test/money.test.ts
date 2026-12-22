@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CANCEL_RULE, DISPUTE_AFTER_MS, LESSON_CANCEL_HOURS, FakeProcessor, Ledger, LedgerError, Money, RELEASE_HOURS, TEST_BANK, UnsafeConfig,
-  cardFee, checkMoneyConfig, payoutFee, type ProviderEvent, type Split, type TestCardNumber,
+  DISPUTE_AFTER_MS, LESSON_CANCEL_HOURS, FakeProcessor, Ledger, LedgerError, Money, RELEASE_HOURS, TEST_BANK, UnsafeConfig,
+  cardFee, checkMoneyConfig, payoutFee, type CancelRule, type ProviderEvent, type Split, type TestCardNumber,
 } from '../src/index.ts';
 
 const H = 3600 * 1000;
@@ -109,12 +109,13 @@ describe('held until the job is done', () => {
 });
 
 describe('refunds', () => {
-  it('cancel more than 7 days out: everything back', async () => {
+  const moderate: CancelRule = { fullRefundDays: 7, lateKeepPct: 50, refundFee: false };
+  it('the client cancels more than 7 days out: the talent share back, our fee kept', async () => {
     const { money, book, ok } = setup();
     await book('4242424242424242');
-    const r = await money.cancelBooking('bk-1', 'client', '2027-02-20');
-    expect(r).toEqual({ refund: { talentCents: 40000, revenueCents: 4000, tripCents: 0 }, talentKeeps: 0 });
-    expect(money.paymentFor('booking', 'bk-1')!.status).toBe('refunded');
+    const r = await money.cancelBooking('bk-1', 'client', '2027-02-20', moderate);
+    expect(r).toEqual({ refund: { talentCents: 40000, revenueCents: 0, tripCents: 0 }, talentKeeps: 0 });
+    expect(money.paymentFor('booking', 'bk-1')!.status).toBe('partly_refunded');
     expect(money.payoutFor('bk-1')!.status).toBe('cancelled');
     expect(money.ledger.balance('payable:talent:p-1')).toBe(0);
     await ok();
@@ -122,8 +123,8 @@ describe('refunds', () => {
   it('the client cancels late: half the talent share back, our fee kept, the talent paid the rest', async () => {
     const { money, book, ready, advance, ok } = setup();
     await ready(); await book('4242424242424242');
-    const r = await money.cancelBooking('bk-1', 'client', '2027-01-12');
-    expect(r).toEqual({ refund: { talentCents: 40000 * CANCEL_RULE.lateTalentSharePct / 100, revenueCents: 0, tripCents: 0 }, talentKeeps: 20000 });
+    const r = await money.cancelBooking('bk-1', 'client', '2027-01-12', moderate);
+    expect(r).toEqual({ refund: { talentCents: 20000, revenueCents: 0, tripCents: 0 }, talentKeeps: 20000 });
     await advance(RELEASE_HOURS * H);
     expect(money.payoutFor('bk-1')).toMatchObject({ status: 'paid', amountCents: 20000 });
     await ok();
@@ -131,7 +132,18 @@ describe('refunds', () => {
   it('the talent cancels late: everything back', async () => {
     const { money, book } = setup();
     await book('4242424242424242');
-    expect((await money.cancelBooking('bk-1', 'talent', '2027-01-11'))!.refund.talentCents).toBe(40000);
+    expect((await money.cancelBooking('bk-1', 'talent', '2027-01-11', moderate))!.refund).toEqual({ talentCents: 40000, revenueCents: 4000, tripCents: 0 });
+  });
+  it('the presets: when the fee comes back, the window, and what the talent keeps late', async () => {
+    const { money, book } = setup();
+    await book('4242424242424242');
+    const rec = money.paymentFor('booking', 'bk-1')!;
+    // Early, with the fee switched to refundable: everything back.
+    expect(money.cancelRefund(rec, 'client', '2027-02-20', { ...moderate, refundFee: true })).toEqual({ talentCents: 40000, revenueCents: 4000, tripCents: 0 });
+    // Strict (14 days, keeps 100%): 10 days out, nothing back.
+    expect(money.cancelRefund(rec, 'client', '2027-01-20', { fullRefundDays: 14, lateKeepPct: 100, refundFee: false })).toEqual({ talentCents: 0, revenueCents: 0, tripCents: 0 });
+    // Flexible (2 days): 10 days out, the talent share back in full.
+    expect(money.cancelRefund(rec, 'client', '2027-01-20', { fullRefundDays: 2, lateKeepPct: 50, refundFee: false }).talentCents).toBe(40000);
   });
   it('a refund after the talent was paid takes their share back first', async () => {
     const { money, book, ready, advance, ok } = setup();
