@@ -155,6 +155,7 @@ export const get = {
   feedback: () => api<FeedbackNote[]>('/admin/feedback'),
   health: () => api<Health>('/admin/health'),
   backups: () => api<{ points: BackupPointView[]; canRestore: boolean }>('/admin/backups'),
+  alerts: () => api<{ at: string; key: string; text: string }[]>('/admin/alerts'),
   adminAccounts: (q: string) => api<AdminAccount[]>(`/admin/accounts?q=${encodeURIComponent(q)}`),
   adminAccount: (id: string) => api<AdminAccount>(`/admin/accounts/${encodeURIComponent(id)}`),
   audit: () => api<AuditEntry[]>('/admin/audit'),

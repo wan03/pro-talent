@@ -80,6 +80,8 @@ export interface Store {
   uploads: Map<Id, Upload>;
   events: EventRow[];
   invites: import('@tt/contract').Invite[];
+  /** Alerts the team was sent (routes/alerts.ts), newest last, the last 200. */
+  alerts?: import('./routes/alerts.ts').AlertRec[];
   /** Days talent marked unavailable by hand. Accepted and confirmed bookings block their day on top of these. */
   busy: Records<BusyDay>;
   /** Each email belongs to one account: the database's key guarantees it. */

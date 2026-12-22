@@ -686,3 +686,5 @@ fieldset.plain { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
 .stat b { font-size: 1.4rem; font-family: var(--display); }
 .stat span { color: var(--muted); font-size: 14px; }
+.alerts { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.alerts li { border-left: 4px solid var(--warn); padding: 6px 10px; background: var(--surface); border-radius: var(--radius-sm); }

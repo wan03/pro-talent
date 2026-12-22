@@ -50,7 +50,8 @@ export interface AppOptions {
   /** Backup points and restoring to one (only on Cloudflare can a database be restored). */
   backups?: { list(): import('./db/backup.ts').BackupPoint[]; canRestore(): boolean; restore(to: { bookmark?: string; at?: string }): Promise<{ undo: string }> };
   /** Team → Health: database use today against the free plan's limits. Not offered when absent. */
-  health?: () => unknown;
+  /** Team → Health (the host's usage meter); alerts read today's percentages from it. */
+  health?: () => { today: { percent: { requests: number; rowsRead: number; rowsWritten: number } }; resetsAt: string };
   /** Where the money records live. Default: in memory (saved with the store). */
   moneyStore?: import('@tt/payments').MoneyStore;
   /** The demo's switcher, test clock, reset and location override. Never in the production build; tests may turn it off. */
@@ -180,6 +181,8 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   };
   /** Work that runs on each request, before it is handled (time-based steps: no cron on the free plan). */
   const ticks: (() => Promise<void> | void)[] = [];
+  /** Set by the alerts module: count a server error toward a spike. */
+  let noteServerError: () => void = () => {};
   // ---------- getting bookable (PRD-1) ----------
   /** What's still missing before people can book this profile: a price, an area, a photo, a way to get paid. */
   const setupOf = (p: ProfileRec): BookableStep[] => {
@@ -296,7 +299,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   const flushMail = async () => { while (pendingMail.size) await Promise.allSettled([...pendingMail]); };
   /** Which emails a person can turn off; booking and money ones (null) always go. */
   const TOPIC: Record<NotificationKind, EmailTopic | null> = {
-    booking: null, message: 'messages', review: 'activity', application: 'activity', reply: 'activity', comment: 'activity', recommendation: 'activity',
+    booking: null, alert: null, message: 'messages', review: 'activity', application: 'activity', reply: 'activity', comment: 'activity', recommendation: 'activity',
   };
   const TOPIC_WORDS: Record<EmailTopic, string> = { messages: 'new messages', activity: 'reviews, comments and gig replies' };
   const unsubUrl = (a: Account, topic: EmailTopic) => {
@@ -469,6 +472,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
 
   return {
     setupOf, noteBookable,
+    get noteServerError() { return noteServerError; }, set noteServerError(f: () => void) { noteServerError = f; },
     demo, ipLimited, nearestCity, createProfile, envNow, TOPIC_WORDS, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
     feedbackStore, onReset, given, health, backups, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,

@@ -13,7 +13,7 @@ const ago = (at: string) => {
   const d = Math.round(h / 24);
   return d < 14 ? `${d} d ago` : new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 };
-const ICON: Record<Notification['kind'], string> = { booking: '📅', message: '💬', application: '🙋', reply: '↩', comment: '💭', recommendation: '👍', review: '★' };
+const ICON: Record<Notification['kind'], string> = { booking: '📅', message: '💬', application: '🙋', reply: '↩', comment: '💭', recommendation: '👍', review: '★', alert: '⚠' };
 
 export function Bell() {
   const s = useSession();

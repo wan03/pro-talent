@@ -10,6 +10,8 @@
   "define": { "__TT_DEMO__": "true" },
   // SQLite databases (Durable Objects). Feedback has its own, never reset with the demo data.
   "durable_objects": { "bindings": [{ "name": "APP", "class_name": "AppDO" }, { "name": "FEEDBACK", "class_name": "FeedbackDO" }] },
+  // Nightly team checks (routes/alerts.ts) at 06:00 UTC, 1 or 2 AM Eastern: ledger against processor, daily limits.
+  "triggers": { "crons": ["0 6 * * *"] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FeedbackDO"] }, { "tag": "v2", "new_sqlite_classes": ["AppDO"] }],
   // Staging and production are separate Workers, each with its own databases (Durable Objects belong to their
   // Worker), secrets and MONEY_ENV. Nothing is inherited here on purpose: every setting is written out.
@@ -20,6 +22,7 @@
       "workers_dev": false, "preview_urls": false,
       "vars": { "LOCAL_RADIUS_MI": "40", "MONEY_ENV": "staging" },
       "define": { "__TT_DEMO__": "true" },
+      "triggers": { "crons": ["0 6 * * *"] },
       "durable_objects": { "bindings": [{ "name": "APP", "class_name": "AppDO" }, { "name": "FEEDBACK", "class_name": "FeedbackDO" }] }
     },
     "production": {
@@ -29,6 +32,7 @@
       // Production: real Stripe keys only (the fake processor refuses to run), no demo in the bundle.
       "vars": { "LOCAL_RADIUS_MI": "40", "MONEY_ENV": "production" },
       "define": { "__TT_DEMO__": "false" },
+      "triggers": { "crons": ["0 6 * * *"] },
       "durable_objects": { "bindings": [{ "name": "APP", "class_name": "AppDO" }, { "name": "FEEDBACK", "class_name": "FeedbackDO" }] }
     }
   }

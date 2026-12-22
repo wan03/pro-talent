@@ -1190,6 +1190,7 @@ describe("ownership: nobody can act on another person's things", () => {
       'POST /api/demo/login/:id', 'POST /api/demo/logout', 'POST /api/auth/code', 'POST /api/auth/verify', 'POST /api/auth/signout', // sessions
       'POST /api/auth/signout-everywhere', 'PUT /api/me/email', // your own sessions and email settings
       'POST /api/email/off', // the turn-off link: checked against the account's own token
+      'POST /api/internal/check', // the cron trigger's checks: refused without the header the Worker strips from outside requests (alerts.test.ts)
       'POST /api/me/email/change', 'POST /api/me/email/verify', 'POST /api/me/delete', // act only on your own account
       'POST /api/me/profiles', 'POST /api/uploads', 'POST /api/notifications/read', // act on your own account
       'POST /api/subscriptions', 'DELETE /api/subscriptions/:plan',

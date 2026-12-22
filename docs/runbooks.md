@@ -37,8 +37,10 @@ written per day. Past it, Cloudflare refuses until 00:00 UTC (7 PM Eastern, 8 PM
    - **Pay to lift it now.** The Workers Paid plan (from US$5 a month) has no daily cut-off: past what's included,
      usage is billed instead. Switching takes effect at once. This is the Cloudflare account owner's call.
 3. **Afterwards:** next day, Team → Health → *Last 30 days* shows which number ran out (requests, starts, rows
-   read, rows written). Find what drove it: a crawler, a loop in the app, a busy day. Alerts at 50% and 80% are
-   OPS-2.
+   read, rows written). Find what drove it: a crawler, a loop in the app, a busy day.
+4. **Before next time:** every team account is alerted, in the app and by email, at 50% and 80% of each limit (Team →
+   Health → *Alerts*). The 80% alert is the one to act on: once the site is paused, the database can't run, so a
+   "used up" alert may not get out.
 
 *Tried:* here. The 503 and its time are tested (`paused.test.ts`). In the browser, with the API answering
 `paused`: the page and its wording, axe clean on a desktop and a phone, and it opened by itself when the time came.
@@ -93,7 +95,8 @@ proving a real restore is the first staging task.
 *Applies once payments run on Stripe (PAY-2).* Stripe tells the app when a payment succeeds, fails or is disputed
 by calling a webhook. If those calls fail, the app's ledger falls behind Stripe.
 
-**Signs:** Team → Money → *Ledger vs processor* shows a difference. The Stripe dashboard → Developers → Webhooks
+**Signs:** an alert ("The ledger and the payment processor disagree"), from the nightly check or the one that runs
+with traffic. Team → Money → *Ledger vs processor* shows a difference. The Stripe dashboard → Developers → Webhooks
 shows failed deliveries for the endpoint. People say they paid but the booking says they didn't.
 
 1. **Nothing is lost yet.** In live mode Stripe retries each event for up to three days, with growing gaps.

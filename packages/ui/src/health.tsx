@@ -43,9 +43,24 @@ export function HealthScreen() {
           <p class="muted sm">A start is the server waking up after a quiet minute or two; each reads the saved records back.{h.bytes != null ? ` Database size: ${(h.bytes / 1024 / 1024).toFixed(1)} MB.` : ''} Last save wrote {h.lastSave.written} kinds of record in {h.lastSave.ms} ms.</p>
         </section>
       </>}
+      <Alerts />
       <Backups />
       <Outbox />
     </div>
+  );
+}
+
+/** What the team was warned about (each also arrived as a notification and an email): limits, money, errors. */
+function Alerts() {
+  const r = useLoad(() => get.alerts(), []);
+  return (
+    <section aria-labelledby="alerts-title">
+      <h2 id="alerts-title">Alerts</h2>
+      <p class="muted sm">Sent to every team account, in the app and by email, at most once a day each: a daily limit at 50%, 80% and used up, the ledger and the payment processor disagreeing (checked nightly), 10 server errors within an hour.</p>
+      {r.error ? <p class="problem">{say(r.error)}</p> : !r.data ? null : !r.data.length ? <p>No alerts so far.</p> : (
+        <ul class="alerts">{r.data.map((x) => <li><time datetime={x.at} class="muted sm">{new Date(x.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time> {x.text}</li>)}</ul>
+      )}
+    </section>
   );
 }
 

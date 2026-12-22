@@ -341,7 +341,7 @@ export interface FeaturedOption {
 }
 
 /** Something that happened to you: a request, a reply, a comment. `link` is a front-end route. */
-export type NotificationKind = 'booking' | 'message' | 'application' | 'reply' | 'comment' | 'recommendation' | 'review';
+export type NotificationKind = 'booking' | 'message' | 'application' | 'reply' | 'comment' | 'recommendation' | 'review' | 'alert';
 export interface Notification { id: Id; kind: NotificationKind; text: string; link: string; at: string; read: boolean }
 
 /** One link per front end (or per group of people): visits that arrive with ?invite=code are counted under it. */

@@ -22,6 +22,7 @@ import * as feedRoutes from './routes/feed.ts';
 import * as eventsRoutes from './routes/events.ts';
 import * as teamRoutes from './routes/team.ts';
 import * as peopleRoutes from './routes/people.ts';
+import * as alertRoutes from './routes/alerts.ts';
 import * as feedbackRoutes from './routes/feedback.ts';
 
 export type { AppOptions, Env } from './context.ts';
@@ -40,6 +41,7 @@ export function createApp(store?: Store, opts: AppOptions | FeedbackStore = {}) 
     ctx.sendReminders();
     for (const t of ctx.ticks) await t();
     await next();
+    if (c.res.status >= 500) ctx.noteServerError();
     await ctx.flushMail(); // the emails this request caused go out before it answers
     // Answers carry personal data: no browser or shared cache keeps them, unless a route chose its own caching (photos).
     if (!c.res.headers.has('cache-control')) c.res.headers.set('cache-control', 'no-store');
@@ -100,6 +102,7 @@ export function createApp(store?: Store, opts: AppOptions | FeedbackStore = {}) 
   eventsRoutes.register(app, ctx);
   teamRoutes.register(app, ctx);
   peopleRoutes.register(app, ctx);
+  alertRoutes.register(app, ctx);
   feedbackRoutes.register(app, ctx);
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
