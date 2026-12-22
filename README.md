@@ -49,7 +49,8 @@ CI (`.github/workflows/ci.yml`) runs all of the above on every push and pull req
 
 Releases go through GitHub: Actions → *Deploy* → `staging`, then `production` (the repository owner approves it there). Both run every
 check and then `scripts/deploy.mjs`, which tags each Worker version with the commit. `node scripts/deploy.mjs staging
---dry-run` bundles both Workers without uploading. Rollback and the steps around a release are in `docs/runbooks.md`.
+--dry-run` bundles both Workers without uploading. Rollback and the steps around a release are in `docs/runbooks.md`;
+the first live day is `docs/launch-day.md`.
 The older `npm run deploy:api` / `deploy:pro` still deploy the shared test site.
 
 ## Public repo
