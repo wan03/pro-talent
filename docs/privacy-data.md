@@ -30,6 +30,7 @@ in its own store. Card and bank numbers never reach us: the payment processor ho
 | Payouts: amount, bank last 4, processor account id | Talent | Money records, `payees` | The talent; the team | 7 years (tax, 1099s), required |
 | Sign-in codes (hash of the code only) | Anyone signing in | `sign_in_code` table | Nobody | Until used, or replaced by the next code; dead after 10 minutes or 5 wrong tries |
 | Emails not yet sent (outbox: to, subject, text, with the code) | Anyone signing in | `outbox` table | The team | Only while no email service is connected; production refuses it. *Proposed:* cleared after 7 days |
+| Rate-limit counters: network address (sign-in codes, feedback) or account id (messages, new conversations, bookings, uploads, reports, posts), and a count | Anyone using those | `rate_limit` table | Nobody (checked by the server only) | 2 days, then deleted (swept hourly) |
 | Sign-in sessions (hash of the token only) | Every account | `session` table | Nobody (a hash can't sign anyone in) | 30 days, then useless; *proposed:* deleted when expired |
 | Visits and funnel events: random visit id, screen names, invite code, account id when signed in | Visitors | `event` table | The team, as counts | *Proposed:* 13 months, then counts only |
 | Team actions | Team | `audit` table (append-only) | The team | Kept for the life of the service |

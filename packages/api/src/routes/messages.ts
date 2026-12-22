@@ -36,13 +36,15 @@ export function register(app: App, ctx: Ctx) {
         canSend: !blockedBetween(s, a.id, otherId), blockId: s.blocks.where('blocker_account_id', a.id).find((x) => x.blockedAccountId === otherId)?.id ?? null };
     }));
   });
-  app.post('/api/profiles/:handle/threads', (c) => {
+  app.post('/api/profiles/:handle/threads', async (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const p = byHandle(c.req.param('handle')); if (!p) return c.json({ error: 'not_found' }, 404);
     if (accessOf(c, p).access !== 'local') return c.json({ error: 'outside_radius' }, 403);
     if (blockedBetween(s, a.id, p.ownerAccountId)) return c.json({ error: 'blocked' }, 403);
-    const t = s.threads.where('profile_id', p.id).find((x) => x.participantIds.includes(a.id))
-      ?? { id: nextId(s, 'th'), profileId: p.id, participantIds: [a.id, p.ownerAccountId], bookingId: null };
+    const had = s.threads.where('profile_id', p.id).find((x) => x.participantIds.includes(a.id));
+    if (had) return c.json(had, 201);
+    const limited = await ctx.accountLimited(c, a, 'thread'); if (limited) return limited; // only new conversations count
+    const t = { id: nextId(s, 'th'), profileId: p.id, participantIds: [a.id, p.ownerAccountId], bookingId: null };
     s.threads.set(t.id, t);
     return c.json(t, 201);
   });
@@ -55,6 +57,7 @@ export function register(app: App, ctx: Ctx) {
     const a = needAccount(c); const t = s.threads.get(c.req.param('id'));
     if (!a || !t || !t.participantIds.includes(a.id)) return c.json({ error: 'not_found' }, 404);
     if (t.participantIds.some((x) => x !== a.id && blockedBetween(s, a.id, x))) return c.json({ error: 'blocked' }, 403);
+    const limited = await ctx.accountLimited(c, a, 'message'); if (limited) return limited;
     const b = await body(c, MessageSchema); if (b instanceof Response) return b;
     const m = { id: nextId(s, 'msg'), threadId: t.id, authorAccountId: a.id, body: b.body, kind: 'text' as const, at: new Date().toISOString() };
     await tables.messages.add(m);

@@ -15,6 +15,16 @@ import {
 import type { z } from 'zod';
 import { busyId, nextId, type Account, type EmailTopic, type BookingRec, type ClassRec, type EventRow, type ProfileRec, type Store } from './store.ts';
 import { MemoryTables, type Tables } from './db/tables.ts';
+
+/** Per account: [an hour, a day]. Generous for people, tight for scripts (ID-4). */
+export const ACCOUNT_LIMITS = {
+  message: [60, 300], thread: [20, 60], booking: [20, 50], upload: [30, 100], report: [10, 30], post: [10, 30], reply: [30, 150],
+} as const satisfies Record<string, readonly [number, number]>;
+export type LimitedAction = keyof typeof ACCOUNT_LIMITS;
+const LIMIT_WORDS: Record<LimitedAction, string> = {
+  message: 'messages', thread: 'new conversations', booking: 'booking requests', upload: 'uploads', report: 'reports',
+  post: 'posts', reply: 'replies and comments',
+};
 import { MemoryFeedbackStore, type FeedbackStore } from './feedback.ts';
 import { mailerFor, noticeMail, simpleMail, type Mail } from './mail.ts';
 
@@ -460,6 +470,16 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
    * Limits per network address, counted in our own database. Cloudflare sets cf-connecting-ip and a visitor can't
    * change it; without it (tests, tools on this machine) nothing is limited here. Limits are [per hour, per day].
    */
+  /** Per-account limits (ID-4), counted in our own table an hour and a day at a time: spam and scripted abuse stop
+   *  at the account, whatever network it comes from. The answer says what was limited and by how much. */
+  const accountLimited = async (c: Context, a: Account, what: LimitedAction): Promise<Response | null> => {
+    const [perHour, perDay] = ACCOUNT_LIMITS[what];
+    const now = new Date().toISOString();
+    if (!(await tables.limits.hit(`${what}:acc:${a.id}`, now.slice(0, 13), perHour)) || !(await tables.limits.hit(`${what}:acc:${a.id}`, now.slice(0, 10), perDay))) {
+      return c.json({ error: 'too_many', message: `That's the most ${LIMIT_WORDS[what]} for now: up to ${perHour} an hour and ${perDay} a day. Try again later.` }, 429);
+    }
+    return null;
+  };
   const ipLimited = async (c: Context, name: string, [perHour, perDay]: [number, number]): Promise<Response | null> => {
     const ip = c.req.header('cf-connecting-ip');
     if (!ip) return null;
@@ -473,7 +493,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   return {
     setupOf, noteBookable,
     get noteServerError() { return noteServerError; }, set noteServerError(f: () => void) { noteServerError = f; },
-    demo, ipLimited, nearestCity, createProfile, envNow, TOPIC_WORDS, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
+    demo, ipLimited, accountLimited, nearestCity, createProfile, envNow, TOPIC_WORDS, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
     feedbackStore, onReset, given, health, backups, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
     fmtDay, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,

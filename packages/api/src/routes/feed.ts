@@ -27,6 +27,7 @@ export function register(app: App, ctx: Ctx) {
   app.post('/api/feed', async (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const b = await body(c, PostSchema); if (b instanceof Response) return b;
+    const limited = await ctx.accountLimited(c, a, 'post'); if (limited) return limited;
     if (!s.categories.some((x) => x.id === b.categoryId)) return c.json({ error: 'category_not_found' }, 404);
     const post: PostRec = { id: nextId(s, 'post'), categoryId: b.categoryId, cityId: a.homeCityId, kind: b.kind, authorName: a.displayName, authorHandle: null, authorAccountId: a.id,
       title: b.title, body: b.body, gigDate: b.gigDate ?? null, budgetCents: b.budgetCents ?? null, replyCount: 0, applicationCount: 0, createdAt: new Date().toISOString() };
@@ -58,6 +59,7 @@ export function register(app: App, ctx: Ctx) {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const post = s.posts.find((p) => p.id === c.req.param('id')); if (!post) return c.json({ error: 'not_found' }, 404);
     const b = await body(c, MessageSchema); if (b instanceof Response) return b;
+    const limited = await ctx.accountLimited(c, a, 'reply'); if (limited) return limited;
     const r = { id: nextId(s, 'rep'), postId: post.id, authorAccountId: a.id, body: b.body, at: new Date().toISOString() };
     s.replies.push(r);
     post.replyCount++;

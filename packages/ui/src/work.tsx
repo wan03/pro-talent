@@ -317,7 +317,8 @@ export function ThreadView({ id, onSent, canSend = true, youBlocked = false }: {
   const all = [...(msgs.data ?? []), ...extra];
   return (
     <div class="thread">
-      <div class="msgs">
+      {/* Scrolls on its own: focusable so keyboard users can scroll it too. */}
+      <div class="msgs" tabIndex={0} role="log" aria-label="Messages">
         {msgs.loading && !msgs.data && <Loading />}
         {all.map((m) => {
           if (m.kind === 'system') return <div class="msg sys">{m.body}</div>;

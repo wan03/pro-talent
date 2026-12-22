@@ -129,6 +129,7 @@ export function register(app: App, ctx: Ctx) {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const b = await body(c, UploadSchema); if (b instanceof Response) return b;
     if ((await tables.uploads.countFor(a.id)) >= 100) return c.json({ error: 'too_many' }, 400);
+    const limited = await ctx.accountLimited(c, a, 'upload'); if (limited) return limited;
     const [head, data] = b.dataUrl.split(',') as [string, string];
     const bin = atob(data);
     const bytes = new Uint8Array(bin.length);
@@ -188,6 +189,7 @@ export function register(app: App, ctx: Ctx) {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const it = s.portfolio.find((x) => x.id === c.req.param('id')); if (!it || it.hidden) return c.json({ error: 'not_found' }, 404);
     const b = await body(c, MessageSchema); if (b instanceof Response) return b;
+    const limited = await ctx.accountLimited(c, a, 'reply'); if (limited) return limited;
     if (b.body.length > 600) return bad(c, [{ path: ['body'], message: 'Keep comments under 600 characters.' }]);
     const x = { id: nextId(s, 'cmt'), itemId: it.id, authorAccountId: a.id, body: b.body.trim(), at: new Date().toISOString() };
     s.comments.push(x);

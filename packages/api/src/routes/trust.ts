@@ -64,6 +64,7 @@ export function register(app: App, ctx: Ctx) {
     if (!t.canReport(a.id)) return t.accountId === a.id ? c.json({ error: kind === 'profile' ? 'own_profile' : 'yours' }, 400) : c.json({ error: 'not_found' }, 404);
     if (!REPORT_REASONS_FOR[kind].includes(b.reason)) return c.json({ error: 'invalid', message: 'That reason is not one for this.' }, 400);
     if (openOn(kind, t.targetId).some((r) => r.reporterAccountId === a.id)) return c.json({ error: 'already_reported' }, 409);
+    const limited = await ctx.accountLimited(c, a, 'report'); if (limited) return limited;
     const r: ReportRec = { id: nextId(s, 'rpt'), kind, targetId: t.targetId, profileId: t.profileId, accountId: t.accountId, reporterAccountId: a.id, reason: b.reason, note: b.note, at: new Date().toISOString(), status: 'open' };
     s.reports.set(r.id, r);
     if (!t.hidden && new Set(openOn(kind, t.targetId).map((x) => x.reporterAccountId)).size >= 3) await t.show(false, false);

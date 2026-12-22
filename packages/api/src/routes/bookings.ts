@@ -70,6 +70,7 @@ export function register(app: App, ctx: Ctx) {
   app.post('/api/bookings', async (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const b = await body(c, BookingRequestSchema); if (b instanceof Response) return b;
+    const limited = await ctx.accountLimited(c, a, 'booking'); if (limited) return limited;
     const r = priceFor(c, b, a);
     if ('error' in r) return c.json({ error: r.error }, r.error === 'outside_radius' ? 403 : r.error === 'class_required' || r.error === 'deal_unavailable' ? 400 : 404);
     if (r.p.ownerAccountId === a.id) return c.json({ error: 'own_profile' }, 400);
