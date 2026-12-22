@@ -30,7 +30,8 @@
     "deploy:all": "npm run deploy:api && npm run deploy:pro",
     "check:prod": "node scripts/check-prod-bundle.mjs",
     "migrations:record": "UPDATE_MIGRATIONS=1 vitest run packages/api/test/migrations.test.ts",
-    "check:a11y": "node scripts/axe-screens.mjs"
+    "check:a11y": "node scripts/axe-screens.mjs",
+    "e2e": "node e2e/run.mjs"
   },
   "devDependencies": {
     "axe-core": "4.11.1",

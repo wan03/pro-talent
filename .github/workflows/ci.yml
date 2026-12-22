@@ -1,0 +1,40 @@
+# Every push and pull request: types, unit tests (the busy-day test among them), the production build and its
+# bundle check, the public-repo check, then the browser walk-throughs (e2e/) and the every-screen accessibility
+# walk on a fresh local stack. A red run blocks merging to main (branch protection requires the "checks" job).
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      # Pinned to exact commits: actions/checkout v7.0.1, actions/setup-node v7.2.0.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0 # the public check reads every commit since its cutoff
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Public-repo check (files and commits)
+        run: node scripts/check-public.mjs --all && node scripts/check-public.mjs --commits HEAD
+      - name: Types
+        run: npx tsc -b
+      - name: Unit tests
+        run: npx vitest run
+      - name: Production build
+        run: npm run build:pro && npm run check:prod
+      - name: Browser walk-throughs and accessibility
+        run: CHROME="$(command -v google-chrome)" npm run e2e

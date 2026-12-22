@@ -34,6 +34,17 @@ npm run check:prod   # the production build carries no demo parts
 npm run check:a11y   # axe on every screen, desktop light and phone dark (needs the API, the Pro gate on :8796 and Chrome)
 ```
 
+Browser tests (`e2e/`): sign-in, talent onboarding, and money from booking to payout, then axe on every screen.
+They start their own API and Pro gate on fresh demo data, so stop `dev:api` first (`npm run build:pro` before):
+
+```sh
+npm run e2e                  # all of it, about 3.5 minutes (sign-in waits out the one-code-a-minute limit)
+npm run e2e -- money         # one flow: money, onboarding, sign-in
+E2E_BASE=http://localhost:8796 npm run e2e -- money   # against a stack already running
+```
+
+CI (`.github/workflows/ci.yml`) runs all of the above on every push and pull request.
+
 Deploy (Cloudflare account and `wrangler login` needed): `npm run deploy:api`, `npm run deploy:pro`.
 
 ## Public repo
