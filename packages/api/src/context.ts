@@ -47,6 +47,8 @@ export interface AppOptions {
   onReset?: () => Promise<void> | void;
   /** Records kept in real tables (events, uploads…). Default: the store's own arrays. */
   tables?: Tables;
+  /** Backup points and restoring to one (only on Cloudflare can a database be restored). */
+  backups?: { list(): import('./db/backup.ts').BackupPoint[]; canRestore(): boolean; restore(to: { bookmark?: string; at?: string }): Promise<{ undo: string }> };
   /** Team → Health: database use today against the free plan's limits. Not offered when absent. */
   health?: () => unknown;
   /** Where the money records live. Default: in memory (saved with the store). */
@@ -58,7 +60,7 @@ export interface AppOptions {
 export type App = Hono<{ Bindings: Env }>;
 
 export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
-  const { feedback: feedbackStore = new MemoryFeedbackStore(), onReset, tables: given, health, moneyStore, demo: demoOpt } = 'list' in opts ? { feedback: opts as FeedbackStore, onReset: undefined, tables: undefined, health: undefined, moneyStore: undefined, demo: undefined } : opts;
+  const { feedback: feedbackStore = new MemoryFeedbackStore(), onReset, tables: given, health, moneyStore, demo: demoOpt, backups } = 'list' in opts ? { feedback: opts as FeedbackStore, onReset: undefined, tables: undefined, health: undefined, moneyStore: undefined, demo: undefined, backups: undefined } : opts;
   const demo = __TT_DEMO__ && demoOpt !== false;
   const s = store;
   const tables: Tables = given ?? new MemoryTables(s);
@@ -446,7 +448,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
 
   return {
     demo, ipLimited, nearestCity, createProfile, envNow, TOPIC_WORDS, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
-    feedbackStore, onReset, given, health, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
+    feedbackStore, onReset, given, health, backups, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
     fmtDay, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,
     featuredPending, applyFeatured, bookedDates, manualDates, isBusy, busyOn, termsOf, bookingOut, payView, payoutView, bookingMoney,

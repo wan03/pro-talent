@@ -194,6 +194,10 @@ export const ReportSchema = z.object({ reason: z.enum(Object.keys(REPORT_REASONS
 export const ContentReportSchema = ReportSchema.extend({ kind: z.enum(['message', 'review', 'photo']), id: z.string().min(1).max(64) });
 /** Block the other person in a conversation, or a profile's owner. */
 export const BlockSchema = z.union([z.object({ threadId: z.string().min(1).max(64) }), z.object({ handle: z.string().min(1).max(80) })]);
+/** Restoring the database: to a bookmark or a time, and typed out so it can't happen by a slip. */
+export const RestoreSchema = z.object({
+  bookmark: z.string().min(1).max(200).optional(), at: z.iso.datetime().optional(), confirm: z.literal('RESTORE'),
+}).refine((x) => !!x.bookmark !== !!x.at, { message: 'Give a backup point or a time, not both.' });
 export const ReportActionSchema = z.object({ action: z.enum(['hide', 'dismiss']) });
 export const CategoryNewSchema = z.object({ parentId: z.string().nullable(), name: z.string().trim().min(2).max(60), group: z.enum(['creative', 'nightlife', 'vendor']).optional() });
 export const CategoryEditSchema = z.object({ name: z.string().trim().min(2).max(60).optional(), active: z.boolean().optional(), sort: z.number().int().min(0).max(999).optional() });

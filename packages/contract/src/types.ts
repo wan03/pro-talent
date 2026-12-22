@@ -387,6 +387,8 @@ export interface Report {
   /** Open reports on the same thing from different people. */
   openOnTarget: number; targetHidden: boolean;
 }
+/** A moment the database can be put back to (Team → Health). */
+export interface BackupPointView { n: number; at: string; reason: string; bookmark: string | null }
 /** Someone you blocked. */
 export interface Blocked { id: Id; name: string; at: string }
 

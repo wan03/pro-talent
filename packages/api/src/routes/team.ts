@@ -1,10 +1,10 @@
-// Team tools under /api/admin: categories, results, invites, audit log, health, demo reset.
-import { FRONTENDS, type Results, InviteSchema, CategoryNewSchema, CategoryEditSchema } from '@tt/contract';
+// Team tools under /api/admin: categories, results, invites, audit log, health, backup points, demo reset.
+import { FRONTENDS, type BackupPointView, type Results, InviteSchema, CategoryNewSchema, CategoryEditSchema, RestoreSchema } from '@tt/contract';
 import { type EventRow } from '../store.ts';
 import { type App, type Ctx } from '../context.ts';
 
 export function register(app: App, ctx: Ctx) {
-  const { onReset, health, s, tables, descendants, bad, body, slugify, funnel, needAdmin } = ctx;
+  const { onReset, health, backups, s, tables, descendants, bad, body, slugify, funnel, needAdmin } = ctx;
   app.post('/api/admin/categories', async (c) => {
     const a = needAdmin(c); if (a instanceof Response) return a;
     const b = await body(c, CategoryNewSchema); if (b instanceof Response) return b;
@@ -63,6 +63,23 @@ export function register(app: App, ctx: Ctx) {
     const a = needAdmin(c); if (a instanceof Response) return a;
     if (!health) return c.json({ error: 'not_available' }, 404);
     return c.json(health());
+  });
+
+  // Backup points (marked before each start that migrates) and putting the database back to one. Restoring loses
+  // everything since that point, so it's typed out; the answer carries a bookmark that undoes it.
+  app.get('/api/admin/backups', (c) => {
+    const a = needAdmin(c); if (a instanceof Response) return a;
+    return c.json({ points: (backups?.list() ?? []) satisfies BackupPointView[], canRestore: backups?.canRestore() ?? false });
+  });
+  app.post('/api/admin/backups/restore', async (c) => {
+    const a = needAdmin(c); if (a instanceof Response) return a;
+    const b = await body(c, RestoreSchema); if (b instanceof Response) return b;
+    if (!backups?.canRestore()) return c.json({ error: 'not_available', message: 'Only the database on Cloudflare can be restored.' }, 409);
+    if (b.at && Date.now() - Date.parse(b.at) > 30 * 864e5) return c.json({ error: 'too_old', message: 'Cloudflare keeps 30 days of history.' }, 400);
+    try { return c.json(await backups.restore({ bookmark: b.bookmark, at: b.at })); } catch (e) {
+      console.error('restore failed', String((e as Error)?.message ?? e));
+      return c.json({ error: 'restore_failed', message: `Cloudflare refused the restore: ${String((e as Error)?.message ?? e).slice(0, 200)}. Nothing changed.` }, 502);
+    }
   });
 
   // The team starts the demo over: fresh fictional people, bookings and money. Tester feedback is kept.

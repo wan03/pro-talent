@@ -28,7 +28,8 @@
     "deploy:local": "npm run build -w @tt/local && cd apps/local && wrangler deploy",
     "deploy:linked": "npm run build -w @tt/linked && cd apps/linked && wrangler deploy",
     "deploy:all": "npm run deploy:api && npm run deploy:pro",
-    "check:prod": "node scripts/check-prod-bundle.mjs"
+    "check:prod": "node scripts/check-prod-bundle.mjs",
+    "migrations:record": "UPDATE_MIGRATIONS=1 vitest run packages/api/test/migrations.test.ts"
   },
   "devDependencies": {
     "typescript": "5.9.3",

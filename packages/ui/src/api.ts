@@ -1,7 +1,7 @@
 // The one way front ends talk to the backend. Same calls against the fake server and the real one.
 import * as trail from './trail.ts';
 import type {
-  FeedbackNote, FeedbackStatus, CancelPolicyCode, Blocked, ReportKind,
+  FeedbackNote, FeedbackStatus, CancelPolicyCode, Blocked, ReportKind, BackupPointView,
   PortfolioComment, FeaturedOption, Notification, Results, Invite, Availability, Report, Verification, VerificationQueueItem,
   Area, Booking, BookingRequest, Category, City, Frontend, FunnelEvent, GigApplication, Meta, Point, Post, PriceBreakdown, Shortlist, TravelPolicy,
   PortfolioItem, ProfileCard, ProfileFull, ProfilePreview, Recommendation, Review, SearchResult, TravelOffer, Venue, ViewerSource,
@@ -152,6 +152,7 @@ export interface CancelPreview { refundCents: number; talentKeepsCents: number; 
 export const get = {
   feedback: () => api<FeedbackNote[]>('/admin/feedback'),
   health: () => api<Health>('/admin/health'),
+  backups: () => api<{ points: BackupPointView[]; canRestore: boolean }>('/admin/backups'),
   audit: () => api<AuditEntry[]>('/admin/audit'),
   emailPrefs: () => api<EmailPrefs>('/me/email'),
   deleteCheck: () => api<{ blockers: string[]; profiles: string[]; unpaidRequestsToCancel: number }>('/me/delete'),
@@ -318,6 +319,7 @@ export const act = {
   reportThing: (kind: ReportKind, id: string, reason: string, note: string) => kind === 'profile'
     ? api<{ ok: true }>(`/profiles/${encodeURIComponent(id)}/report`, { method: 'POST', json: { reason, note } })
     : api<{ ok: true }>('/reports', { method: 'POST', json: { kind, id, reason, note } }),
+  restore: (to: { bookmark?: string; at?: string }) => api<{ undo: string }>('/admin/backups/restore', { method: 'POST', json: { ...to, confirm: 'RESTORE' } }),
   block: (b: { threadId: string } | { handle: string }) => api<{ ok: true }>('/me/blocks', { method: 'POST', json: b }),
   unblock: (id: string) => api<{ ok: true }>(`/me/blocks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   report: (h: string, reason: string, note: string) => api<{ ok: true }>(`/profiles/${encodeURIComponent(h)}/report`, { method: 'POST', json: { reason, note } }),

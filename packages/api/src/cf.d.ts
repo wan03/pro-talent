@@ -10,8 +10,14 @@ interface DurableObjectState {
   storage: {
     sql: import('./db/sql.ts').Sql & { databaseSize: number };
     transactionSync<T>(fn: () => T): T;
+    // Point-in-time recovery (30 days of history, always on).
+    getCurrentBookmark(): Promise<string>;
+    getBookmarkForTime(timestamp: number | Date): Promise<string>;
+    onNextSessionRestoreBookmark(bookmark: string): Promise<string>;
   };
   blockConcurrencyWhile<T>(fn: () => Promise<T> | T): Promise<T>;
+  /** Restart the object (its storage stays). */
+  abort(reason?: string): void;
 }
 interface DurableObjectId { toString(): string }
 interface DurableObjectNamespace<T = unknown> {

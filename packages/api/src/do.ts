@@ -2,14 +2,18 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { FeedbackNote, FeedbackStatus, Id } from '@tt/contract';
 import type { FeedbackMedia, FeedbackStore } from './feedback.ts';
-import { SqlFeedbackStore } from './feedback-sql.ts';
+import { FEEDBACK_MIGRATIONS, SqlFeedbackStore } from './feedback-sql.ts';
+import { backupBeforeMigrating, recoveryOf } from './db/backup.ts';
 
 /** Tester feedback, one object for the whole site ("feedback"). Never reset with the demo data. */
 export class FeedbackDO extends DurableObject {
   private store!: SqlFeedbackStore;
   constructor(ctx: DurableObjectState, env: unknown) {
     super(ctx, env);
-    ctx.blockConcurrencyWhile(() => ctx.storage.transactionSync(() => { this.store = SqlFeedbackStore.open(ctx.storage.sql); }));
+    ctx.blockConcurrencyWhile(async () => {
+      await backupBeforeMigrating(ctx.storage.sql, FEEDBACK_MIGRATIONS, recoveryOf(ctx));
+      ctx.storage.transactionSync(() => { this.store = SqlFeedbackStore.open(ctx.storage.sql); });
+    });
   }
   add(n: FeedbackNote, m: FeedbackMedia) { this.ctx.storage.transactionSync(() => this.store.addSync(n, m)); }
   list() { return this.store.listSync(); }

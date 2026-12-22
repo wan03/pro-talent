@@ -81,6 +81,12 @@ services) stays in the saved store for now and loads at start (~55 rows).
   `block` (`blocker_account_id`, `blocked_account_id`), same record layout. Reports from before other kinds existed
   move over once as profile reports. `message.hidden` marks a message the team removed; a hidden review (`hidden`
   in its body) leaves its profile's star total. Tested in `test/moderation.test.ts`.
+- Migration safety: shipped migrations are frozen by fingerprint (`test/migrations.lock.json`); ids run 1, 2, 3…;
+  a database at every earlier version, with rows in every table, upgrades without losing any; a migration that
+  fails leaves nothing behind; `docs/schema.sql` is the schema the migrations make, so every change shows in review.
+  After adding a migration: `npm run migrations:record`. Backup first: before a start runs new migrations, the
+  Durable Object marks a point-in-time-recovery bookmark in `_backup_point` (Cloudflare keeps 30 days of history);
+  Team → Health lists the points and restores to one (typed out; the answer carries an undo bookmark).
 
 **Money, as planned** (built: see Done above; one transaction per request; the ledger can't be changed, only added to)
 ```sql

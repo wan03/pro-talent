@@ -2,9 +2,9 @@ import { useState } from 'preact/hooks';
 // Team → Health: how much of Cloudflare's free daily allowance the app has used today, with warnings before a
 // limit (the live API stopped on 2026-12-22 when the day's database reads ran out, and nobody knew until someone opened the site).
 import { useSession } from './app.tsx';
-import { get, say, type Health } from './api.ts';
+import { act, get, say, type Health } from './api.ts';
 import { NotTeam, TeamTabs } from './admin.tsx';
-import { useLoad } from './parts.tsx';
+import { Modal, useLoad } from './parts.tsx';
 
 const LABEL = { requests: 'Requests to the server', rowsRead: 'Database rows read', rowsWritten: 'Database rows written' } as const;
 type K = keyof typeof LABEL;
@@ -43,8 +43,52 @@ export function HealthScreen() {
           <p class="muted sm">A start is the server waking up after a quiet minute or two; each reads the saved records back.{h.bytes != null ? ` Database size: ${(h.bytes / 1024 / 1024).toFixed(1)} MB.` : ''} Last save wrote {h.lastSave.written} kinds of record in {h.lastSave.ms} ms.</p>
         </section>
       </>}
+      <Backups />
       <Outbox />
     </div>
+  );
+}
+
+/** Points the database can be put back to: marked before each start that changes its tables. */
+function Backups() {
+  const r = useLoad(() => get.backups(), []);
+  const [pick, setPick] = useState<{ bookmark?: string; at?: string; label: string } | null>(null);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [undo, setUndo] = useState('');
+  const d = r.data;
+  const when = (at: string) => new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return (
+    <section class="backups">
+      <h2>Backup points</h2>
+      <p class="muted sm">Cloudflare keeps 30 days of the database's history. Before the app changes its tables, it marks the moment here. Restoring puts everything back to that moment: whatever happened since is lost.</p>
+      {undo && <div class="test-money" role="status"><b>Restoring.</b> The site restarts in a moment. To undo, restore to: <code>{undo}</code></div>}
+      {d && !d.points.length && <p class="muted sm">No points yet: one appears the first time the tables change.</p>}
+      {d && d.points.length > 0 && (
+        <table class="ledger"><thead><tr><th>When</th><th>Why</th><th><span class="sr-only">Restore</span></th></tr></thead>
+          <tbody>{d.points.map((x) => (
+            <tr><td>{when(x.at)}</td><td>{x.reason}</td>
+              <td>{d.canRestore && <button class="btn ghost sm" onClick={() => { setPick(x.bookmark ? { bookmark: x.bookmark, label: when(x.at) } : { at: x.at, label: when(x.at) }); setTyped(''); setErr(''); }}>Restore to here…</button>}</td></tr>
+          ))}</tbody>
+        </table>
+      )}
+      {d && !d.canRestore && <p class="muted sm">Restoring works only on Cloudflare, not on a local server.</p>}
+      {pick && (
+        <Modal title={`Restore to ${pick.label}?`} onClose={() => setPick(null)}>
+          <p>Every booking, message, payment record and account change since {pick.label} will be gone. The site restarts. You get a code to undo it.</p>
+          <label class="field"><span>Type RESTORE to go ahead</span><input class="input" value={typed} onInput={(e) => setTyped(e.currentTarget.value)} autoComplete="off" /></label>
+          {err && <p class="problem sm" role="alert">{err}</p>}
+          <div class="row">
+            <button class="btn danger" disabled={busy || typed !== 'RESTORE'} onClick={async () => {
+              setBusy(true); setErr('');
+              try { const out = await act.restore({ bookmark: pick.bookmark, at: pick.at }); setUndo(out.undo); setPick(null); } catch (x) { setErr(say(x)); } finally { setBusy(false); }
+            }}>Restore</button>
+            <button class="btn ghost" onClick={() => setPick(null)}>Cancel</button>
+          </div>
+        </Modal>
+      )}
+    </section>
   );
 }
 

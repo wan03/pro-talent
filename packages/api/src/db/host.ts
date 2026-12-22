@@ -4,6 +4,7 @@ import { createApp, type Env } from '../app.ts';
 import type { FeedbackStore } from '../feedback.ts';
 import { buildSeed } from '../seed/people.ts';
 import { buildBase } from '../seed/base.ts';
+import { backupPoints, restoreTo, type Recovery } from './backup.ts';
 import { RECORD_KINDS, SPECS, upgradeReport, type RecordKind, type Store } from '../store.ts';
 import { SqlRecords } from './records.ts';
 import { load, save, tables, wipe, type Roots, type SaveStats } from './persist.ts';
@@ -123,7 +124,9 @@ export class AppHost {
 
   private start(store: Store) {
     this.store = store;
-    this.app = createApp(store, { feedback: this.feedback, onReset: () => this.reset(), tables: this.tables, health: () => this.health(), moneyStore: this.money, demo: this.demo });
+    this.app = createApp(store, { feedback: this.feedback, onReset: () => this.reset(), tables: this.tables, health: () => this.health(), moneyStore: this.money, demo: this.demo,
+      // The Durable Object sets recovery after this runs: look it up when asked.
+      backups: { list: () => backupPoints(this.sql), canRestore: () => !!this.recovery, restore: (to) => restoreTo(this.sql, this.recovery!, to) } });
   }
 
   /** Start the demo over: fresh fictional records and money, test clock back to now. */
@@ -158,6 +161,9 @@ export class AppHost {
     this.tx(() => this.meter.request());
     return res;
   }
+
+  /** The Durable Object's own history, set by it (none in tests unless given). */
+  recovery: Recovery | null = null;
 
   /** For Team → Health. */
   health() {
