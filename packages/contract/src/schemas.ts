@@ -62,6 +62,21 @@ export const SignupSchema = z.object({
   offer: ProfileDraftSchema.optional(),
 });
 
+// ---------- sign-in with an emailed code ----------
+const email = z.string().trim().toLowerCase().pipe(z.email().max(200));
+export const CodeRequestSchema = z.object({ email });
+export const CodeVerifySchema = z.object({
+  email,
+  code: z.string().regex(/^\d{6}$/),
+  /** New here: who they are. Sign-up needs the 18+ confirmation. */
+  signup: z.object({
+    displayName: z.string().trim().min(2).max(80),
+    frontend: z.enum(FRONTENDS),
+    adult: z.literal(true),
+    offer: ProfileDraftSchema.optional(),
+  }).optional(),
+});
+
 // ---------- editing your own profile ----------
 const money = z.number().int().min(0).max(10_000_000);
 export const TravelEditSchema = z.object({

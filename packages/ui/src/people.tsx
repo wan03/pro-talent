@@ -4,6 +4,7 @@ import { PayDialog } from './pay.tsx';
 import { useState } from 'preact/hooks';
 import type { Post, ProfileCard } from '@tt/contract/core';
 import { act, get, say, track } from './api.ts';
+import { CodeStep } from './signin.tsx';
 import { Applicants } from './business.tsx';
 import { go, href, useRoute, useSession } from './app.tsx';
 import { Badge, Empty, Loading, Modal, Problem, TalentRow, TalentTile, date, money, useLoad } from './parts.tsx';
@@ -14,7 +15,9 @@ export function JoinScreen() {
   const { query } = useRoute();
   const next = query.get('next');
   const [offer, setOffer] = useState(query.get('as') !== 'hire');
-  const [f, setF] = useState({ displayName: '', email: '', name: '', categorySlug: '', headline: '', areaSlug: '', from: '', kind: 'person' as 'person' | 'business' });
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [adult, setAdult] = useState(false);
+  const [f, setF] = useState({ displayName: '', email: query.get('email') ?? '', name: '', categorySlug: '', headline: '', areaSlug: '', from: '', kind: 'person' as 'person' | 'business' });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const upd = (x: Partial<typeof f>) => setF((o) => ({ ...o, ...x }));
@@ -25,16 +28,18 @@ export function JoinScreen() {
 
   const submit = async (e: Event) => {
     e.preventDefault(); setBusy(true); setErr('');
-    try {
-      const r = await act.signup({
-        displayName: f.displayName.trim(), email: f.email.trim(), frontend: s.brand.frontend,
-        offer: offer ? { kind: f.kind, name: (f.name || f.displayName).trim(), categorySlug: f.categorySlug, headline: f.headline.trim(), areaSlug: f.areaSlug || undefined, fromCents: f.from ? Number(f.from) * 100 : undefined } : undefined,
-      });
-      track(s.brand.frontend, 'signup', { talent: offer, category: f.categorySlug || undefined });
-      await s.refresh();
-      go(next ?? (r.profile ? `/p/${r.profile.handle}` : '/'));
-      moment('signed-up', offer ? 'Joining as talent' : 'Joining');
-    } catch (x) { setErr(say(x)); setBusy(false); }
+    try { await act.requestCode(f.email.trim()); setSentTo(f.email.trim().toLowerCase()); } catch (x) { setErr(say(x)); }
+    setBusy(false);
+  };
+  const use = async (code: string) => {
+    const r = await act.verifyCode(sentTo!, code, {
+      displayName: f.displayName.trim(), frontend: s.brand.frontend, adult: true,
+      offer: offer ? { kind: f.kind, name: (f.name || f.displayName).trim(), categorySlug: f.categorySlug, headline: f.headline.trim(), areaSlug: f.areaSlug || undefined, fromCents: f.from ? Number(f.from) * 100 : undefined } : undefined,
+    });
+    if (r.created) track(s.brand.frontend, 'signup', { talent: offer, category: f.categorySlug || undefined });
+    await s.refresh();
+    go(next ?? (r.profile ? `/p/${r.profile.handle}` : r.created ? '/' : '/me'));
+    if (r.created) moment('signed-up', offer ? 'Joining as talent' : 'Joining');
   };
 
   return (
@@ -50,6 +55,7 @@ export function JoinScreen() {
         </ul>
         {offer && <JoinPreview f={f} />}
       </div>
+      {sentTo ? <div class="join-form card"><h2>Check your email</h2><CodeStep email={sentTo} use={use} back={() => setSentTo(null)} /></div> :
       <form class="join-form card" onSubmit={submit}>
         <div class="seg">
           <button type="button" class={offer ? 'on' : ''} onClick={() => setOffer(true)}>I offer a service</button>
@@ -90,34 +96,15 @@ export function JoinScreen() {
             <p class="muted sm">You can add packages, photos and more profiles after.</p>
           </>
         )}
-        {err && <p class="problem">{err}</p>}
-        <button class="btn wide" disabled={busy}>{busy ? 'Creating…' : offer ? 'Create my profile' : 'Create account'}</button>
-        <p class="muted sm center">Prototype: no email is sent and no password yet. Already have an account? <a href={href('/signin', { next: next ?? undefined })}>Sign in</a></p>
-      </form>
+        <label class="check"><input type="checkbox" required checked={adult} onChange={(e) => setAdult(e.currentTarget.checked)} /> <span>I'm 18 or older and agree to the <a href="#/legal/terms" target="_blank">terms</a> and <a href="#/legal/privacy" target="_blank">privacy policy</a>.</span></label>
+        {err && <p class="problem" role="alert">{err}</p>}
+        <button class="btn wide" disabled={busy}>{busy ? 'Sending a code…' : offer ? 'Create my profile' : 'Create account'}</button>
+        <p class="muted sm center">No password: we email you a code. Already have an account? <a href={href('/signin', { next: next ?? undefined })}>Sign in</a></p>
+      </form>}
     </div>
   );
 }
 
-export function SignInScreen() {
-  const s = useSession();
-  const { query } = useRoute();
-  const list = useLoad(get.demoAccounts, []);
-  const next = query.get('next');
-  return (
-    <div class="narrow">
-      <h1>Sign in</h1>
-      <p class="muted">The prototype has no passwords yet. Pick who to be.</p>
-      {list.loading && <Loading />}
-      <div class="persona-group">
-        {list.data?.filter((a) => a.displayName.startsWith('Demo:')).map((a) => (
-          <button class="persona" onClick={async () => { await act.login(a.id); await s.refresh(); go(next ?? '/'); }}>{a.displayName.replace('Demo: ', '')}</button>
-        ))}
-      </div>
-      <p class="muted sm">Or use "Switch person" at the top to be one of the talent.</p>
-      <a href={href('/join', { next: next ?? undefined })}>New here? Join</a>
-    </div>
-  );
-}
 
 // ---------- your profiles ----------
 export function MeScreen() {
@@ -136,7 +123,25 @@ export function MeScreen() {
         <button class="talent-tile add" onClick={() => setAdding(true)}><span class="plus">+</span>Add a profile</button>
       </div>
       {adding && <AddProfile onClose={() => setAdding(false)} />}
+      <SignOutEverywhere />
     </div>
+  );
+}
+
+function SignOutEverywhere() {
+  const s = useSession();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  return (
+    <section class="signout-all">
+      <h2>Signed in somewhere you shouldn't be?</h2>
+      <p class="muted sm">Sign out on every phone and computer, this one included. You sign back in with a new code.</p>
+      {err && <p class="problem" role="alert">{err}</p>}
+      <button class="btn ghost sm" disabled={busy} onClick={async () => {
+        setBusy(true); setErr('');
+        try { await act.signoutEverywhere(); await s.refresh(); go('/signin'); } catch (x) { setErr(say(x)); setBusy(false); }
+      }}>{busy ? 'Signing out…' : 'Sign out everywhere'}</button>
+    </section>
   );
 }
 

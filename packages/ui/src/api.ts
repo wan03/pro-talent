@@ -75,6 +75,9 @@ function sayText(e: unknown): string {
   const paused = pausedUntil(e);
   if (paused) return `The site is paused for today and back at ${backAt(paused)}. Nothing you did is lost.`;
   const told = (e.data as { message?: string } | undefined)?.message;
+  // Sign-in: the server's own words (they carry how long to wait).
+  if (told && ['wrong_code', 'code_locked', 'too_soon', 'needs_signup', 'bad_image'].includes(e.code)) return told;
+  if (told && e.code === 'too_many' && e.status === 429) return told;
   if (e.code === 'payment_failed') return `${told ?? 'The payment did not go through.'} Nothing was charged. Try another card.`;
   return ({
     not_a_test_card: 'Test mode takes only the test cards shown.',
@@ -144,6 +147,7 @@ export const get = {
   feedback: () => api<FeedbackNote[]>('/admin/feedback'),
   health: () => api<Health>('/admin/health'),
   audit: () => api<AuditEntry[]>('/admin/audit'),
+  outbox: () => api<{ at: string; to: string; kind: string; subject: string; body: string }[]>('/admin/outbox'),
   ref: async (): Promise<Ref> => {
     const [meta, categories, cities, areas, venues] = await Promise.all([
       api<Meta>('/meta'), api<Category[]>('/categories'), api<City[]>('/cities'), api<Area[]>('/areas'), api<Venue[]>('/venues'),
@@ -230,8 +234,13 @@ export const act = {
   feedbackUpdate: (id: string, patch: { status?: FeedbackStatus; teamNote?: string }) => api<FeedbackNote>(`/admin/feedback/${id}`, { method: 'PATCH', json: patch }),
   login: async (id: string, name?: string, key?: string) => { const r = await api('/demo/login/' + id, { method: 'POST', ...(key ? { json: { key } } : {}) }); trail.step('persona', name ?? id); return r; },
   logout: () => api('/demo/logout', { method: 'POST' }),
-  signup: (b: { displayName: string; email: string; frontend: Frontend; offer?: { kind: 'person' | 'business'; name: string; categorySlug: string; headline: string; areaSlug?: string; fromCents?: number } }) =>
-    api<{ id: string; profile: ProfileCard | null }>('/signup', { method: 'POST', json: b }),
+  /** Email a sign-in code. The answer is the same whether or not an account exists. */
+  requestCode: (email: string) => api<{ sent: true; minutes: number }>('/auth/code', { method: 'POST', json: { email } }),
+  /** Use the code. New people also send who they are (and confirm they're 18+). */
+  verifyCode: (email: string, code: string, signup?: { displayName: string; frontend: Frontend; adult: true; offer?: { kind: 'person' | 'business'; name: string; categorySlug: string; headline: string; areaSlug?: string; fromCents?: number } }) =>
+    api<{ id: string; displayName: string; created: boolean; profile: ProfileCard | null }>('/auth/verify', { method: 'POST', json: { email, code, ...(signup ? { signup } : {}) } }),
+  signout: () => api<{ ok: true }>('/auth/signout', { method: 'POST' }),
+  signoutEverywhere: () => api<{ ok: true; ended: number }>('/auth/signout-everywhere', { method: 'POST' }),
   addProfile: (b: { kind: 'person' | 'business'; name: string; categorySlug: string; headline: string; areaSlug?: string; fromCents?: number }) =>
     api<ProfileCard>('/me/profiles', { method: 'POST', json: b }),
   preview: (b: BookingRequest) => api<Preview>('/bookings/preview', { method: 'POST', json: b }),

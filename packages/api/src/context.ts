@@ -6,7 +6,7 @@ import {
   DEFAULT_RADIUS_MI, TAMPA, accessFor, parsePoint, type Booking, type Point, type ProfileCard, type ProfileFull,
   type ViewerSource, type FeaturedOption, type NotificationKind, type FunnelRow, FEATURED_SLOTS_PER_CATEGORY,
   FEATURED_WEEK_CENTS, dollars, type LessonClass, cancelPolicy, type CancelTerms, type Deal, type BookingMoney, type PaymentView,
-  type PayoutView, type Plan,
+  type PayoutView, type Plan, distanceMi, ProfileDraftSchema,
 } from '@tt/contract';
 import {
   FakeProcessor, Money, MoneyError, FakeError, RELEASE_HOURS, type MethodInput, type MoneyNotice, type PaymentRec,
@@ -26,6 +26,10 @@ export interface Env {
   /** SHA-256 of the team key. When set, team accounts are entered only with the key, through a real session
    *  (a random token, kept hashed), never by naming the account. Unset in tests and local runs. */
   TEAM_KEY_SHA256?: string;
+  /** Where emails go. 'outbox' (the default) keeps them in the database for the team to read; production refuses it. */
+  MAIL_PROVIDER?: 'outbox';
+  /** Comma-separated emails that are team accounts when they sign in. A secret, never in the repo. */
+  TEAM_EMAILS?: string;
 }
 
 export interface AppOptions {
@@ -321,7 +325,28 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
     return a.isAdmin ? a : c.json({ error: 'admin_only' }, 403);
   };
 
+  // ---------- new accounts and their first profile ----------
+  const nearestCity = (pt: Point) => [...s.cities].sort((x, y) => distanceMi(x.center, pt) - distanceMi(y.center, pt))[0]!;
+  const createProfile = (c: Context<{ Bindings: Env }>, a: Account, d: z.infer<typeof ProfileDraftSchema>) => {
+    const cat = s.categories.find((x) => x.slug === d.categorySlug);
+    if (!cat) return { error: 'category_not_found' as const };
+    const area = d.areaSlug ? s.areas.find((x) => x.slug === d.areaSlug) : undefined;
+    const point = area?.center ?? a.homePoint ?? viewerPoint(c).point;
+    let handle = slugify(d.name) || 'profile';
+    for (let i = 2; byHandle(handle); i++) handle = `${slugify(d.name)}-${i}`;
+    const p: ProfileRec = {
+      id: nextId(s, 'p'), handle, ownerAccountId: a.id, kind: d.kind, name: d.name, headline: d.headline, about: '',
+      cityId: area?.cityId ?? nearestCity(point).id, areaId: area?.id ?? null, point, status: 'active', verified: false,
+      travel: { freeRadiusMi: 20, feePerMiCents: 150, flatFeeCents: 0, willTravelCityIds: [], travelMode: 'client_covers', selfCoveredUpliftPct: 20 },
+      seed: false, avatarUrl: null,
+    };
+    s.profiles.set(p.id, p);
+    s.services.push({ id: nextId(s, 'svc'), profileId: p.id, categoryId: cat.id, title: cat.name, description: '', pricingMode: 'quote', fromCents: d.fromCents ?? 0, attributes: {}, packages: [] });
+    return { profile: card(c, p) };
+  };
+
   return {
+    nearestCity, createProfile,
     feedbackStore, onReset, given, health, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
     fmtDay, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,

@@ -207,3 +207,23 @@ describe('audit table', () => {
     expect(() => sql.exec('DELETE FROM audit')).toThrow(/append-only/);
   });
 });
+
+describe('sign-in tables', () => {
+  it('codes replace per email, the outbox reads newest first, sign out everywhere ends only that account', async () => {
+    const { SqlTables } = await import('../src/db/tables.ts');
+    const t = SqlTables.open(nodeSql());
+    const row = { email: 'a@example.com', codeHash: 'h1', expiresAt: '2027-01-01T00:10:00.000Z', tries: 0, sentAt: '2027-01-01T00:00:00.000Z', sentCount: 1, windowStart: '2027-01-01T00:00:00.000Z' };
+    await t.codes.put(row);
+    await t.codes.put({ ...row, codeHash: 'h2', tries: 3 });
+    expect(await t.codes.get('a@example.com')).toEqual({ ...row, codeHash: 'h2', tries: 3 });
+    await t.codes.remove('a@example.com');
+    expect(await t.codes.get('a@example.com')).toBeNull();
+    await t.outbox.add({ at: '1', to: 'a@example.com', kind: 'sign_in_code', subject: 'first', body: '' });
+    await t.outbox.add({ at: '2', to: 'b@example.com', kind: 'sign_in_code', subject: 'second', body: '' });
+    expect((await t.outbox.recent(5)).map((m) => m.subject)).toEqual(['second', 'first']);
+    for (const [h, acc] of [['t1', 'acc-1'], ['t2', 'acc-1'], ['t3', 'acc-2']]) await t.sessions.create(h!, acc!, '2099-01-01T00:00:00.000Z');
+    expect(await t.sessions.removeAllFor('acc-1')).toBe(2);
+    expect(await t.sessions.find('t1', '2027-01-01')).toBeNull();
+    expect(await t.sessions.find('t3', '2027-01-01')).toBe('acc-2');
+  });
+});

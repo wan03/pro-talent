@@ -8,7 +8,7 @@ import { type App, type Ctx, type Env, sha256Hex, randomToken } from '../context
 
 export function register(app: App, ctx: Ctx) {
   const { s, tables, radius, teamLocked, teamKeyOk, viewerAccount, viewerPoint, hasPassport, card, byHandle, visible, body,
-    needAccount, slugify } = ctx;
+    needAccount, nearestCity, createProfile } = ctx;
   // ---------- meta, places, categories ----------
   app.get('/api/meta', (c) => c.json({ radiusMi: radius(c), platformFeePct: PLATFORM_FEE_PCT, plans: s.plans, frontends: FRONTENDS } satisfies Meta));
   app.get('/api/categories', (c) => c.json(s.categories));
@@ -52,37 +52,6 @@ export function register(app: App, ctx: Ctx) {
     }
     setCookie(c, 'tt_demo', a.id, { path: '/', sameSite: 'Lax', httpOnly: true });
     return c.json({ ok: true, id: a.id });
-  });
-  // ---------- sign up ----------
-  // Prototype sign-up: no password or email check yet; the cookie is the session, as with demo login.
-  const nearestCity = (pt: Point) => [...s.cities].sort((x, y) => distanceMi(x.center, pt) - distanceMi(y.center, pt))[0]!;
-  const createProfile = (c: Context<{ Bindings: Env }>, a: Account, d: z.infer<typeof ProfileDraftSchema>) => {
-    const cat = s.categories.find((x) => x.slug === d.categorySlug);
-    if (!cat) return { error: 'category_not_found' as const };
-    const area = d.areaSlug ? s.areas.find((x) => x.slug === d.areaSlug) : undefined;
-    const point = area?.center ?? a.homePoint ?? viewerPoint(c).point;
-    let handle = slugify(d.name) || 'profile';
-    for (let i = 2; byHandle(handle); i++) handle = `${slugify(d.name)}-${i}`;
-    const p: ProfileRec = {
-      id: nextId(s, 'p'), handle, ownerAccountId: a.id, kind: d.kind, name: d.name, headline: d.headline, about: '',
-      cityId: area?.cityId ?? nearestCity(point).id, areaId: area?.id ?? null, point, status: 'active', verified: false,
-      travel: { freeRadiusMi: 20, feePerMiCents: 150, flatFeeCents: 0, willTravelCityIds: [], travelMode: 'client_covers', selfCoveredUpliftPct: 20 },
-      seed: false, avatarUrl: null,
-    };
-    s.profiles.set(p.id, p);
-    s.services.push({ id: nextId(s, 'svc'), profileId: p.id, categoryId: cat.id, title: cat.name, description: '', pricingMode: 'quote', fromCents: d.fromCents ?? 0, attributes: {}, packages: [] });
-    return { profile: card(c, p) };
-  };
-  app.post('/api/signup', async (c) => {
-    const b = await body(c, SignupSchema); if (b instanceof Response) return b;
-    const v = viewerPoint(c).point;
-    const a: Account = { id: nextId(s, 'acc'), displayName: b.displayName, email: b.email, homePoint: v, homeCityId: nearestCity(v).id, isAdmin: false, plans: new Set(), seed: false };
-    s.accounts.set(a.id, a);
-    const made = b.offer ? createProfile(c, a, b.offer) : null;
-    if (made && 'error' in made) { s.accounts.delete(a.id); return c.json({ error: made.error }, 404); }
-    await endSession(c);
-    setCookie(c, 'tt_demo', a.id, { path: '/', sameSite: 'Lax', httpOnly: true });
-    return c.json({ id: a.id, profile: made?.profile ?? null }, 201);
   });
   app.post('/api/me/profiles', async (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);

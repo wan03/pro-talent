@@ -5,6 +5,13 @@
 import type { EventRow, Message, NoteRec, Store, Upload } from '../store.ts';
 import { bytesOf, migrate, type Migration, type Sql } from './sql.ts';
 
+export interface CodeRow {
+  email: string; codeHash: string; expiresAt: string; tries: number;
+  /** When the last code went out, and how many went out since windowStart (an hour's limit). */
+  sentAt: string; sentCount: number; windowStart: string;
+}
+export interface OutboxRow { at: string; to: string; kind: string; subject: string; body: string }
+
 export interface Tables {
   events: {
     add(e: EventRow): Promise<void>;
@@ -41,6 +48,20 @@ export interface Tables {
     /** The account, if the session exists and hasn't expired. */
     find(tokenHash: string, now: string): Promise<string | null>;
     remove(tokenHash: string): Promise<void>;
+    /** Sign out everywhere: every session of this account. Returns how many ended. */
+    removeAllFor(accountId: string): Promise<number>;
+  };
+  /** Sign-in codes waiting to be used, one per email. Only a hash of the code is kept. */
+  codes: {
+    get(email: string): Promise<CodeRow | null>;
+    put(row: CodeRow): Promise<void>;
+    remove(email: string): Promise<void>;
+  };
+  /** Emails written but not sent anywhere: the stand-in until an email service is connected. Never used in production. */
+  outbox: {
+    add(m: OutboxRow): Promise<void>;
+    /** Newest first. */
+    recent(limit: number): Promise<OutboxRow[]>;
   };
   /** What the team changed: who, what, on which thing, when. Append-only; kept through demo resets. */
   audit: {
@@ -91,6 +112,21 @@ export class MemoryTables implements Tables {
     create: async (tokenHash: string, accountId: string, expiresAt: string) => { this.live.set(tokenHash, { accountId, expiresAt }); },
     find: async (tokenHash: string, now: string) => { const x = this.live.get(tokenHash); return x && x.expiresAt > now ? x.accountId : null; },
     remove: async (tokenHash: string) => { this.live.delete(tokenHash); },
+    removeAllFor: async (accountId: string) => {
+      let n = 0; for (const [k, v] of this.live) if (v.accountId === accountId) { this.live.delete(k); n++; }
+      return n;
+    },
+  };
+  private readonly pendingCodes = new Map<string, CodeRow>();
+  codes = {
+    get: async (email: string) => this.pendingCodes.get(email) ?? null,
+    put: async (row: CodeRow) => { this.pendingCodes.set(row.email, { ...row }); },
+    remove: async (email: string) => { this.pendingCodes.delete(email); },
+  };
+  private readonly mails: OutboxRow[] = [];
+  outbox = {
+    add: async (m: OutboxRow) => { this.mails.push(m); },
+    recent: async (limit: number) => this.mails.slice(-limit).reverse(),
   };
   private readonly log: AuditRow[] = [];
   audit = {
@@ -121,6 +157,11 @@ export const TABLE_MIGRATIONS: Migration[] = [
     // Append-only: the database refuses changes and deletes, so not even a bug in the app can rewrite history.
     "CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END",
     "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END",
+  ] },
+  { id: 5, name: 'sign-in codes, the email outbox, and signing out everywhere', up: [
+    'CREATE TABLE sign_in_code (email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at TEXT NOT NULL, tries INTEGER NOT NULL, sent_at TEXT NOT NULL, sent_count INTEGER NOT NULL, window_start TEXT NOT NULL) WITHOUT ROWID',
+    'CREATE TABLE outbox (n INTEGER PRIMARY KEY, at TEXT NOT NULL, to_addr TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL)',
+    'CREATE INDEX session_account ON session (account_id)',
   ] },
 ];
 
@@ -195,6 +236,28 @@ export class SqlTables implements Tables {
     find: async (tokenHash: string, now: string) =>
       this.sql.exec<{ account_id: string }>('SELECT account_id FROM session WHERE token_hash = ? AND expires_at > ?', tokenHash, now).toArray()[0]?.account_id ?? null,
     remove: async (tokenHash: string) => { this.sql.exec('DELETE FROM session WHERE token_hash = ?', tokenHash); },
+    removeAllFor: async (accountId: string) => {
+      const n = this.sql.exec<{ n: number }>('SELECT count(*) AS n FROM session WHERE account_id = ?', accountId).toArray()[0]?.n ?? 0;
+      this.sql.exec('DELETE FROM session WHERE account_id = ?', accountId);
+      return n;
+    },
+  };
+  codes = {
+    get: async (email: string) => {
+      const r = this.sql.exec<{ email: string; code_hash: string; expires_at: string; tries: number; sent_at: string; sent_count: number; window_start: string }>(
+        'SELECT email, code_hash, expires_at, tries, sent_at, sent_count, window_start FROM sign_in_code WHERE email = ?', email).toArray()[0];
+      return r ? { email: r.email, codeHash: r.code_hash, expiresAt: r.expires_at, tries: r.tries, sentAt: r.sent_at, sentCount: r.sent_count, windowStart: r.window_start } : null;
+    },
+    put: async (c: CodeRow) => {
+      this.sql.exec('INSERT OR REPLACE INTO sign_in_code (email, code_hash, expires_at, tries, sent_at, sent_count, window_start) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        c.email, c.codeHash, c.expiresAt, c.tries, c.sentAt, c.sentCount, c.windowStart);
+    },
+    remove: async (email: string) => { this.sql.exec('DELETE FROM sign_in_code WHERE email = ?', email); },
+  };
+  outbox = {
+    add: async (m: OutboxRow) => { this.sql.exec('INSERT INTO outbox (at, to_addr, kind, subject, body) VALUES (?, ?, ?, ?, ?)', m.at, m.to, m.kind, m.subject, m.body); },
+    recent: async (limit: number) => this.sql.exec<{ at: string; to_addr: string; kind: string; subject: string; body: string }>(
+      'SELECT at, to_addr, kind, subject, body FROM outbox ORDER BY n DESC LIMIT ?', limit).toArray().map((r) => ({ at: r.at, to: r.to_addr, kind: r.kind, subject: r.subject, body: r.body })),
   };
   audit = {
     add: async (a: AuditRow) => {

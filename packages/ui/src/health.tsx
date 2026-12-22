@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 // Team → Health: how much of Cloudflare's free daily allowance the app has used today, with warnings before a
 // limit (the live API stopped on 2026-12-22 when the day's database reads ran out, and nobody knew until someone opened the site).
 import { useSession } from './app.tsx';
@@ -42,6 +43,26 @@ export function HealthScreen() {
           <p class="muted sm">A start is the server waking up after a quiet minute or two; each reads the saved records back.{h.bytes != null ? ` Database size: ${(h.bytes / 1024 / 1024).toFixed(1)} MB.` : ''} Last save wrote {h.lastSave.written} kinds of record in {h.lastSave.ms} ms.</p>
         </section>
       </>}
+      <Outbox />
     </div>
+  );
+}
+
+/** Emails waiting in the outbox: until an email service is connected, sign-in codes are read here. */
+function Outbox() {
+  const r = useLoad(() => get.outbox(), []);
+  const [open, setOpen] = useState(false);
+  return (
+    <section>
+      <h2>Emails <button class="link sm" onClick={() => { setOpen(!open); r.reload(); }}>{open ? 'Hide' : 'Show'}</button></h2>
+      <p class="muted sm">No email service is connected yet, so emails stay here instead of being sent. Give a tester their code only after checking it's them.</p>
+      {open && (r.data?.length ? (
+        <div class="table-wrap" tabIndex={0} role="region" aria-label="Emails">
+          <table class="table"><thead><tr><th>When</th><th>To</th><th>Subject</th></tr></thead>
+            <tbody>{r.data.map((m) => <tr><td>{new Date(m.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>{m.to}</td><td>{m.subject}</td></tr>)}</tbody>
+          </table>
+        </div>
+      ) : <p class="muted sm">{r.loading ? 'Loading…' : 'No emails yet.'}</p>)}
+    </section>
   );
 }

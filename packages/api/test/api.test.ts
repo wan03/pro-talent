@@ -183,15 +183,20 @@ describe('API', () => {
   });
 
   it('sign up as talent: account, first profile, searchable, can add a second profile', async () => {
-    const { call } = setup();
-    const r = await call('/api/signup?near=27.96,-82.44', { method: 'POST', body: JSON.stringify({
-      displayName: 'Nia Test', email: 'nia@example.com', frontend: 'pro',
-      offer: { name: 'Nia Shoots', categorySlug: 'event-photography', headline: 'Event photos, fast turnaround', areaSlug: 'ybor', fromCents: 30000 },
+    const { call, store } = setup();
+    await call('/api/auth/code', { method: 'POST', body: JSON.stringify({ email: 'nia@example.com' }) });
+    const admin = [...store.accounts.values()].find((a) => a.isAdmin)!.id;
+    const mail = (await (await call('/api/admin/outbox', { as: admin })).json() as { body: string }[])[0]!;
+    const code = /\b(\d{6})\b/.exec(mail.body)![1];
+    const r = await call('/api/auth/verify?near=27.96,-82.44', { method: 'POST', body: JSON.stringify({
+      email: 'nia@example.com', code, signup: { displayName: 'Nia Test', frontend: 'pro', adult: true,
+        offer: { name: 'Nia Shoots', categorySlug: 'event-photography', headline: 'Event photos, fast turnaround', areaSlug: 'ybor', fromCents: 30000 } },
     }) });
-    expect(r.status).toBe(201);
-    const out = await r.json() as { id: string; profile: { handle: string; access: string } };
+    expect(r.status).toBe(200);
+    const out = await r.json() as { id: string; created: boolean; profile: { handle: string; access: string } };
+    expect(out.created).toBe(true);
     expect(out.profile.handle).toBe('nia-shoots');
-    expect(r.headers.get('set-cookie')).toContain('tt_demo=');
+    expect(r.headers.get('set-cookie')).toMatch(/tt_s=[0-9a-f]{64}.*HttpOnly.*Secure.*SameSite=Lax/i);
     const found = await (await call('/api/search?category=photography&q=nia')).json() as SearchResult;
     expect(found.results.map((x) => x.handle)).toContain('nia-shoots');
     const second = await call('/api/me/profiles', { method: 'POST', as: out.id, body: JSON.stringify({ name: 'Nia Shoots', categorySlug: 'flyers', headline: 'Flyers too' }) });
@@ -1132,7 +1137,8 @@ describe("ownership: nobody can act on another person's things", () => {
     ];
     // Coverage: every route that changes data is attacked above or is open to any signed-in person on purpose.
     const openByDesign = new Set([
-      'POST /api/demo/login/:id', 'POST /api/demo/logout', 'POST /api/signup', // sessions
+      'POST /api/demo/login/:id', 'POST /api/demo/logout', 'POST /api/auth/code', 'POST /api/auth/verify', 'POST /api/auth/signout', // sessions
+      'POST /api/auth/signout-everywhere', // ends your own sessions
       'POST /api/me/profiles', 'POST /api/uploads', 'POST /api/notifications/read', // act on your own account
       'POST /api/subscriptions', 'DELETE /api/subscriptions/:plan',
       'POST /api/shortlists/:name/:handle', 'PUT /api/shortlists/:name/:handle', 'DELETE /api/shortlists/:name/:handle', 'DELETE /api/shortlists/:name', // keyed by your account

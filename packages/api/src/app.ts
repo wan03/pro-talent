@@ -8,6 +8,7 @@ import type { Account, Store } from './store.ts';
 import type { FeedbackStore } from './feedback.ts';
 import { makeContext, type AppOptions, type Env, sha256Hex } from './context.ts';
 import * as sessionRoutes from './routes/session.ts';
+import * as authRoutes from './routes/auth.ts';
 import * as profilesRoutes from './routes/profiles.ts';
 import * as searchRoutes from './routes/search.ts';
 import * as listingsRoutes from './routes/listings.ts';
@@ -66,6 +67,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
 
   // Hono runs handlers in the order they were registered; no two modules register paths that could match the same request.
   sessionRoutes.register(app, ctx);
+  authRoutes.register(app, ctx);
   profilesRoutes.register(app, ctx);
   searchRoutes.register(app, ctx);
   listingsRoutes.register(app, ctx);

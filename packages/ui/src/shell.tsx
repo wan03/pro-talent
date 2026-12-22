@@ -40,7 +40,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
                     {s.me.account.isAdmin && <a href="#/feedback">Team: tester feedback</a>}
                     <a href="#/plans">Plans</a>
                     <a href="#/payments">Payments</a>
-                    <button onClick={async () => { await act.logout(); await s.refresh(); go('/'); }}>Sign out</button>
+                    <button onClick={async () => { await act.signout(); await s.refresh(); go('/'); }}>Sign out</button>
                   </div>}
                 </div>
               : <>

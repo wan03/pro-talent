@@ -634,3 +634,11 @@ a.pay-row:hover { border-color: var(--brand); text-decoration: none; }
 .legal-nav a[aria-current="page"] { font-weight: 600; text-decoration: none; color: var(--ink); }
 .legal mark.unset { background: var(--warn-soft); color: inherit; padding: 0 3px; border-radius: 3px; outline: 1px dashed var(--warn); }
 .legal p a, .legal li a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* Sign-in with a code */
+.code-input { font-size: 24px; letter-spacing: 0.3em; text-align: center; font-variant-numeric: tabular-nums; max-width: 12ch; }
+.code-links { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.code-links .link:disabled { color: var(--muted); font-weight: 400; cursor: default; }
+.demo-people { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 12px; }
+.demo-people summary { cursor: pointer; color: var(--muted); }
+.signout-all { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 8px; }
