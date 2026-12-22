@@ -2,7 +2,7 @@
 // What each step keeps or removes follows docs/privacy-data.md.
 import { getCookie, setCookie } from 'hono/cookie';
 import { AccountDeleteSchema } from '@tt/contract';
-import type { BookingRec } from '../store.ts';
+import { busyId, setEmail, threadsOf, type BookingRec } from '../store.ts';
 import { type App, type Ctx } from '../context.ts';
 
 const OPEN: ReadonlySet<BookingRec['status']> = new Set(['requested', 'quoted', 'accepted']);
@@ -14,8 +14,8 @@ export function register(app: App, ctx: Ctx) {
   const mineOf = (accountId: string) => {
     const profiles = [...s.profiles.values()].filter((p) => p.ownerAccountId === accountId);
     const pids = new Set(profiles.map((p) => p.id));
-    const asClient = [...s.bookings.values()].filter((b) => b.requesterAccountId === accountId);
-    const asPro = [...s.bookings.values()].filter((b) => pids.has(b.providerProfileId));
+    const asClient = s.bookings.where('requester_account_id', accountId);
+    const asPro = [...pids].flatMap((pid) => s.bookings.where('provider_profile_id', pid));
     return { profiles, pids, asClient, asPro };
   };
   /** A payment that took (or may still take) money. */
@@ -25,7 +25,7 @@ export function register(app: App, ctx: Ctx) {
   app.get('/api/me/export', async (c) => {
     const a = viewerAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const { profiles, pids, asClient, asPro } = mineOf(a.id);
-    const threads = [...s.threads.values()].filter((t) => t.participantIds.includes(a.id) || pids.has(t.profileId));
+    const threads = [...new Map([...threadsOf(s, a.id), ...[...pids].flatMap((pid) => s.threads.where('profile_id', pid))].map((t) => [t.id, t])).values()];
     const nameOf = (id: string | null) => (id === null ? 'TampaTalent' : id === a.id ? 'You' : s.accounts.get(id)?.displayName ?? GONE_NAME);
     const myBookingIds = new Set(asClient.map((b) => b.id));
     const payments = money.store.paymentsByPayer(a.id);
@@ -41,10 +41,10 @@ export function register(app: App, ctx: Ctx) {
           portfolio: s.portfolio.filter((x) => x.profileId === p.id),
           deals: s.deals.filter((x) => x.profileId === p.id),
           rentals: s.rentals.filter((x) => x.profileId === p.id),
-          unavailableDays: s.busy.filter((x) => x.profileId === p.id).map((x) => x.date),
+          unavailableDays: s.busy.where('profile_id', p.id).map((x) => x.date),
           classes: s.classes.filter((x) => x.profileId === p.id),
           verification: v ? { phone: v.phone, phoneConfirmed: v.phoneConfirmed, idChecked: v.idChecked, businessNumber: v.sunbiz } : null,
-          reviewsReceived: s.reviews.filter((x) => x.profileId === p.id),
+          reviewsReceived: s.reviews.where('profile_id', p.id),
           recommendationsReceived: s.recommendations.filter((x) => x.profileId === p.id).map(({ authorAccountId: _, ...r }) => r),
           payouts: money.store.payoutsForProfile(p.id),
           payoutAccount: ((pe) => (pe ? { ready: pe.ready, bankLast4: pe.bankLast4 } : null))(money.store.payee(p.id)),
@@ -56,7 +56,7 @@ export function register(app: App, ctx: Ctx) {
         id: t.id, with: s.profiles.get(t.profileId)?.name ?? null, bookingId: t.bookingId,
         messages: (await tables.messages.forThread(t.id)).map((m) => ({ from: nameOf(m.authorAccountId), body: m.body, at: m.at })),
       }))),
-      reviewsYouWrote: s.reviews.filter((r) => myBookingIds.has(r.bookingId)),
+      reviewsYouWrote: [...myBookingIds].flatMap((id) => s.reviews.where('booking_id', id)),
       recommendationsYouWrote: s.recommendations.filter((r) => r.authorAccountId === a.id).map(({ authorAccountId: _, ...r }) => r),
       postsYouWrote: s.posts.filter((x) => x.authorAccountId === a.id).map(({ authorAccountId: _, ...x }) => x),
       repliesYouWrote: s.replies.filter((x) => x.authorAccountId === a.id),
@@ -131,13 +131,13 @@ export function register(app: App, ctx: Ctx) {
     s.deals = s.deals.filter((x) => !pids.has(x.profileId));
     s.rentals = s.rentals.filter((x) => !pids.has(x.profileId));
     s.featured = s.featured.filter((x) => !pids.has(x.profileId));
-    s.busy = s.busy.filter((x) => !pids.has(x.profileId));
+    for (const pid of pids) for (const d of s.busy.where('profile_id', pid)) s.busy.delete(busyId(d.profileId, d.date));
     s.applications = s.applications.filter((x) => !pids.has(x.profileId));
     for (const l of s.shortlists) l.items = l.items.filter((i) => !pids.has(i.profileId));
 
     // What they wrote in public stays, without their name.
     const mineBookings = new Set(asClient.map((x) => x.id));
-    for (const r of s.reviews) if (mineBookings.has(r.bookingId)) r.authorName = GONE_NAME;
+    for (const id of mineBookings) for (const r of s.reviews.where('booking_id', id)) r.authorName = GONE_NAME;
     for (const r of s.recommendations) if (r.authorAccountId === a.id) { r.authorName = GONE_NAME; r.authorHandle = null; delete r.authorAccountId; }
     for (const x of s.posts) if (x.authorAccountId === a.id) { x.authorName = GONE_NAME; x.authorHandle = null; }
 
@@ -150,7 +150,7 @@ export function register(app: App, ctx: Ctx) {
 
     // The account stays as a nameless placeholder: bookings, messages and money records point at its id.
     Object.assign(a, { displayName: GONE_NAME, homePoint: null, isAdmin: false, deletedAt: now });
-    delete a.email; delete a.emailOff; delete a.unsubToken;
+    setEmail(s, a, undefined); delete a.emailOff; delete a.unsubToken;
 
     if (getCookie(c, 'tt_s')) setCookie(c, 'tt_s', '', { path: '/', maxAge: 0 });
     setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 });

@@ -69,6 +69,14 @@ services) stays in the saved store for now and loads at start (~55 rows).
   running totals move in the same transaction. Money an older database kept in the saved store moves over once.
   Tested in `test/money-tables.test.ts`: totals match the lines and sum to zero; the triggers hold; a start reads
   the same rows with 1 or 12 paid bookings; the move-over.
+- Bookings, conversations, reviews, busy days and emails, migration 8 (`db/records.ts`, specs in `store.ts`):
+  `booking`, `thread`, `review`, `busy_day`, `account_email`. Lookup columns (each indexed) plus `body`; read
+  through the indexes, written back at the end of the request like money. Search reads one day's busy rows once
+  (not one query per profile); cards take ratings from each profile's own star total, moved as reviews arrive.
+  `account_email` is keyed by the lowercased email and new rows are plain inserts, so the database refuses a
+  second account with the same email even if the code forgot to check. Older saved records move over once.
+  Tested in `test/records.test.ts` (start rows the same with 15 more bookings; a restart sees the same bookings,
+  conversations, reviews, rating and busy days; the duplicate email is refused; deleting an account clears its rows).
 
 **Money, as planned** (built: see Done above; one transaction per request; the ledger can't be changed, only added to)
 ```sql
@@ -121,7 +129,7 @@ CREATE TABLE processor_event (id TEXT PRIMARY KEY, at TEXT NOT NULL);
 The demo reset empties these with the triggers dropped and re-created, in one transaction. The fake processor's
 own records stay in the saved store (test mode only).
 
-**Then: bookings and the rest that grows**
+**Bookings and the rest that grows** (built as `db/records.ts`: lookup columns plus `body`, not every column below)
 ```sql
 CREATE TABLE booking (id TEXT PRIMARY KEY, status TEXT NOT NULL, kind TEXT NOT NULL,
   requester_account_id TEXT NOT NULL, provider_profile_id TEXT NOT NULL, service_id TEXT NOT NULL,

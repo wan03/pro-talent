@@ -18,9 +18,9 @@ in its own store. Card and bank numbers never reach us: the payment processor ho
 | Photos uploaded | Talent, testers | `upload` table (bytes) | Public when used on a profile | While used; *proposed:* unused uploads deleted after 30 days |
 | Photo metadata (camera, GPS, text) | Talent | Not kept | — | Removed before storing: the browser redraws each photo, and the server strips EXIF, XMP, IPTC and text chunks from any upload (`packages/api/src/images.ts`) |
 | Verification: phone, ID check result, business number | Talent | Store: `verifications` | The person; the team | *Proposed:* phone and business number while verified; the ID check keeps only the result |
-| Bookings: date, place or venue, notes, price | Client and talent | Store: `bookings` | The two people on the booking; the team | 7 years (money records: tax and disputes), *proposed* |
+| Bookings: date, place or venue, notes, price | Client and talent | `booking` table | The two people on the booking; the team | 7 years (money records: tax and disputes), *proposed* |
 | Messages | Participants | `message` table | The people in the conversation. No team screen reads them today; one for reports and disputes would be logged in `audit` | *Proposed:* while either account exists, then 2 years for disputes |
-| Reviews, recommendations, comments, gig posts and replies | Their authors | Store | Public | While the author's account exists; anonymised after deletion |
+| Reviews, recommendations, comments, gig posts and replies | Their authors | `review` table; the rest in the store | Public | While the author's account exists; anonymised after deletion |
 | Reports about a profile | The reporter | Store: `reports` | The team | *Proposed:* 2 years after closed |
 | Notifications | Every account | `notification` table | The person | *Proposed:* 90 days |
 | Shortlists and their notes | Business accounts | Store: `shortlists` | The person | While the account exists |

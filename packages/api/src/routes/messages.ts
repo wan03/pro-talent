@@ -1,6 +1,6 @@
 // Notifications and message threads.
 import { MessageSchema, type Notification, NotificationsReadSchema } from '@tt/contract';
-import { nextId } from '../store.ts';
+import { nextId, threadsOf } from '../store.ts';
 import { type App, type Ctx } from '../context.ts';
 
 export function register(app: App, ctx: Ctx) {
@@ -21,7 +21,7 @@ export function register(app: App, ctx: Ctx) {
   // ---------- threads ----------
   app.get('/api/threads', async (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
-    const mine = [...s.threads.values()].filter((t) => t.participantIds.includes(a.id));
+    const mine = threadsOf(s, a.id);
     const last = await tables.messages.lastOf(mine.map((t) => t.id));
     return c.json(mine.map((t) => {
       const otherId = t.participantIds.find((x) => x !== a.id) ?? a.id;
@@ -34,7 +34,7 @@ export function register(app: App, ctx: Ctx) {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const p = byHandle(c.req.param('handle')); if (!p) return c.json({ error: 'not_found' }, 404);
     if (accessOf(c, p).access !== 'local') return c.json({ error: 'outside_radius' }, 403);
-    const t = [...s.threads.values()].find((x) => x.profileId === p.id && x.participantIds.includes(a.id))
+    const t = s.threads.where('profile_id', p.id).find((x) => x.participantIds.includes(a.id))
       ?? { id: nextId(s, 'th'), profileId: p.id, participantIds: [a.id, p.ownerAccountId], bookingId: null };
     s.threads.set(t.id, t);
     return c.json(t, 201);

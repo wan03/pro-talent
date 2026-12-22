@@ -40,7 +40,7 @@ for (const [name, make] of kinds) describe(`tester feedback (${name})`, () => {
   beforeEachMake(make);
   it('anyone can send a note; the team sees it with who they were, a copy of the booking, the picture and the voice', async () => {
     const { call, demo, admin, store } = setup();
-    const b = [...store.bookings.values()][0]!;
+    const b = store.bookings.all()[0]!;
     const hirer = b.requesterAccountId;
     void demo;
     const sent = await call('/api/feedback', { method: 'POST', as: hirer, body: JSON.stringify(note({ where: { ...note().where, ids: { bookingId: b.id } } })) });

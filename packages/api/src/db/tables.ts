@@ -5,6 +5,8 @@
 import type { EventRow, Message, NoteRec, Store, Upload } from '../store.ts';
 import { bytesOf, migrate, type Migration, type Sql } from './sql.ts';
 import { MONEY_MIGRATION } from './money-tables.ts';
+import { SqlRecords } from './records.ts';
+import { RECORD_KINDS, SPECS } from '../store.ts';
 
 export interface CodeRow {
   email: string; codeHash: string; expiresAt: string; tries: number;
@@ -187,6 +189,7 @@ export const TABLE_MIGRATIONS: Migration[] = [
   { id: 6, name: 'emails sent per service per day', up: [
     'CREATE TABLE mail_count (day TEXT NOT NULL, provider TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, provider)) WITHOUT ROWID',
   ] },  MONEY_MIGRATION,
+  { id: 8, name: 'bookings, conversations, reviews and busy days in their own tables', up: RECORD_KINDS.flatMap((k) => SqlRecords.ddl(SPECS[k] as never)) },
 ];
 
 type MsgRow = { id: string; thread_id: string; author_account_id: string | null; body: string; kind: Message['kind']; at: string };

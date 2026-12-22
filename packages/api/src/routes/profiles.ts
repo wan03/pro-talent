@@ -85,7 +85,7 @@ export function register(app: App, ctx: Ctx) {
     const i = s.services.findIndex((x) => x.id === c.req.param('id') && x.profileId === p.id);
     if (i < 0) return c.json({ error: 'not_found' }, 404);
     if (servicesOf(p.id).length === 1) return c.json({ error: 'last_service' }, 400);
-    if ([...s.bookings.values()].some((x) => x.serviceId === s.services[i]!.id && ['requested', 'quoted', 'accepted', 'confirmed'].includes(x.status))) return c.json({ error: 'open_bookings' }, 409);
+    if (s.bookings.where('service_id', s.services[i]!.id).some((x) => ['requested', 'quoted', 'accepted', 'confirmed'].includes(x.status))) return c.json({ error: 'open_bookings' }, 409);
     s.classes = s.classes.filter((x) => x.serviceId !== s.services[i]!.id);
     s.services.splice(i, 1);
     return c.json(fullOf(c, p));
@@ -157,7 +157,7 @@ export function register(app: App, ctx: Ctx) {
   app.get('/api/profiles/:handle/reviews', (c) => {
     const p = byHandle(c.req.param('handle')); if (!p) return c.json({ error: 'not_found' }, 404);
     return c.json({
-      reviews: s.reviews.filter((r) => r.profileId === p.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      reviews: s.reviews.where('profile_id', p.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       recommendations: s.recommendations.filter((r) => r.profileId === p.id).map(({ authorAccountId: _, ...r }) => r),
     });
   });

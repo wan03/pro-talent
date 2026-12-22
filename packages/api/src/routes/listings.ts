@@ -5,7 +5,7 @@ import {
 } from '@tt/contract';
 import { type PaymentRec } from '@tt/payments';
 import type { z } from 'zod';
-import { nextId, type ProfileRec } from '../store.ts';
+import { busyId, nextId, type ProfileRec } from '../store.ts';
 import { type App, type Ctx } from '../context.ts';
 
 export function register(app: App, ctx: Ctx) {
@@ -60,7 +60,7 @@ export function register(app: App, ctx: Ctx) {
   });
   app.delete('/api/me/rentals/:id', (c) => {
     const o = ownedThing(c, s.rentals, c.req.param('id')); if (o instanceof Response) return o;
-    const open = [...s.bookings.values()].some((bk) => !!bk.price?.lines.some((l) => l.kind === "rental" && l.refId === o.x.id) && !['completed', 'cancelled', 'declined'].includes(bk.status));
+    const open = s.bookings.where('provider_profile_id', o.p.id).some((bk) => !!bk.price?.lines.some((l) => l.kind === "rental" && l.refId === o.x.id) && !['completed', 'cancelled', 'declined'].includes(bk.status));
     if (open) return c.json({ error: 'open_bookings' }, 409);
     s.rentals = s.rentals.filter((x) => x !== o.x);
     return c.json(fullOf(c, o.p));
@@ -107,8 +107,8 @@ export function register(app: App, ctx: Ctx) {
     const p = owned(c, c.req.param('handle')); if (p instanceof Response) return p;
     const b = await body(c, AvailabilitySchema); if (b instanceof Response) return b;
     const from = today();
-    s.busy = s.busy.filter((x) => x.profileId !== p.id || x.date < from); // past days stay as they were
-    for (const d of new Set(b.busy)) if (d >= from) s.busy.push({ profileId: p.id, date: d });
+    for (const x of s.busy.where('profile_id', p.id)) if (x.date >= from) s.busy.delete(busyId(p.id, x.date)); // past days stay as they were
+    for (const d of new Set(b.busy)) if (d >= from) s.busy.set(busyId(p.id, d), { profileId: p.id, date: d });
     return c.json(availabilityOf(p, true));
   });
 }

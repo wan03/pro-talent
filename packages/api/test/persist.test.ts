@@ -104,7 +104,10 @@ describe('the app in SQLite', () => {
     const fb = new MemoryFeedbackStore();
     // Write a busy store in the old layout.
     const old = await busyServer();
-    const roots: Roots = { app: Object.fromEntries(Object.entries(old.h.store).filter(([k]) => k !== 'money' && k !== 'fake')), money: old.h.store.money!.parts(), fake: old.h.store.fake!.parts() };
+    // Back then bookings and conversations were Maps, reviews and busy days lists.
+    const st = old.h.store;
+    const then = { bookings: new Map(st.bookings.all().map((b) => [b.id, b])), threads: new Map(st.threads.all().map((t) => [t.id, t])), reviews: st.reviews.all(), busy: st.busy.all() };
+    const roots: Roots = { app: { ...Object.fromEntries(Object.entries(st).filter(([k]) => k !== 'money' && k !== 'fake')), ...then }, money: old.h.store.money!.parts(), fake: old.h.store.fake!.parts() };
     tx(() => saveLegacy(sql, roots, null));
     expect(sql.exec<{ n: number }>("SELECT count(*) AS n FROM sqlite_master WHERE name = 'bookings'").toArray()[0]!.n).toBe(1);
     const h = new AppHost(sql, tx, fb);

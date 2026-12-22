@@ -4,7 +4,7 @@
 import type { Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { CodeRequestSchema, CodeVerifySchema, EmailChangeSchema, EmailChangeVerifySchema, EmailOffSchema, EmailPrefsSchema } from '@tt/contract';
-import { nextId, type Account } from '../store.ts';
+import { accountByEmail, nextId, setEmail, type Account } from '../store.ts';
 import { type App, type Ctx, type Env, randomToken, sameText, sha256Hex } from '../context.ts';
 import { DAILY_LIMIT, MailError, WARN_AT, emailChangeCodeMail, mailerFor, simpleMail, signInCodeMail, type Mail } from '../mail.ts';
 
@@ -27,7 +27,7 @@ const codeHash = (email: string, code: string) => sha256Hex(`${email}:${code}`);
 
 export function register(app: App, ctx: Ctx) {
   const { s, tables, body, viewerAccount, viewerPoint, createProfile, nearestCity, TOPIC_WORDS, mailTo, siteUrl } = ctx;
-  const byEmail = (email: string) => [...s.accounts.values()].find((a) => a.email?.toLowerCase() === email) ?? null;
+  const byEmail = (email: string) => accountByEmail(s, email);
   const teamEmails = (env: Env | undefined) => new Set((env?.TEAM_EMAILS ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
 
   const startSession = async (c: Context<{ Bindings: Env }>, a: Account) => {
@@ -94,7 +94,8 @@ export function register(app: App, ctx: Ctx) {
       // New here: sign-up needs a name and the 18+ confirmation. Keep the code so they can finish.
       if (!b.signup) return c.json({ error: 'needs_signup', message: 'No account uses this email yet. Tell us your name to join.' }, 409);
       const v = viewerPoint(c).point;
-      a = { id: nextId(s, 'acc'), displayName: b.signup.displayName, email: b.email, homePoint: v, homeCityId: nearestCity(v).id, isAdmin: false, plans: new Set(), seed: false };
+      a = { id: nextId(s, 'acc'), displayName: b.signup.displayName, homePoint: v, homeCityId: nearestCity(v).id, isAdmin: false, plans: new Set(), seed: false };
+      setEmail(s, a, b.email);
       s.accounts.set(a.id, a);
       if (b.signup.offer) {
         const made = createProfile(c, a, b.signup.offer);
@@ -146,7 +147,7 @@ export function register(app: App, ctx: Ctx) {
       `Your account now uses ${b.email}. Sign-in codes and booking emails go there from now on.`,
       "If you didn't do this, reply to this email straight away.",
     ], { label: 'Open TampaTalent', url: siteUrl('/me') }));
-    a.email = b.email;
+    setEmail(s, a, b.email);
     return c.json({ email: a.email });
   });
 

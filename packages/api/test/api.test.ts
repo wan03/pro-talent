@@ -73,7 +73,7 @@ describe('seed', () => {
     const { store } = setup();
     expect(store.profiles.size).toBeGreaterThanOrEqual(55);
     for (const p of store.profiles.values()) expect(p.seed).toBe(true);
-    for (const r of store.reviews) expect(store.bookings.get(r.bookingId)?.status).toBe('completed');
+    for (const r of store.reviews.all()) expect(store.bookings.get(r.bookingId)?.status).toBe('completed');
     const handles = [...store.profiles.values()].map((p) => p.handle);
     expect(new Set(handles).size).toBe(handles.length);
   });
@@ -616,8 +616,8 @@ describe('AI search reads more', () => {
   });
   it('a date drops talent who are busy that day', async () => {
     const { store, call } = setup();
-    const day = store.busy[0]!.date;
-    const busyOne = store.profiles.get(store.busy[0]!.profileId)!;
+    const day = store.busy.all()[0]!.date;
+    const busyOne = store.profiles.get(store.busy.all()[0]!.profileId)!;
     const r = await (await call(`/api/search?near=tampa&preview=1&date=${day}&limit=100`)).json() as SearchResult;
     expect(r.results.some((x) => x.handle === busyOne.handle)).toBe(false);
   });
@@ -636,7 +636,7 @@ describe('the recommendations feed', () => {
 describe('messages', () => {
   it('finished sample bookings have their conversation; the talent sees who they talk to', async () => {
     const { store, call } = setup();
-    const done = [...store.bookings.values()].filter((b) => b.seed && b.status === 'completed');
+    const done = store.bookings.all().filter((b) => b.seed && b.status === 'completed');
     expect(done.every((b) => store.messages.some((m) => m.threadId === b.threadId))).toBe(true);
     const b = done[0]!;
     const owner = store.profiles.get(b.providerProfileId)!.ownerAccountId;
@@ -1087,8 +1087,8 @@ describe("ownership: nobody can act on another person's things", () => {
     const rental = notMine(store.rentals);
     const cls = store.classes.find((c) => c.profileId === victim.id)!;
     const cmt = store.comments.find((c) => c.authorAccountId !== attacker && store.profiles.get(store.portfolio.find((i) => i.id === c.itemId)!.profileId)!.ownerAccountId !== attacker)!;
-    const booking = [...store.bookings.values()].find((b) => b.requesterAccountId !== attacker && store.profiles.get(b.providerProfileId)!.ownerAccountId !== attacker)!;
-    const thread = [...store.threads.values()].find((t) => !t.participantIds.includes(attacker))!;
+    const booking = store.bookings.all().find((b) => b.requesterAccountId !== attacker && store.profiles.get(b.providerProfileId)!.ownerAccountId !== attacker)!;
+    const thread = store.threads.all().find((t) => !t.participantIds.includes(attacker))!;
     const app = store.applications.find((a) => store.posts.find((p) => p.id === a.postId)!.authorAccountId !== attacker)!;
     // A real payment waiting for the bank check, made by the hirer.
     const dj = victim.handle;

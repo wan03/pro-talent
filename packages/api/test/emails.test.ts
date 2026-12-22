@@ -1,3 +1,4 @@
+import { setEmail } from '../src/store.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { buildSeed } from '../src/seed/people.ts';
@@ -18,10 +19,10 @@ function setup() {
   const inbox = async (email: string) => ((await (await call('/api/admin/outbox', { as: admin.id })).json()) as { to: string; subject: string; body: string }[]).filter((m) => m.to === email);
   // A client and a pro with emails, and a package to book.
   const client = [...store.accounts.values()].find((a) => a.displayName.includes('hiring in Tampa'))!;
-  client.email = 'client@example.com';
+  setEmail(store, client, 'client@example.com');
   const prof = [...store.profiles.values()].find((p) => p.ownerAccountId !== client.id && store.services.some((x) => x.profileId === p.id && x.packages.length && x.kind !== 'lesson'))!;
   const svc = store.services.find((x) => x.profileId === prof.id && x.packages.length && x.kind !== 'lesson')!;
-  const pro = store.accounts.get(prof.ownerAccountId)!; pro.email = 'pro@example.com';
+  const pro = store.accounts.get(prof.ownerAccountId)!; setEmail(store, pro, 'pro@example.com');
   return { store, call, post, inbox, client, pro, prof, svc };
 }
 afterEach(() => { vi.useRealTimers(); });
@@ -70,9 +71,9 @@ describe('emails', () => {
 
   it('no email without an address', async () => {
     const t = setup();
-    t.pro.email = undefined;
+    setEmail(t.store, t.pro, undefined);
     await t.post(`/api/bookings?${near}`, t.client.id, { providerHandle: t.prof.handle, serviceId: t.svc.id, packageId: t.svc.packages[0]!.id, eventDate: '2027-05-21', venueId: 'v-ritz' });
-    t.pro.email = 'pro@example.com';
+    setEmail(t.store, t.pro, 'pro@example.com');
     expect(await t.inbox('pro@example.com')).toEqual([]);
   });
 

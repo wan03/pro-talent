@@ -6,17 +6,18 @@ import { type App, type Ctx, type Env } from '../context.ts';
 
 export function register(app: App, ctx: Ctx) {
   const { s, radius, viewerAccount, viewerPoint, hasPassport, ownerHasPassport, descendants, dealLive, liveDealsOf, liveSlot,
-    servicesOf, card, visible, body, isBusy } = ctx;
+    servicesOf, card, visible, body, busyOn } = ctx;
   // ---------- search ----------
   const runSearch = (c: Context<{ Bindings: Env }>, q: { text?: string; category?: string; maxPriceCents?: number; attrs?: Record<string, string>; areaSlug?: string; sort?: string; includePreview?: boolean; limit?: number; travelsTo?: string; around?: Point; availableOn?: string; verified?: boolean; hasDeal?: boolean; lessons?: boolean }) => {
     const catIds = q.category ? (() => { const cat = s.categories.find((x) => x.slug === q.category); return cat ? descendants(cat.id) : new Set<string>(['__none__']); })() : null;
     const text = q.text?.toLowerCase().trim();
+    const busy = q.availableOn ? busyOn(q.availableOn) : null;
     let list = visible().filter((p) => {
       // Looking for lessons: only their lesson services count (a DJ who teaches, in DJs, under the budget).
       const svcs = servicesOf(p.id).filter((x) => !q.lessons || x.kind === 'lesson');
       if (q.lessons && !svcs.length) return false;
       if (catIds && !svcs.some((x) => catIds.has(x.categoryId))) return false;
-      if (q.availableOn && isBusy(p.id, q.availableOn)) return false;
+      if (busy?.has(p.id)) return false;
       if (q.verified && !p.verified) return false;
       if (q.hasDeal && !liveDealsOf(p.id).length) return false;
       // A budget is for what you came for: lessons only when looking for lessons.

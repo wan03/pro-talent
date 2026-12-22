@@ -7,7 +7,7 @@ import {
 } from '@tt/contract';
 import { MoneyError, RELEASE_HOURS, type CancelRule, type PaymentRec, type Split } from '@tt/payments';
 import type { z } from 'zod';
-import { nextId, type Account, type BookingRec, type ClassRec, type ProfileRec } from '../store.ts';
+import { addReview, busyId, nextId, type Account, type BookingRec, type ClassRec, type ProfileRec } from '../store.ts';
 import { type App, type Ctx, type Env } from '../context.ts';
 
 export function register(app: App, ctx: Ctx) {
@@ -62,7 +62,7 @@ export function register(app: App, ctx: Ctx) {
     const left = r.cls ? seatsLeft(r.cls) : null;
     const me = viewerAccount(c);
     return c.json({ price: r.price, travelChoice: r.choice, distanceMi: Math.round(r.dist), trip: r.trip, requestKind: r.pkg ? 'package' : 'quote', dateBusy: r.cls ? false : isBusy(r.p.id, b.eventDate), seatsLeft: left,
-      inClass: r.cls && me ? [...s.bookings.values()].find((x) => x.classId === r.cls!.id && x.requesterAccountId === me.id && ['accepted', 'confirmed'].includes(x.status))?.id ?? null : null });
+      inClass: r.cls && me ? s.bookings.where('class_id', r.cls.id).find((x) => x.requesterAccountId === me.id && ['accepted', 'confirmed'].includes(x.status))?.id ?? null : null });
   });
   /** The rule a paid gig is settled by: the terms it was paid under (older bookings: the pro's current preset). */
   const ruleOf = (b: BookingRec): CancelRule => { const t = b.cancelTerms ?? termsOf(s.profiles.get(b.providerProfileId)!); return { fullRefundDays: t.fullRefundDays, lateKeepPct: t.lateKeepPct, refundFee: REFUND_FEE_ON_CLIENT_CANCEL }; };
@@ -80,7 +80,7 @@ export function register(app: App, ctx: Ctx) {
     if (!r.pkg && r.svc.pricingMode === 'packages') return c.json({ error: 'package_required' }, 400);
     if (r.pkg && r.svc.pricingMode === 'quote') return c.json({ error: 'quote_only' }, 400);
     const id = nextId(s, 'bk');
-    const existing = [...s.threads.values()].find((t) => t.profileId === r.p.id && t.participantIds.includes(a.id) && !t.bookingId);
+    const existing = s.threads.where('profile_id', r.p.id).find((t) => t.participantIds.includes(a.id) && !t.bookingId);
     const thread = existing ?? { id: nextId(s, 'th'), profileId: r.p.id, participantIds: [a.id, r.p.ownerAccountId], bookingId: null };
     thread.bookingId = id;
     s.threads.set(thread.id, thread);
@@ -107,7 +107,8 @@ export function register(app: App, ctx: Ctx) {
   });
   app.get('/api/bookings', (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
-    const mine = [...s.bookings.values()].filter((b) => b.requesterAccountId === a.id || s.profiles.get(b.providerProfileId)?.ownerAccountId === a.id);
+    const pids = [...s.profiles.values()].filter((p) => p.ownerAccountId === a.id).map((p) => p.id);
+    const mine = [...new Map([...s.bookings.where('requester_account_id', a.id), ...pids.flatMap((pid) => s.bookings.where('provider_profile_id', pid))].map((b) => [b.id, b])).values()];
     return c.json(mine.sort((x, y) => y.createdAt.localeCompare(x.createdAt)).map((b) => bookingFor(b, b.requesterAccountId === a.id ? 'requester' : 'provider')));
   });
   app.get('/api/bookings/:id', (c) => { const m = myBooking(c, c.req.param('id') ?? ''); return m ? c.json(bookingFor(m.b, m.role)) : c.json({ error: 'not_found' }, 404); });
@@ -139,7 +140,7 @@ export function register(app: App, ctx: Ctx) {
     const res = await declineStep(c);
     const j = await c.req.json().catch(() => ({})) as { markBusy?: boolean };
     const bk = s.bookings.get(c.req.param('id'));
-    if (res.status === 200 && j.markBusy && bk && !s.busy.some((x) => x.profileId === bk.providerProfileId && x.date === bk.eventDate)) s.busy.push({ profileId: bk.providerProfileId, date: bk.eventDate });
+    if (res.status === 200 && j.markBusy && bk ) s.busy.set(busyId(bk.providerProfileId, bk.eventDate), { profileId: bk.providerProfileId, date: bk.eventDate });
     return res;
   });
   app.post('/api/bookings/:id/accept-quote', transition(['quoted'], 'accepted', 'requester', 'Quote accepted'));
@@ -207,7 +208,7 @@ export function register(app: App, ctx: Ctx) {
   };
   ctx.ticks.push(async () => {
     const now = new Date(clock()).toISOString();
-    for (const b of s.bookings.values()) if (b.cancelRequest && b.status === 'confirmed' && b.cancelRequest.answerBy <= now) await settleRequest(b, 'no_answer');
+    for (const b of s.bookings.upTo('cancel_answer_by', now)) if (b.cancelRequest && b.status === 'confirmed' && b.cancelRequest.answerBy <= now) await settleRequest(b, 'no_answer');
   });
   app.post('/api/bookings/:id/cancel-request', async (c) => {
     const m = myBooking(c, c.req.param('id') ?? ''); if (!m) return c.json({ error: 'not_found' }, 404);
@@ -287,10 +288,10 @@ export function register(app: App, ctx: Ctx) {
     if (!m) return c.json({ error: 'not_found' }, 404);
     if (m.role !== 'requester') return c.json({ error: 'not_allowed' }, 403);
     if (m.b.status !== 'completed') return c.json({ error: 'not_completed' }, 409);
-    if (s.reviews.some((r) => r.bookingId === m.b.id)) return c.json({ error: 'already_reviewed' }, 409);
+    if (s.reviews.where('booking_id', m.b.id).length) return c.json({ error: 'already_reviewed' }, 409);
     const r = await body(c, ReviewSchema); if (r instanceof Response) return r;
     const rev = { id: nextId(s, 'rv'), bookingId: m.b.id, profileId: m.b.providerProfileId, authorName: m.a.displayName, stars: r.stars as 1 | 2 | 3 | 4 | 5, body: r.body, createdAt: new Date().toISOString(), serviceTitle: s.services.find((x) => x.id === m.b.serviceId)?.title ?? '' };
-    s.reviews.push(rev);
+    addReview(s, rev);
     { const pr = s.profiles.get(m.b.providerProfileId); notify(pr?.ownerAccountId, m.a.id, 'review', `${m.a.displayName} left you a ${r.stars}-star review`, `/p/${pr?.handle}`); }
     return c.json(rev, 201);
   });

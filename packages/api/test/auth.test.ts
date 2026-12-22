@@ -1,3 +1,4 @@
+import { setEmail } from '../src/store.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { buildSeed } from '../src/seed/people.ts';
@@ -54,7 +55,7 @@ describe('sign-in with email codes', () => {
 
   it("asking for a code answers the same whether or not the account exists", async () => {
     const t = setup();
-    const known = [...t.store.accounts.values()][3]!; known.email = 'known@example.com';
+    const known = [...t.store.accounts.values()][3]!; setEmail(t.store, known, 'known@example.com');
     const a = await (await t.ask('known@example.com')).json();
     const b = await (await t.ask('nobody@example.com')).json();
     expect(a).toEqual(b);
@@ -62,7 +63,7 @@ describe('sign-in with email codes', () => {
 
   it('an existing account signs in with just the code; sign-up needs a name and 18+', async () => {
     const t = setup();
-    const acc = [...t.store.accounts.values()].find((x) => !x.isAdmin)!; acc.email = 'dj@example.com';
+    const acc = [...t.store.accounts.values()].find((x) => !x.isAdmin)!; setEmail(t.store, acc, 'dj@example.com');
     await t.ask('dj@example.com');
     const v = await t.post('/api/auth/verify', { email: 'dj@example.com', code: await t.lastCode('dj@example.com') });
     expect(((await v.json()) as { id: string; created: boolean })).toMatchObject({ id: acc.id, created: false });

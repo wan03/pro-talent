@@ -1,3 +1,4 @@
+import { setEmail } from '../src/store.ts';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { buildSeed } from '../src/seed/people.ts';
@@ -36,7 +37,7 @@ function setup() {
 describe('your data', () => {
   it('download has your things and nobody else\'s email or secrets', async () => {
     const t = setup();
-    t.client.email = 'client@example.com'; t.pro.email = 'pro@example.com';
+    setEmail(t.store, t.client, 'client@example.com'); setEmail(t.store, t.pro, 'pro@example.com');
     const bk = await t.book('2027-08-17');
     const th = await (await t.post(`/api/profiles/${t.prof.handle}/threads`, t.client.id)).json() as { id: string };
     await t.post(`/api/threads/${th.id}/messages`, t.client.id, { body: 'Do you do sunsets?' });
@@ -73,7 +74,7 @@ describe('your data', () => {
     const myProf = [...t.store.profiles.values()].find((p) => p.ownerAccountId === rosa.id)!;
     const svc = t.store.services.find((x) => x.profileId === myProf.id)!;
     // Someone asks Rosa for a quote; Rosa recommends someone and keeps a shortlist.
-    t.client.email = 'client@example.com';
+    setEmail(t.store, t.client, 'client@example.com');
     const req = await (await t.post(`/api/bookings?${near}`, t.client.id, { providerHandle: myProf.handle, serviceId: svc.id, packageId: svc.packages[0]?.id, eventDate: '2027-09-03', venueId: 'v-ritz', note: 'Quote please' })).json() as { id: string };
     await t.call(`/api/profiles/${t.prof.handle}/recommendations`, { method: 'POST', cookie: rosa.cookie, body: JSON.stringify({ body: 'Great sound.' }) });
     const before = (await t.call(`/api/profiles/${myProf.handle}`)).status;

@@ -13,7 +13,7 @@ import {
   type PayoutRec, type TestCardNumber,
 } from '@tt/payments';
 import type { z } from 'zod';
-import { nextId, type Account, type EmailTopic, type BookingRec, type ClassRec, type EventRow, type ProfileRec, type Store } from './store.ts';
+import { busyId, nextId, type Account, type EmailTopic, type BookingRec, type ClassRec, type EventRow, type ProfileRec, type Store } from './store.ts';
 import { MemoryTables, type Tables } from './db/tables.ts';
 import { MemoryFeedbackStore, type FeedbackStore } from './feedback.ts';
 import { mailerFor, noticeMail, simpleMail, type Mail } from './mail.ts';
@@ -126,7 +126,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   const servicesOf = (pid: string) => s.services.filter((x) => x.profileId === pid);
   const card = (c: Context<{ Bindings: Env }>, p: ProfileRec, opts: { lessons?: boolean } = {}): ProfileCard => {
     const svcs = servicesOf(p.id);
-    const revs = s.reviews.filter((r) => r.profileId === p.id);
+    const stars = p.stars ?? { n: 0, sum: 0 };
     // "From" is about what you came for: a $40 class seat isn't what a DJ's night costs, and the other way round.
     const forThis = svcs.filter((x) => (opts.lessons ? x.kind === 'lesson' : x.kind !== 'lesson'));
     const prices = (forThis.length ? forThis : svcs).map((x) => x.fromCents).filter((x) => x > 0);
@@ -135,8 +135,8 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
       id: p.id, handle: p.handle, kind: p.kind, name: p.name, headline: p.headline, cityId: p.cityId, areaId: p.areaId,
       categoryIds: [...new Set(svcs.map((x) => x.categoryId))],
       fromCents: prices.length ? Math.min(...prices) : null,
-      rating: revs.length ? Math.round((revs.reduce((a, r) => a + r.stars, 0) / revs.length) * 10) / 10 : null,
-      reviewCount: revs.length, recommendationCount: s.recommendations.filter((r) => r.profileId === p.id).length,
+      rating: stars.n ? Math.round((stars.sum / stars.n) * 10) / 10 : null,
+      reviewCount: stars.n, recommendationCount: s.recommendations.filter((r) => r.profileId === p.id).length,
       distanceMi: Math.round(d * 10) / 10, access, featured: s.featured.some((f) => f.profileId === p.id && liveSlot(f)),
       hasDeal: liveDealsOf(p.id).length > 0, verified: p.verified, avatarUrl: p.avatarUrl, seed: p.seed,
       teaches: svcs.some((x) => x.kind === 'lesson'),
@@ -167,7 +167,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   /** Paid gigs this pro cancelled in the last year (shown on their profile, as the cancellation page promises). */
   const proCancels = (profileId: string) => {
     const since = new Date(clock() - PRO_CANCEL_WINDOW_DAYS * 864e5).toISOString();
-    return [...s.bookings.values()].filter((b) => b.providerProfileId === profileId && b.cancelledBy === 'talent' && (b.cancelledAt ?? '') >= since).length;
+    return s.bookings.where('provider_profile_id', profileId).filter((b) => b.cancelledBy === 'talent' && (b.cancelledAt ?? '') >= since).length;
   };
   /** Work that runs on each request, before it is handled (time-based steps: no cron on the free plan). */
   const ticks: (() => Promise<void> | void)[] = [];
@@ -210,9 +210,12 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
 
   // ---------- availability ----------
   // A lesson takes an hour, not the day: lessons and classes don't block a day for other work.
-  const bookedDates = (pid: string) => new Set([...s.bookings.values()].filter((b) => b.providerProfileId === pid && b.kind !== 'lesson' && ['accepted', 'confirmed'].includes(b.status)).map((b) => b.eventDate));
-  const manualDates = (pid: string) => new Set(s.busy.filter((x) => x.profileId === pid).map((x) => x.date));
-  const isBusy = (pid: string, d: string) => manualDates(pid).has(d) || bookedDates(pid).has(d);
+  const blocksDay = (b: BookingRec) => b.kind !== 'lesson' && (b.status === 'accepted' || b.status === 'confirmed');
+  const bookedDates = (pid: string) => new Set(s.bookings.where('provider_profile_id', pid).filter(blocksDay).map((b) => b.eventDate));
+  const manualDates = (pid: string) => new Set(s.busy.where('profile_id', pid).map((x) => x.date));
+  const isBusy = (pid: string, d: string) => s.busy.has(busyId(pid, d)) || s.bookings.where('event_date', d).some((b) => b.providerProfileId === pid && blocksDay(b));
+  /** Everyone busy on a day, in two lookups (search's "available on"). */
+  const busyOn = (d: string) => new Set([...s.busy.where('date', d).map((x) => x.profileId), ...s.bookings.where('event_date', d).filter(blocksDay).map((b) => b.providerProfileId)]);
 
   /** A profile's cancellation terms as they stand now. */
   const termsOf = (p: ProfileRec): CancelTerms => { const x = cancelPolicy(p.cancelPolicy); return { code: x.code, fullRefundDays: x.fullRefundDays, lateKeepPct: x.lateKeepPct }; };
@@ -320,7 +323,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
     if (Date.now() - remindersRan < 15 * 60e3) return;
     remindersRan = Date.now();
     const tomorrow = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-    for (const b of s.bookings.values()) {
+    for (const b of s.bookings.where('event_date', tomorrow)) {
       if (b.status !== 'confirmed' || b.eventDate !== tomorrow || b.remindedAt || b.seed) continue;
       b.remindedAt = new Date().toISOString();
       const prov = s.profiles.get(b.providerProfileId)!;
@@ -345,7 +348,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
       notify(prov.ownerAccountId, payer.id, 'booking', `${payer.displayName} paid and confirmed ${fmtDay(b.eventDate)}. You're paid ${RELEASE_HOURS} hours after you mark it done.`, `/bookings/${b.id}`);
     }
   };
-  const seatHolders = (classId: string, st: BookingRec['status'][]) => [...s.bookings.values()].filter((b) => b.classId === classId && st.includes(b.status));
+  const seatHolders = (classId: string, st: BookingRec['status'][]) => s.bookings.where('class_id', classId).filter((b) => st.includes(b.status));
   const seatsLeft = (x: ClassRec) => x.seats - seatHolders(x.id, ['confirmed', 'completed']).reduce((a, b) => a + b.quantity, 0);
   const classOut = (x: ClassRec): LessonClass => {
     const svc = s.services.find((k) => k.id === x.serviceId); const pkg = svc?.packages.find((k) => k.id === x.packageId);
@@ -425,7 +428,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
     feedbackStore, onReset, given, health, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
     fmtDay, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,
-    featuredPending, applyFeatured, bookedDates, manualDates, isBusy, termsOf, bookingOut, payView, payoutView, bookingMoney,
+    featuredPending, applyFeatured, bookedDates, manualDates, isBusy, busyOn, termsOf, bookingOut, payView, payoutView, bookingMoney,
     bookingFor, notify, sysMsg, myBooking, methodOf, moneyFail, paymentResult, confirmPaid, seatHolders, seatsLeft, classOut,
     admins, bookingOfPayment, moneyNotice, business, funnel, needAdmin,
   };

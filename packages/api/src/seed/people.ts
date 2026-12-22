@@ -3,7 +3,7 @@
 import type { Deal, LessonInfo, LessonOption, PortfolioItem, Post, Recommendation, RentalItem, Review, Service, TravelPolicy } from '@tt/contract';
 import { PHOTOS } from './photos.ts';
 import { priceBooking } from '@tt/contract';
-import type { Account, BookingRec, FeaturedSlot, ProfileRec, Store, Thread } from '../store.ts';
+import { addReview, busyId, memoryRecords, type Account, type BookingRec, type FeaturedSlot, type ProfileRec, type Store, type Thread } from '../store.ts';
 import { areas, cities, venues } from './places.ts';
 import { categories, categoryBySlug, descendants as descendantsOf } from './categories.ts';
 
@@ -262,7 +262,7 @@ function matchHeadline(headline: string, attrs: Record<string, string | number |
 // No profile shows the same review text twice.
 function reviewBody(s: Store, profileId: string, pool: { great: string[]; good: string[]; mixed: string[] }, stars: number) {
   const list = stars === 5 ? pool.great : stars === 4 ? pool.good : pool.mixed;
-  const used = new Set(s.reviews.filter((r) => r.profileId === profileId).map((r) => r.body));
+  const used = new Set(s.reviews.where('profile_id', profileId).map((r) => r.body));
   const fresh = list.filter((b) => !used.has(b));
   return R.pick(fresh.length ? fresh : list);
 }
@@ -273,8 +273,8 @@ export function buildSeed(): Store {
   const s: Store = {
     cities, areas, venues, categories: categories.map((c) => ({ ...c, active: true })),
     accounts: new Map(), profiles: new Map(), services: [], portfolio: [], deals: [], rentals: [],
-    bookings: new Map(), reviews: [], recommendations: [], posts: [], replies: [], comments: [], notifications: [], invites: [], busy: [], classes: [], reports: [], verifications: new Map(), startedAt: new Date().toISOString(), applications: [],
-    threads: new Map(), messages: [], featured: [], shortlists: [], uploads: new Map(), events: [],
+    ...memoryRecords(), recommendations: [], posts: [], replies: [], comments: [], notifications: [], invites: [], classes: [], reports: [], verifications: new Map(), startedAt: new Date().toISOString(), applications: [],
+    messages: [], featured: [], shortlists: [], uploads: new Map(), events: [],
     plans: [
       { code: 'passport', name: 'Passport', priceCents: 3000, period: 'month', perks: ['Use other cities fully', 'Show up as local in cities you choose', 'Member deals'] },
       { code: 'business', name: 'Business', priceCents: 9900, period: 'month', perks: ['Talent search with saved shortlists', 'See applications to your gig calls', 'Passport included', 'Team seats'] },
@@ -372,7 +372,7 @@ export function buildSeed(): Store {
       const t: Thread = { id: threadId, profileId: p.id, participantIds: [requester.id, p.ownerAccountId], bookingId: id };
       s.threads.set(t.id, t);
       const stars = (R.chance(0.75) ? 5 : R.chance(0.8) ? 4 : 3) as Review['stars'];
-      s.reviews.push({ id: `rv-${id}`, bookingId: id, profileId: p.id, authorName: requester.displayName, stars, body: reviewBody(s, p.id, REVIEW_BODIES[groupOf(svc.categoryId)]!, stars), createdAt: `${date}T23:00:00Z`, serviceTitle: svc.title });
+      addReview(s, { id: `rv-${id}`, bookingId: id, profileId: p.id, authorName: requester.displayName, stars, body: reviewBody(s, p.id, REVIEW_BODIES[groupOf(svc.categoryId)]!, stars), createdAt: `${date}T23:00:00Z`, serviceTitle: svc.title });
     }
     const nRec = R.int(0, 3);
     const recAuthors = new Set<string>();
@@ -519,7 +519,7 @@ export function buildSeed(): Store {
   const ANSWER = ['Yes, I have it. I will send a short plan the week before.', 'Locked in. I arrive an hour early to set up.', 'Perfect, gracias! Send me the address when you can.', 'All good. Parking behind the building works.'];
   const THANKS = ['Thank you, it was a great night!', 'Thanks again, everyone loved it.', 'Gracias! Already sharing your page with friends.'];
   const dayOf = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  [...s.bookings.values()].filter((b) => b.seed && b.status === 'completed').forEach((b, i) => {
+  s.bookings.all().filter((b) => b.seed && b.status === 'completed').forEach((b, i) => {
     if (s.messages.some((m) => m.threadId === b.threadId)) return;
     const prov = s.profiles.get(b.providerProfileId)!;
     const pkg = s.services.find((x) => x.id === b.serviceId)?.packages.find((x) => x.id === b.packageId);
@@ -553,7 +553,7 @@ export function buildSeed(): Store {
     const post = s.posts.find((y) => y.id === x.postId)!; if (!post.authorAccountId) continue;
     notes.push({ id: `nt-${x.id}`, accountId: post.authorAccountId, kind: 'reply', text: `${nameOf(x.authorAccountId)} replied to "${post.title}"`, link: '/gigs', at: x.at, read: true });
   }
-  for (const b of s.bookings.values()) {
+  for (const b of s.bookings.all()) {
     if (b.status !== 'requested') continue;
     const prov = s.profiles.get(b.providerProfileId)!;
     notes.push({ id: `nt-${b.id}`, accountId: prov.ownerAccountId, kind: 'booking', text: `${s.accounts.get(b.requesterAccountId)?.displayName ?? 'Someone'} asked to book you for ${day(b.eventDate)}`, link: `/bookings/${b.id}`, at: b.createdAt, read: true });
@@ -571,8 +571,9 @@ export function buildSeed(): Store {
   [...s.profiles.values()].forEach((p, i) => {
     for (let k = 0; k < 26; k++) {
       const d = new Date(Date.UTC(2026, 10, 27 + k * 7)); // Fridays from Nov 27, 2026
-      if ((k + i) % 4 === 0) s.busy.push({ profileId: p.id, date: d.toISOString().slice(0, 10) });
-      if ((k + i * 3) % 5 === 0) { d.setUTCDate(d.getUTCDate() + 1); s.busy.push({ profileId: p.id, date: d.toISOString().slice(0, 10) }); }
+      const mark = (date: string) => s.busy.set(busyId(p.id, date), { profileId: p.id, date });
+      if ((k + i) % 4 === 0) mark(d.toISOString().slice(0, 10));
+      if ((k + i * 3) % 5 === 0) { d.setUTCDate(d.getUTCDate() + 1); mark(d.toISOString().slice(0, 10)); }
     }
   });
   // The team's own persona, for the results screen (added last so every other id stays the same).

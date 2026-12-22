@@ -3,7 +3,8 @@
 import { createApp, type Env } from '../app.ts';
 import type { FeedbackStore } from '../feedback.ts';
 import { buildSeed } from '../seed/people.ts';
-import type { Store } from '../store.ts';
+import { RECORD_KINDS, SPECS, type RecordKind, type Store } from '../store.ts';
+import { SqlRecords } from './records.ts';
 import { load, save, tables, wipe, type Roots, type SaveStats } from './persist.ts';
 import { legacyTables, loadLegacy } from './legacy.ts';
 import { SqlTables } from './tables.ts';
@@ -24,6 +25,8 @@ export class AppHost {
   tables!: SqlTables;
   /** Money records in real tables (payments, payouts, the ledger…). */
   money!: SqlMoneyStore;
+  /** Bookings, conversations, reviews and busy days in real tables. */
+  records!: Record<RecordKind, SqlRecords<never>>;
   /** What the database costs today against the free plan's limits. */
   readonly meter: Meter;
   private readonly sql: Sql;
@@ -41,21 +44,42 @@ export class AppHost {
       this.meter.start();
       this.tables = SqlTables.open(this.sql);
       this.money = new SqlMoneyStore(this.sql);
+      this.records = Object.fromEntries(RECORD_KINDS.map((k) => [k, new SqlRecords(this.sql, SPECS[k] as never)])) as typeof this.records;
       // The seed's shape tells load() which field is a Map, a Set, a list or a value.
       this.start(buildSeed());
       const have = tables(this.sql);
       let got = load(this.sql, have);
       if (!got && have.has('_scalars')) {
         // A database from the first layout: read it once, write it in the current one, drop the old tables.
-        const old = loadLegacy(this.sql, this.roots());
+        const old = loadLegacy(this.sql, this.shape());
         if (old) {
           got = { roots: old.roots, saved: new Map() };
-          for (const t of legacyTables(this.sql, this.roots())) this.sql.exec(`DROP TABLE "${t}"`);
+          for (const t of legacyTables(this.sql, this.shape())) this.sql.exec(`DROP TABLE "${t}"`);
           this.moved = true;
         }
       }
-      if (!got) { this.tables.takeFrom(this.store); this.saved = save(this.sql, this.roots(), null).saved; return; }
-      Object.assign(this.store, got.roots.app);
+      if (!got) { this.tables.takeFrom(this.store); this.fillRecords(); this.saved = save(this.sql, this.roots(), null).saved; return; }
+      // Records an older start kept in the saved store (a Map or a list) move to their tables, once.
+      const app = got.roots.app ?? {};
+      const oldRecords = new Map<RecordKind, unknown[]>();
+      for (const k of RECORD_KINDS) {
+        const v = app[k]; delete app[k];
+        if (!v) continue;
+        // A Map or a list (older starts), or a record set saved as {items} (a store saved whole, as tests do).
+        const items = v instanceof Map ? [...v.values()] : Array.isArray(v) ? v : ((v as { items?: unknown[] }).items ?? []);
+        oldRecords.set(k, items);
+      }
+      Object.assign(this.store, app);
+      let recordsMoved = false;
+      for (const [k, list] of oldRecords) if (this.records[k].empty()) { this.records[k].takeFrom(list as never[]); recordsMoved = true; }
+      // Emails got their table later than the accounts: fill it once from them.
+      if (this.records.emails.empty()) {
+        const rows = [...this.store.accounts.values()].filter((x) => x.email).map((x) => ({ email: x.email!.toLowerCase(), accountId: x.id }));
+        if (rows.length) { this.records.emails.takeFrom(rows as never[]); recordsMoved = true; }
+      }
+      this.useRecords();
+      // Profiles from then don't carry their star totals yet.
+      if (oldRecords.has('reviews')) recountStars(this.store);
       // Money an older start kept in the saved store moves to its tables, once.
       const oldMoney = got.roots.money as Record<string, unknown> | undefined;
       let moneyMoved = false;
@@ -63,14 +87,30 @@ export class AppHost {
       if (got.roots.fake) this.store.fake!.restore(got.roots.fake);
       this.saved = this.moved ? save(this.sql, this.roots(), null).saved : got.saved;
       // The old money.* values leave the saved store (save drops kinds that are gone).
-      if (moneyMoved) this.saved = save(this.sql, this.roots(), this.saved).saved;
+      if (moneyMoved || recordsMoved || oldRecords.size) this.saved = save(this.sql, this.roots(), this.saved).saved;
       // Events and uploads an older start kept in the store move to their tables, once.
       if (this.tables.takeFrom(this.store)) this.saved = save(this.sql, this.roots(), this.saved).saved;
       this.loaded = true;
     });
   }
 
-  private roots(): Roots { return { app: this.store as unknown as Record<string, unknown>, money: this.store.money?.parts(), fake: this.store.fake?.parts() }; }
+  private roots(): Roots {
+    const app = { ...this.store } as unknown as Record<string, unknown>;
+    for (const k of RECORD_KINDS) delete app[k]; // saved in their own tables
+    return { app, money: this.store.money?.parts(), fake: this.store.fake?.parts() };
+  }
+  /** What the first layout looked like, for reading it: the record kinds were Maps and lists then. */
+  private shape(): Roots {
+    const r = this.roots();
+    return { ...r, app: { ...r.app, bookings: new Map(), threads: new Map(), reviews: [], busy: [] } };
+  }
+  /** The store reads and writes these kinds through their tables. */
+  private useRecords() { for (const k of RECORD_KINDS) (this.store as unknown as Record<string, unknown>)[k] = this.records[k]; }
+  /** A fresh seed's records go into the (empty) tables. */
+  private fillRecords() {
+    for (const k of RECORD_KINDS) this.records[k].takeFrom(this.store[k].all() as never[]);
+    this.useRecords();
+  }
 
   private start(store: Store) {
     this.store = store;
@@ -83,6 +123,7 @@ export class AppHost {
       wipe(this.sql);
       this.tables.wipe();
       this.money.wipe();
+      for (const k of RECORD_KINDS) this.records[k].wipe();
       const fresh = buildSeed();
       const { money, fake } = this.store;
       // The running app holds this store object: refill it rather than replace it.
@@ -90,6 +131,7 @@ export class AppHost {
       Object.assign(this.store, fresh, { money, fake, clockMs: 0 });
       money!.restore({}); fake!.restore({});
       this.tables.takeFrom(this.store);
+      this.fillRecords();
       this.saved = save(this.sql, this.roots(), null).saved;
     });
   }
@@ -97,8 +139,8 @@ export class AppHost {
   /** Save what the last request changed. */
   persist() {
     try {
-      this.tx(() => { this.money.flush(); const r = save(this.sql, this.roots(), this.saved); this.saved = r.saved; this.lastSave = r.stats; });
-    } catch (e) { this.money.forget(); throw e; }
+      this.tx(() => { this.money.flush(); for (const k of RECORD_KINDS) this.records[k].flush(); const r = save(this.sql, this.roots(), this.saved); this.saved = r.saved; this.lastSave = r.stats; });
+    } catch (e) { this.money.forget(); for (const k of RECORD_KINDS) this.records[k].forget(); throw e; }
   }
 
   async handle(req: Request, env: Env): Promise<Response> {
@@ -122,4 +164,10 @@ export class AppHost {
       resetsAt: (() => { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.toISOString(); })(),
     };
   }
+}
+
+/** Each profile's review count and star total, from its reviews (after moving reviews over). */
+function recountStars(s: Store) {
+  for (const p of s.profiles.values()) delete p.stars;
+  for (const r of s.reviews.all()) { const p = s.profiles.get(r.profileId); if (p) p.stars = { n: (p.stars?.n ?? 0) + 1, sum: (p.stars?.sum ?? 0) + r.stars }; }
 }
