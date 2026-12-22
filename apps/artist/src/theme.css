@@ -1,0 +1,43 @@
+/* Artist-first: a gallery. White walls, black type, one hot accent. The pictures carry the colour. */
+:root {
+  --bg: #fbfaf8; --surface: #fff; --ink: #111; --muted: #6b6b6b; --line: #e7e4df;
+  --brand: #111; --brand-ink: #fff; --brand-soft: #f1efeb; --accent: #e8407c; --accent-soft: #ffe6ef;
+  --font: 'Space Grotesk', system-ui, sans-serif; --display: 'Instrument Serif', Georgia, serif;
+  --radius: 4px; --radius-sm: 4px; --wrap: 1320px;
+}
+h1, h2 { font-weight: 400; }
+h2 { font-size: 30px; }
+.made-logo { font-family: var(--display); font-size: 28px; letter-spacing: -.01em; }
+.made-logo i { color: var(--accent); }
+.made-hero { padding: 24px 0 8px; max-width: 760px; }
+.made-hero h1 { font-size: clamp(40px, 6vw, 72px); line-height: 1; margin-bottom: 18px; }
+.made-hero h1 i { color: var(--accent); }
+.made-hero p { font-size: 18px; color: var(--muted); max-width: 600px; }
+.made-filter { display: flex; gap: 4px 18px; flex-wrap: wrap; margin: 28px 0 18px; border-bottom: 1px solid var(--line); }
+.made-filter button { border: 0; background: none; padding: 10px 0; font-weight: 500; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.made-filter button.on { color: var(--ink); border-bottom-color: var(--accent); }
+.wall { columns: 4 260px; column-gap: 12px; }
+.wall-piece { position: relative; display: block; margin: 0 0 12px; break-inside: avoid; overflow: hidden; border-radius: var(--radius); background: var(--brand-soft); }
+.wall-piece img { display: block; width: 100%; height: auto; transition: transform .4s ease; }
+.wall-piece:nth-child(3n) img { aspect-ratio: 4 / 5; object-fit: cover; }
+.wall-piece:nth-child(5n + 1) img { aspect-ratio: 4 / 3; object-fit: cover; }
+.wall-piece:hover img { transform: scale(1.03); }
+.wall-piece:hover { text-decoration: none; }
+.wall-cap { position: absolute; inset: auto 0 0 0; display: flex; gap: 8px; align-items: center; padding: 28px 12px 10px; color: #fff;
+  background: linear-gradient(transparent, rgb(0 0 0 / .72)); font-size: 13px; opacity: 0; transition: opacity .2s; }
+.wall-cap > span { display: flex; flex-direction: column; min-width: 0; }
+.wall-cap span span { opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wall-piece:hover .wall-cap, .wall-piece:focus-visible .wall-cap { opacity: 1; }
+.wall-kind { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .55); color: #fff; font-size: 13px; }
+@media (hover: none) { .wall-cap { opacity: 1; } }
+.made-people { margin-top: 40px; }
+.made-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 20px; margin: 12px 0 20px; }
+.made-artist { display: flex; flex-direction: column; gap: 4px; color: var(--ink); }
+.made-artist b { margin-top: 6px; }
+.made-artist span { color: var(--muted); font-size: 13px; }
+.made-join { margin-top: 48px; padding: 40px 0; border-top: 1px solid var(--ink); }
+.made-join h2 { font-size: 44px; margin-top: 0; }
+.made-join p { color: var(--muted); max-width: 520px; }
+.btn { border-radius: 999px; }
+.badge.accent { background: var(--accent-soft); color: #b0124d; }
+@media (max-width: 600px) { .wall { columns: 2 150px; column-gap: 8px; } .wall-piece { margin-bottom: 8px; } .made-logo { font-size: 22px; } }

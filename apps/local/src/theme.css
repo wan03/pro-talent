@@ -1,0 +1,30 @@
+/* Word of mouth: warm paper, ink green, a friendly serif. Feels like a neighborhood board, not a store. */
+:root {
+  --bg: #f6efe3; --surface: #fffaf2; --ink: #2a2418; --muted: #6f6656; --line: #e5dac6;
+  --brand: #2f6b3a; --brand-ink: #fff; --brand-soft: #e4efe0; --accent: #c4552d; --accent-soft: #f7e2d6;
+  --font: 'Nunito Sans', system-ui, sans-serif; --display: 'Young Serif', Georgia, serif;
+  --radius: 16px; --radius-sm: 10px;
+}
+h1, h2 { font-weight: 400; }
+h2 { font-size: 24px; }
+.heard-logo { font-family: var(--display); font-size: 21px; display: flex; align-items: center; gap: 6px; }
+.heard-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 26px; line-height: 1; padding-top: 10px; }
+.heard-hero { padding: 24px 0 8px; max-width: 760px; }
+.heard-hero h1 { font-size: clamp(36px, 5.5vw, 60px); line-height: 1.05; margin-bottom: 14px; }
+.heard-hero p { font-size: 18px; color: var(--muted); }
+.quotes { columns: 3 280px; column-gap: 16px; }
+.quote { break-inside: avoid; margin: 0 0 16px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.quote blockquote { margin: 0 0 12px; font-family: var(--display); font-size: 18px; line-height: 1.4; }
+.quote figcaption { display: grid; gap: 6px; }
+.quote-who { display: flex; gap: 10px; align-items: center; color: var(--ink); }
+.quote-who > span { display: flex; flex-direction: column; }
+.hoods { display: flex; flex-wrap: wrap; gap: 10px; }
+.hood { display: flex; flex-direction: column; padding: 12px 18px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); font-weight: 700; line-height: 1.2; }
+.hood span { font-weight: 400; color: var(--muted); font-size: 12px; }
+.hood:hover { border-color: var(--brand); text-decoration: none; }
+.heard-join { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; margin-top: 40px; background: var(--brand-soft); border-color: transparent; }
+.heard-join h2 { margin-top: 0; }
+.btn { border-radius: 999px; }
+.vouched { padding-left: 20px; }
+@media (max-width: 600px) { .heard-logo { font-size: 17px; } }
+.badge.plain { color: var(--ink); }

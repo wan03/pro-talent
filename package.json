@@ -1,0 +1,41 @@
+{
+  "name": "tampa-talent",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -b",
+    "dev:api": "npm run dev -w @tt/fake-api",
+    "dev:pro": "npm run dev -w @tt/pro",
+    "build:pro": "npm run build -w @tt/pro",
+    "dev:artist": "npm run dev -w @tt/artist",
+    "build:artist": "npm run build -w @tt/artist",
+    "dev:nightlife": "npm run dev -w @tt/nightlife",
+    "build:nightlife": "npm run build -w @tt/nightlife",
+    "dev:local": "npm run dev -w @tt/local",
+    "build:local": "npm run build -w @tt/local",
+    "dev:linked": "npm run dev -w @tt/linked",
+    "build:linked": "npm run build -w @tt/linked",
+    "build:all": "npm run build -w @tt/pro -w @tt/artist -w @tt/nightlife -w @tt/local -w @tt/linked",
+    "deploy:api": "cd packages/fake-api && wrangler deploy",
+    "deploy:pro": "npm run build -w @tt/pro && cd apps/pro && wrangler deploy",
+    "deploy:artist": "npm run build -w @tt/artist && cd apps/artist && wrangler deploy",
+    "deploy:nightlife": "npm run build -w @tt/nightlife && cd apps/nightlife && wrangler deploy",
+    "deploy:local": "npm run build -w @tt/local && cd apps/local && wrangler deploy",
+    "deploy:linked": "npm run build -w @tt/linked && cd apps/linked && wrangler deploy",
+    "deploy:all": "npm run deploy:api && npm run deploy:pro"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vitest": "4.1.11",
+    "wrangler": "4.147.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.1": true,
+    "workerd@1.20261001.1": true
+  }
+}

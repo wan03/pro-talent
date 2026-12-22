@@ -1,0 +1,325 @@
+// The one way front ends talk to the backend. Same calls against the fake server and the real one.
+import * as trail from './trail.ts';
+import type {
+  FeedbackNote, FeedbackStatus,
+  PortfolioComment, FeaturedOption, Notification, Results, Invite, Availability, Report, Verification, VerificationQueueItem,
+  Area, Booking, BookingRequest, Category, City, Frontend, FunnelEvent, GigApplication, Meta, Point, Post, PriceBreakdown, Shortlist, TravelPolicy,
+  PortfolioItem, ProfileCard, ProfileFull, ProfilePreview, Recommendation, Review, SearchResult, TravelOffer, Venue, ViewerSource,
+  AdminMoney, MoneyPage, PaymentView, PaymentsMode, PayoutsPage, LessonClass, LessonClassMine, LessonInfo, LessonOption, LessonProgress,
+} from '@tt/contract/core';
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, public issues?: unknown, public data?: unknown) { super(code); }
+}
+
+// ---------- where the viewer is ----------
+// Device location beats IP: over a VPN the IP said Miami from a desk in Tampa (measured 2026-11-21).
+const POINT_KEY = 'tt.point';
+export interface ChosenPlace { point: Point; label: string; how: 'device' | 'picked' }
+let chosen: ChosenPlace | null = read(POINT_KEY);
+// Demo links: ?near=tampa (a known place) or ?near=27.95,-82.45 sets where the viewer is, for sharing a view.
+const NAMED: Record<string, ChosenPlace> = {
+  tampa: { point: { lat: 27.9506, lng: -82.4572 }, label: 'Tampa', how: 'picked' },
+  ybor: { point: { lat: 27.9605, lng: -82.4369 }, label: 'Ybor City', how: 'picked' },
+  stpete: { point: { lat: 27.7731, lng: -82.6400 }, label: 'St. Pete', how: 'picked' },
+  miami: { point: { lat: 25.8005, lng: -80.1994 }, label: 'Miami', how: 'picked' },
+  orlando: { point: { lat: 28.5384, lng: -81.3789 }, label: 'Orlando', how: 'picked' },
+};
+{
+  const n = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('near') : null;
+  const m = n?.match(/^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
+  const p = n ? NAMED[n.toLowerCase()] ?? (m ? { point: { lat: Number(m[1]), lng: Number(m[2]) }, label: 'the chosen spot', how: 'picked' as const } : null) : null;
+  if (p) { chosen = p; write(POINT_KEY, p); }
+}
+
+function read<T>(k: string): T | null {
+  try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : null; } catch { return null; }
+}
+function write(k: string, v: unknown) {
+  try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ }
+}
+export const place = () => chosen;
+export function setPlace(p: ChosenPlace | null) { chosen = p; write(POINT_KEY, p); }
+
+// ---------- the call ----------
+export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (chosen) headers.set('x-viewer-point', `${chosen.point.lat},${chosen.point.lng}`);
+  let body = init.body;
+  if (init.json !== undefined) { headers.set('content-type', 'application/json'); body = JSON.stringify(init.json); }
+  const t0 = performance.now();
+  let r: Response;
+  try { r = await fetch(`/api${path}`, { ...init, body, headers, credentials: 'same-origin' }); }
+  catch (e) { trail.call(init.method ?? 'GET', path, 0, 'network', performance.now() - t0); throw e; }
+  const data = r.headers.get('content-type')?.includes('json') ? await r.json() : null;
+  trail.call(init.method ?? 'GET', path, r.status, r.ok ? null : ((data as { error?: string })?.error ?? null), performance.now() - t0);
+  if (!r.ok) throw new ApiError(r.status, (data as { error?: string })?.error ?? `http_${r.status}`, (data as { issues?: unknown })?.issues, data);
+  return data as T;
+}
+
+/** What to tell a person when a call fails. */
+export function say(e: unknown): string {
+  const text = sayText(e);
+  trail.shownError(text);
+  return text;
+}
+/** When the server is paused for the day (over a free limit), the time it comes back. */
+export function pausedUntil(e: unknown): Date | null {
+  if (!(e instanceof ApiError) || e.code !== 'paused') return null;
+  const u = (e.data as { until?: string } | undefined)?.until;
+  return u ? new Date(u) : null;
+}
+const backAt = (d: Date) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+function sayText(e: unknown): string {
+  if (!(e instanceof ApiError)) return 'Could not reach the server. Check your connection and try again.';
+  const paused = pausedUntil(e);
+  if (paused) return `The site is paused for today and back at ${backAt(paused)}. Nothing you did is lost.`;
+  const told = (e.data as { message?: string } | undefined)?.message;
+  if (e.code === 'payment_failed') return `${told ?? 'The payment did not go through.'} Nothing was charged. Try another card.`;
+  return ({
+    not_a_test_card: 'Test mode takes only the test cards shown.',
+    test_mode: 'Test mode takes only the test cards shown.',
+    not_test_bank: 'Test mode takes only the test bank details shown.',
+    payment_required: 'Pay to confirm the booking.',
+    too_late: 'The talent has already been paid for this booking. Message the team instead.',
+    not_on_hold: 'That payout is not on hold any more.',
+    dispute_open: 'A chargeback is open on this payment: wait for the bank to decide.',
+    not_allowed: 'That is not something you can do here.',
+    login_required: 'Sign in first.',
+    outside_radius: 'This person is outside your area. Passport lets you book in other cities.',
+    own_profile: 'That is your own profile.',
+    package_required: 'Pick a package first.',
+    quote_only: 'This service is quote only. Ask for a quote instead.',
+    business_required: 'This needs the Business plan.',
+    already_recommended: 'You already recommended them.',
+    already_reviewed: 'You already reviewed this booking.',
+    not_completed: 'You can review once the booking is done.',
+    bad_state: 'That step is not available any more. Refresh to see where it stands.',
+    invalid: 'Some details are missing or not valid.',
+    not_found: 'Not found. It may have been removed.',
+    not_your_profile: 'Only the owner can change this profile.',
+    not_your_post: 'Only the person who posted it can see this.',
+    bad_media: 'That picture could not be used. Upload it again.',
+    too_many: 'That is the limit for now.',
+    last_service: 'A profile needs at least one service.',
+    open_bookings: 'This service has open bookings. Finish or cancel them first.',
+    already_applied: 'You already applied with this profile.',
+    own_post: 'That is your own gig call.',
+    featured_full: 'All featured spots in this category are taken right now. Try again when one ends.',
+    date_busy: 'They are not available that day. Pick another date.',
+    class_full: 'That class is full. Pick another date, or ask them for a lesson.',
+    class_closed: 'That class is no longer taking seats.',
+    class_not_found: 'That class is no longer on the calendar.',
+    class_required: 'Pick a class date to take a seat.',
+    already_in_class: 'You already have a seat in this class. It is in your Bookings.',
+    not_a_class: 'Pick a group class option from a lesson service.',
+    past_date: 'Pick a day from tomorrow on.',
+    not_waiting: 'Pay for this lesson is on hold while the team looks at a problem.',
+    already_reported: 'You already reported this profile. The team will look at it.',
+    already_exists: 'That category already exists.',
+    wrong_code: 'That code is not right. Check the text and try again.',
+    steps_missing: 'Finish the steps above first.',
+    admin_only: 'Only the team can see this.',
+    forbidden: 'Only the person who wrote it, or the owner of the work, can remove it.',
+  } as Record<string, string>)[e.code] ?? `Something went wrong (${e.code}).`;
+}
+
+// ---------- typed endpoints ----------
+export interface Me {
+  account: { id: string; displayName: string; plans: string[]; isAdmin?: boolean; profiles: ProfileCard[] } | null;
+  viewer: { point: Point; source: ViewerSource; radiusMi: number; hasPassport: boolean };
+}
+export interface Ref { meta: Meta; categories: Category[]; allCategories: Category[]; cities: City[]; areas: Area[]; venues: Venue[] }
+export interface DemoAccount { id: string; displayName: string; plans: string[]; profiles: string[] }
+export interface Thread { id: string; profileId: string; participantIds: string[]; bookingId: string | null; profile: ProfileCard; other: { name: string; handle: string | null; avatarUrl: string | null }; last: Msg | null }
+export interface Msg { id: string; threadId: string; authorAccountId: string | null; body: string; kind: 'text' | 'system'; at: string }
+/** What a payment call answers: paid, waiting for the bank's check, or (as an error, 402) failed. */
+export interface PayResponse { payment: PaymentView; booking?: Booking; options?: FeaturedOption[]; plans?: string[] }
+let modeOnce: Promise<PaymentsMode> | null = null;
+export interface Preview { price: PriceBreakdown | null; travelChoice: string; distanceMi: number; trip: TravelOffer | null; requestKind: 'package' | 'quote'; dateBusy?: boolean; seatsLeft?: number | null; /** Your own seat in this class already, if you have one. */ inClass?: string | null }
+export interface CancelPreview { refundCents: number; talentKeepsCents: number; paid: boolean; lessons?: LessonProgress | null; lateLesson?: boolean }
+
+export const get = {
+  feedback: () => api<FeedbackNote[]>('/admin/feedback'),
+  health: () => api<Health>('/admin/health'),
+  ref: async (): Promise<Ref> => {
+    const [meta, categories, cities, areas, venues] = await Promise.all([
+      api<Meta>('/meta'), api<Category[]>('/categories'), api<City[]>('/cities'), api<Area[]>('/areas'), api<Venue[]>('/venues'),
+    ]);
+    return { meta, categories: categories.filter((c) => c.active !== false), allCategories: categories, cities, areas, venues };
+  },
+  me: () => api<Me>('/me'),
+  demoAccounts: () => api<DemoAccount[]>('/demo/accounts'),
+  search: (q: Record<string, string | undefined>) => {
+    const u = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) u.set(k, v);
+    return api<SearchResult>(`/search?${u}`);
+  },
+  aiSearch: (query: string) => api<SearchResult>('/ai-search', { method: 'POST', json: { query } }),
+  profile: (h: string) => api<ProfileFull | ProfilePreview>(`/profiles/${encodeURIComponent(h)}`),
+  reviews: (h: string) => api<{ reviews: Review[]; recommendations: Recommendation[] }>(`/profiles/${encodeURIComponent(h)}/reviews`),
+  featured: (category?: string) => api<ProfileCard[]>(`/featured${category ? `?category=${category}` : ''}`),
+  deals: () => api<{ deal: import('@tt/contract').Deal; profile: ProfileCard }[]>('/deals'),
+  feed: (q: { category?: string; kind?: string } = {}) => api<Post[]>(`/feed?${new URLSearchParams(q as Record<string, string>)}`),
+  bookings: () => api<Booking[]>('/bookings'),
+  booking: (id: string) => api<Booking & { role: 'requester' | 'provider' }>(`/bookings/${id}`),
+  cancelPreview: (id: string) => api<CancelPreview>(`/bookings/${id}/cancel-preview`),
+  classes: (limit = 8) => api<{ cls: LessonClass; profile: ProfileCard }[]>(`/classes?limit=${limit}`),
+  myClasses: (h: string) => api<LessonClassMine[]>(`/me/profiles/${encodeURIComponent(h)}/classes`),
+  paymentsMode: () => (modeOnce ??= api<PaymentsMode>('/payments/mode').catch((e) => { modeOnce = null; throw e; })),
+  payouts: (h: string) => api<PayoutsPage>(`/me/profiles/${encodeURIComponent(h)}/payouts`),
+  myMoney: () => api<MoneyPage>('/me/money'),
+  adminMoney: () => api<AdminMoney>('/admin/money'),
+  threads: () => api<Thread[]>('/threads'),
+  messages: (id: string) => api<Msg[]>(`/threads/${id}/messages`),
+  shortlists: () => api<Shortlist[]>('/shortlists'),
+  applications: (postId: string) => api<GigApplication[]>(`/feed/${postId}/applications`),
+  work: (q: { category?: string; limit?: number } = {}) => api<WorkPiece[]>(`/work?${qs(q)}`),
+  venue: (id: string) => api<VenuePage>(`/venues/${encodeURIComponent(id)}`),
+  recommendations: (q: { area?: string; limit?: number } = {}) => api<{ rec: Recommendation; profile: ProfileCard }[]>(`/recommendations?${qs(q)}`),
+  replies: (postId: string) => api<Reply[]>(`/feed/${postId}/replies`),
+  availability: (h: string) => api<Availability>(`/profiles/${encodeURIComponent(h)}/availability`),
+  reports: () => api<Report[]>('/admin/reports'),
+  verifications: () => api<VerificationQueueItem[]>('/admin/verifications'),
+  categories: () => api<Category[]>('/categories'),
+  results: () => api<Results>('/admin/results'),
+  notifications: () => api<{ unread: number; items: Notification[] }>('/notifications'),
+  comments: (itemId: string) => api<PortfolioComment[]>(`/portfolio/${itemId}/comments`),
+};
+function qs(q: Record<string, string | number | undefined>) {
+  const u = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') u.set(k, String(v));
+  return u.toString();
+}
+export interface WorkPiece { item: PortfolioItem; profile: ProfileCard }
+export interface VenuePage { venue: Venue; profiles: ProfileCard[]; work: WorkPiece[]; recommendations: { rec: Recommendation; profile: ProfileCard }[] }
+export interface Reply { id: string; postId: string; body: string; at: string; authorName: string; mine: boolean }
+
+export type DealEdit = { kind: 'bundle'; serviceId: string; buy: number; pay: number; endsOn?: string | null } | { kind: 'percent_off' | 'member_only'; serviceId?: string | null; pct: number; endsOn?: string | null };
+export interface RentalEdit { categoryId: string; name: string; description: string; dayPriceCents: number; depositCents: number; quantity: number }
+
+export interface ServiceEdit {
+  categorySlug: string; title: string; description: string; pricingMode: 'packages' | 'quote' | 'both'; fromCents: number;
+  attributes: Record<string, string | number | boolean>;
+  packages: { name: string; priceCents: number; durationMin: number | null; includes: string[]; lesson?: LessonOption | null }[];
+  kind?: 'gig' | 'lesson';
+  lesson?: LessonInfo | null;
+}
+export interface ProfileEdit {
+  name?: string; headline?: string; about?: string; areaSlug?: string | null; avatarUrl?: string | null; travel?: Partial<TravelPolicy>;
+}
+const me = (h: string) => `/me/profiles/${encodeURIComponent(h)}`;
+const sl = (name: string, h?: string) => `/shortlists/${encodeURIComponent(name)}${h ? `/${encodeURIComponent(h)}` : ''}`;
+
+/** Shrink a picture in the browser before it goes up: longest side 1600 px, JPEG. */
+export async function shrink(file: File, max = 1600): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.82);
+}
+
+export const act = {
+  resetDemo: () => api<{ ok: true }>('/admin/demo/reset', { method: 'POST' }),
+  feedbackUpdate: (id: string, patch: { status?: FeedbackStatus; teamNote?: string }) => api<FeedbackNote>(`/admin/feedback/${id}`, { method: 'PATCH', json: patch }),
+  login: async (id: string, name?: string, key?: string) => { const r = await api('/demo/login/' + id, { method: 'POST', ...(key ? { json: { key } } : {}) }); trail.step('persona', name ?? id); return r; },
+  logout: () => api('/demo/logout', { method: 'POST' }),
+  signup: (b: { displayName: string; email: string; frontend: Frontend; offer?: { kind: 'person' | 'business'; name: string; categorySlug: string; headline: string; areaSlug?: string; fromCents?: number } }) =>
+    api<{ id: string; profile: ProfileCard | null }>('/signup', { method: 'POST', json: b }),
+  addProfile: (b: { kind: 'person' | 'business'; name: string; categorySlug: string; headline: string; areaSlug?: string; fromCents?: number }) =>
+    api<ProfileCard>('/me/profiles', { method: 'POST', json: b }),
+  preview: (b: BookingRequest) => api<Preview>('/bookings/preview', { method: 'POST', json: b }),
+  book: (b: BookingRequest) => api<Booking>('/bookings', { method: 'POST', json: b }),
+  step: (id: string, step: string, json?: unknown) => api<Booking>(`/bookings/${id}/${step}`, { method: 'POST', json: json ?? {} }),
+  review: (id: string, stars: number, body: string) => api<Review>(`/bookings/${id}/review`, { method: 'POST', json: { stars, body } }),
+  recommend: (h: string, body: string) => api<Recommendation>(`/profiles/${encodeURIComponent(h)}/recommendations`, { method: 'POST', json: { body } }),
+  openThread: (h: string) => api<{ id: string }>(`/profiles/${encodeURIComponent(h)}/threads`, { method: 'POST' }),
+  send: (threadId: string, body: string) => api<Msg>(`/threads/${threadId}/messages`, { method: 'POST', json: { body } }),
+  post: (b: { categoryId: string; kind: 'gig_call' | 'post' | 'question'; title: string; body: string; gigDate?: string; budgetCents?: number }) =>
+    api<Post>('/feed', { method: 'POST', json: b }),
+  apply: (postId: string, profileId: string, message: string) => api(`/feed/${postId}/apply`, { method: 'POST', json: { profileId, message } }),
+  subscribe: (plan: 'passport' | 'business', card: string) => api<PayResponse & { plans: string[] }>('/subscriptions', { method: 'POST', json: { plan, card } }),
+  unsubscribe: (plan: string) => api<{ plans: string[]; endsOn: string | null }>(`/subscriptions/${plan}`, { method: 'DELETE' }),
+  pay: (bookingId: string, card: string) => api<PayResponse>(`/bookings/${bookingId}/pay`, { method: 'POST', json: { card } }),
+  bankCheck: (paymentId: string, approve: boolean) => api<PayResponse>(`/payments/${paymentId}/bank-check`, { method: 'POST', json: { approve } }),
+  nextLesson: (bookingId: string, date: string, startTime?: string) => api<Booking>(`/bookings/${bookingId}/next-lesson`, { method: 'POST', json: { date, startTime } }),
+  addClass: (h: string, b: { serviceId: string; packageId: string; date: string; startTime: string; place: string }) => api<LessonClassMine[]>(`${me(h)}/classes`, { method: 'POST', json: b }),
+  classDone: (id: string) => api<LessonClassMine[]>(`/me/classes/${id}/done`, { method: 'POST' }),
+  cancelClass: (id: string) => api<LessonClassMine[]>(`/me/classes/${id}/cancel`, { method: 'POST' }),
+  problem: (bookingId: string, note: string) => api<Booking>(`/bookings/${bookingId}/problem`, { method: 'POST', json: { note } }),
+  setupBank: (h: string, routing: string, account: string) => api<PayoutsPage>(`/me/profiles/${encodeURIComponent(h)}/payouts/bank`, { method: 'POST', json: { routing, account } }),
+  clock: (hours: number) => api<AdminMoney>('/admin/money/clock', { method: 'POST', json: { hours } }),
+  payoutAction: (bookingId: string, action: 'release' | 'keep' | 'refund') => api<AdminMoney>(`/admin/money/payouts/${bookingId}`, { method: 'POST', json: { action } }),
+  decideDispute: (id: string, outcome: 'won' | 'lost') => api<AdminMoney>(`/admin/money/disputes/${id}`, { method: 'POST', json: { outcome } }),
+
+  // your own profiles
+  editProfile: (h: string, b: ProfileEdit) => api<ProfileFull>(me(h), { method: 'PATCH', json: b }),
+  addService: (h: string, b: ServiceEdit) => api<ProfileFull>(`${me(h)}/services`, { method: 'POST', json: b }),
+  saveService: (h: string, id: string, b: ServiceEdit) => api<ProfileFull>(`${me(h)}/services/${id}`, { method: 'PUT', json: b }),
+  deleteService: (h: string, id: string) => api<ProfileFull>(`${me(h)}/services/${id}`, { method: 'DELETE' }),
+  upload: async (file: File) => api<{ url: string }>('/uploads', { method: 'POST', json: { dataUrl: await shrink(file) } }),
+  addWork: (h: string, b: { mediaUrl: string; caption: string; mediaKind?: 'photo' | 'video' | 'audio'; venueId?: string | null }) =>
+    api<ProfileFull>(`${me(h)}/portfolio`, { method: 'POST', json: b }),
+  editWork: (id: string, b: { caption?: string; venueId?: string | null; position?: number }) => api<ProfileFull>(`/me/portfolio/${id}`, { method: 'PATCH', json: b }),
+  deleteWork: (id: string) => api<ProfileFull>(`/me/portfolio/${id}`, { method: 'DELETE' }),
+  addDeal: (h: string, b: DealEdit) => api<ProfileFull>(`${me(h)}/deals`, { method: 'POST', json: b }),
+  deleteDeal: (id: string) => api<ProfileFull>(`/me/deals/${id}`, { method: 'DELETE' }),
+  addRental: (h: string, b: RentalEdit) => api<ProfileFull>(`${me(h)}/rentals`, { method: 'POST', json: b }),
+  editRental: (id: string, b: RentalEdit) => api<ProfileFull>(`/me/rentals/${id}`, { method: 'PUT', json: b }),
+  deleteRental: (id: string) => api<ProfileFull>(`/me/rentals/${id}`, { method: 'DELETE' }),
+  featuredOptions: (h: string) => api<FeaturedOption[]>(`${me(h)}/featured`),
+  feature: (h: string, categoryId: string, weeks: number, card: string) => api<PayResponse & { options: FeaturedOption[] }>(`${me(h)}/featured`, { method: 'POST', json: { categoryId, weeks, card } }),
+  unfeature: (h: string, categoryId: string) => api<FeaturedOption[]>(`${me(h)}/featured/${categoryId}`, { method: 'DELETE' }),
+
+  // business tier
+  shortlist: (name: string, h: string) => api<Shortlist[]>(sl(name, h), { method: 'POST' }),
+  shortlistNote: (name: string, h: string, note: string) => api<Shortlist[]>(sl(name, h), { method: 'PUT', json: { note } }),
+  unshortlist: (name: string, h: string) => api<Shortlist[]>(sl(name, h), { method: 'DELETE' }),
+  deleteShortlist: (name: string) => api<Shortlist[]>(sl(name), { method: 'DELETE' }),
+  setBusy: (h: string, busy: string[]) => api<Availability>(`${me(h)}/availability`, { method: 'PUT', json: { busy } }),
+  verification: (h: string) => api<Verification>(`${me(h)}/verification`),
+  verifyPhone: (h: string, phone: string) => api<Verification & { demoCode: string }>(`${me(h)}/verification/phone`, { method: 'POST', json: { phone } }),
+  confirmPhone: (h: string, code: string) => api<Verification>(`${me(h)}/verification/phone/confirm`, { method: 'POST', json: { code } }),
+  verifyId: (h: string) => api<Verification>(`${me(h)}/verification/id`, { method: 'POST' }),
+  verifyBusiness: (h: string, number: string) => api<Verification>(`${me(h)}/verification/business`, { method: 'POST', json: { number } }),
+  submitVerification: (h: string) => api<Verification>(`${me(h)}/verification/submit`, { method: 'POST' }),
+  decideVerification: (h: string, action: 'approve' | 'reject', note?: string) => api<Verification>(`/admin/verifications/${encodeURIComponent(h)}`, { method: 'POST', json: { action, note } }),
+  report: (h: string, reason: string, note: string) => api<{ ok: true }>(`/profiles/${encodeURIComponent(h)}/report`, { method: 'POST', json: { reason, note } }),
+  settleReport: (id: string, action: 'hide' | 'dismiss') => api<Report>(`/admin/reports/${id}`, { method: 'POST', json: { action } }),
+  addCategory: (b: { parentId: string | null; name: string; group?: string }) => api<Category>('/admin/categories', { method: 'POST', json: b }),
+  editCategory: (id: string, b: { name?: string; active?: boolean }) => api<Category>(`/admin/categories/${id}`, { method: 'PATCH', json: b }),
+  invite: (frontend: Frontend, label: string) => api<Invite>('/admin/invites', { method: 'POST', json: { frontend, label } }),
+  readNotifications: (ids?: string[]) => api<{ unread: number }>('/notifications/read', { method: 'POST', json: ids ? { ids } : {} }),
+  comment: (itemId: string, body: string) => api<PortfolioComment>(`/portfolio/${itemId}/comments`, { method: 'POST', json: { body } }),
+  uncomment: (id: string) => api<{ ok: true }>(`/comments/${id}`, { method: 'DELETE' }),
+  reply: (postId: string, body: string) => api<Reply>(`/feed/${postId}/replies`, { method: 'POST', json: { body } }),
+  applicationStatus: (id: string, status: 'sent' | 'shortlisted' | 'declined') => api<GigApplication>(`/applications/${id}/status`, { method: 'POST', json: { status } }),
+};
+
+// ---------- funnel ----------
+// One session per tab visit, per front end. The deciding number: talent sign-ups per 100 visits.
+let sessionId = '';
+export function track(frontend: Frontend, name: FunnelEvent, props?: Record<string, unknown>) {
+  if (!sessionId) {
+    try { sessionId = sessionStorage.getItem('tt.session') ?? ''; } catch { /* */ }
+    if (!sessionId) {
+      sessionId = crypto.randomUUID();
+      try { sessionStorage.setItem('tt.session', sessionId); } catch { /* */ }
+    }
+  }
+  let invite = new URLSearchParams(location.search).get('invite') ?? undefined;
+  try { if (invite) sessionStorage.setItem('tt.invite', invite); else invite = sessionStorage.getItem('tt.invite') ?? undefined; } catch { /* */ }
+  api('/events', { method: 'POST', json: { frontend, sessionId, name, invite, props } }).catch(() => { /* never block the person */ });
+}
+
+type UsageDay = { day: string; requests: number; starts: number; rowsRead: number; rowsWritten: number };
+export interface Health {
+  limits: { requests: number; rowsRead: number; rowsWritten: number };
+  today: UsageDay & { percent: { requests: number; rowsRead: number; rowsWritten: number } };
+  days: UsageDay[];
+  lastSave: { kinds: number; written: number; rows: number; bytes: number; ms: number };
+  bytes: number | null;
+  resetsAt: string;
+}

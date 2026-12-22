@@ -1,0 +1,3 @@
+#!/bin/sh
+# Nothing private goes into a commit (the code will be public): see scripts/check-public.mjs.
+exec node scripts/check-public.mjs --staged

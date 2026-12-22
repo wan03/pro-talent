@@ -1,0 +1,37 @@
+/* Linked cities: a travel brand. Deep navy, boarding-pass gold, geometric sans. */
+:root {
+  --bg: #f3f5f8; --surface: #fff; --ink: #102a43; --muted: #52667a; --line: #d9e2ec;
+  --brand: #102a43; --brand-ink: #fff; --brand-soft: #e6edf5; --accent: #f0b429; --accent-soft: #fff3c4;
+  --font: 'Sora', system-ui, sans-serif; --display: 'Sora', system-ui, sans-serif;
+  --radius: 14px; --radius-sm: 10px;
+}
+h1 { font-weight: 700; letter-spacing: -.02em; }
+h2 { font-weight: 600; }
+.tb-logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; color: var(--ink); }
+.tb-logo span { color: var(--accent); }
+.tb-hero { display: grid; grid-template-columns: 1fr 260px; gap: 32px; align-items: center; padding: 28px 0 8px; }
+.tb-hero h1 { font-size: clamp(34px, 5vw, 54px); line-height: 1.05; }
+.tb-hero p { font-size: 17px; color: var(--muted); max-width: 620px; }
+.tb-route { position: relative; display: grid; gap: 18px; padding-left: 26px; }
+.tb-route::before { content: ''; position: absolute; left: 7px; top: 8px; bottom: 8px; border-left: 2px dashed var(--line); }
+.tb-route span { position: relative; font-weight: 600; color: var(--muted); }
+.tb-route span::before { content: ''; position: absolute; left: -26px; top: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line); }
+.tb-route span.on { color: var(--ink); }
+.tb-route span.on::before { background: var(--accent); border-color: var(--accent); }
+.tb-cities { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.tb-city { display: grid; gap: 2px; padding: 18px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
+.tb-city b { font-size: 18px; }
+.tb-city span { font-size: 12px; color: var(--muted); }
+.tb-city.home { border-color: var(--accent); background: linear-gradient(180deg, var(--accent-soft), var(--surface)); }
+.tb-city:hover { border-color: var(--ink); text-decoration: none; }
+.tb-how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 36px; }
+.tb-how .card { display: grid; gap: 6px; align-content: start; }
+.tb-how .lead { background: var(--brand); color: #fff; border-color: var(--brand); }
+.tb-how .lead .muted { color: #c7d3e0; }
+.tb-how .lead .btn { background: var(--accent); border-color: var(--accent); color: var(--ink); }
+.tb-cityname { font-size: clamp(36px, 6vw, 64px); margin: 10px 0; }
+.tb-cityname span { color: var(--muted); font-weight: 400; }
+@media (max-width: 900px) { .tb-hero, .tb-how { grid-template-columns: 1fr; } .tb-route { display: none; } }
+@media (max-width: 600px) { .tb-logo { font-size: 15px; } }
+.tb-going { display: grid; gap: 6px; }
+.tb-also { font-size: 12px; font-weight: 600; color: var(--ink); background: var(--accent-soft); border-radius: 999px; padding: 3px 10px; justify-self: start; }

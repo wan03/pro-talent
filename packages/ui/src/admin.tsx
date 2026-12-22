@@ -1,0 +1,328 @@
+// The team's screens: results (the same funnel on all five front ends, invite links), reports, categories.
+// The deciding number is talent sign-ups per 100 visits.
+import { useState } from 'preact/hooks';
+import { FRONTENDS, REPORT_REASONS, type AdminMoney, type Category, type Frontend, type FunnelRow } from '@tt/contract/core';
+import { act, get, say } from './api.ts';
+import { useSession } from './app.tsx';
+import { Badge, Empty, Loading, Problem, date, money, useLoad } from './parts.tsx';
+import { PAYOUT_STATUS } from './pay.tsx';
+
+export const FRONTEND_NAMES: Record<Frontend, string> = { pro: 'TampaTalent Pro', artist: 'Tampa Made', nightlife: 'Bay After Dark', local: 'Heard in Tampa', linked: 'Tampa & Beyond' };
+const PORTS: Record<Frontend, number> = { pro: 5174, artist: 5175, nightlife: 5176, local: 5177, linked: 5178 };
+
+/** Where each front end lives: the local dev ports, or the workers.dev previews. */
+export function frontendUrl(fe: Frontend) {
+  const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
+  return local ? `http://${location.hostname}:${PORTS[fe]}/` : `https://tampa-talent-${fe}.someone.workers.dev/`;
+}
+const inviteUrl = (fe: Frontend, code: string) => `${frontendUrl(fe)}?near=tampa&invite=${encodeURIComponent(code)}`;
+
+const STEPS: [keyof FunnelRow, string][] = [['visits', 'Visits'], ['searches', 'Searched'], ['profileViews', 'Saw a profile'], ['signups', 'Signed up'], ['talentSignups', 'As talent'], ['bookingRequests', 'Asked to book']];
+
+export function ResultsScreen() {
+  const s = useSession();
+  const r = useLoad(() => get.results(), [s.me.account?.id]);
+  if (!s.me.account?.isAdmin) return <NotTeam />;
+  if (r.loading && !r.data) return <><TeamTabs on="results" /><Loading /></>;
+  if (r.error) return <Problem error={r.error} retry={r.reload} />;
+  const d = r.data!;
+  const best = Math.max(...d.frontends.map((f) => f.talentPer100), 0);
+  return (
+    <div class="results">
+      <TeamTabs on="results" />
+      <div class="results-head"><h1>Results</h1><button class="btn ghost sm" onClick={r.reload}>Refresh</button></div>
+      <p class="muted">Which front end gets talent to join. Counted per visit (one person, one front end, one browser tab session), since {date(d.since)}. The prototype keeps these in memory, so they start over when the server restarts; the real backend keeps them.</p>
+
+      <h2>Talent sign-ups per 100 visits</h2>
+      <div class="bars">
+        {d.frontends.map((f) => (
+          <div class="bar-row">
+            <span class="bar-name">{FRONTEND_NAMES[f.frontend]}</span>
+            <span class="bar"><span style={{ width: `${best ? (f.talentPer100 / best) * 100 : 0}%`, minWidth: f.talentPer100 ? '4px' : 0 }} class={f.talentPer100 && f.talentPer100 === best ? 'top' : ''} /></span>
+            <b class="bar-n">{f.talentPer100}</b>
+            <span class="muted sm bar-of">{f.talentSignups} of {f.visits} visits</span>
+          </div>
+        ))}
+      </div>
+
+      <h2>The whole funnel</h2>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>Front end</th>{STEPS.map(([, l]) => <th>{l}</th>)}</tr></thead>
+          <tbody>{d.frontends.map((f) => <tr><td><a href={frontendUrl(f.frontend)} target="_blank" rel="noopener">{FRONTEND_NAMES[f.frontend]}</a></td>{STEPS.map(([k]) => <td>{f[k]}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+
+      <h2>Invite links</h2>
+      <p class="muted sm">Give each group of people its own link (a WhatsApp group, an Instagram story, a venue's staff) to see which one brings talent in.</p>
+      <NewInvite done={r.reload} />
+      <div class="list">
+        {d.invites.map((x) => <InviteRow x={x} />)}
+      </div>
+    </div>
+  );
+}
+
+function InviteRow({ x }: { x: FunnelRow & { code: string; frontend: Frontend; label: string } }) {
+  const [copied, setCopied] = useState(false);
+  const url = inviteUrl(x.frontend, x.code);
+  return (
+    <div class="card invite">
+      <div><b>{x.label}</b> <span class="muted sm">· {FRONTEND_NAMES[x.frontend]}</span>
+        <div class="muted sm">{x.visits} visits · {x.talentSignups} talent joined · {x.talentPer100} per 100</div>
+        <code class="sm invite-url">{url}</code></div>
+      <button class="btn ghost sm" onClick={async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* */ } }}>{copied ? 'Copied' : 'Copy link'}</button>
+    </div>
+  );
+}
+
+function NewInvite({ done }: { done: () => void }) {
+  const [f, setF] = useState<{ frontend: Frontend; label: string }>({ frontend: 'nightlife', label: '' });
+  const [err, setErr] = useState('');
+  return (
+    <form class="row invite-new" onSubmit={async (e) => { e.preventDefault(); setErr(''); try { await act.invite(f.frontend, f.label); setF({ ...f, label: '' }); done(); } catch (x) { setErr(say(x)); } }}>
+      <input class="input" required minLength={2} maxLength={60} value={f.label} onInput={(e) => setF({ ...f, label: e.currentTarget.value })} placeholder="Who it's for, e.g. Ybor DJs WhatsApp" aria-label="Who the link is for" />
+      <select class="input" value={f.frontend} onChange={(e) => setF({ ...f, frontend: e.currentTarget.value as Frontend })} aria-label="Front end">{FRONTENDS.map((fe) => <option value={fe}>{FRONTEND_NAMES[fe]}</option>)}</select>
+      <button class="btn">Make link</button>
+      {err && <span class="problem sm">{err}</span>}
+    </form>
+  );
+}
+
+export const NotTeam = () => <Empty title="This is the team's screen">Switch to "Demo: team (admin)" with Switch person, at the top.</Empty>;
+export function TeamTabs({ on }: { on: 'results' | 'reports' | 'verify' | 'categories' | 'money' | 'feedback' | 'health' }) {
+  return (
+    <div class="tabs edit-tabs team-tabs" role="tablist">
+      {([['results', 'Results'], ['reports', 'Reports'], ['verify', 'Verification'], ['categories', 'Categories'], ['money', 'Money'], ['feedback', 'Feedback'], ['health', 'Health']] as const).map(([k, l]) => <a role="tab" aria-selected={on === k} class={on === k ? 'on' : ''} href={`#/${k}`}>{l}</a>)}
+    </div>
+  );
+}
+
+export function ReportsScreen() {
+  const s = useSession();
+  const r = useLoad(() => get.reports(), [s.me.account?.id]);
+  const [err, setErr] = useState('');
+  if (!s.me.account?.isAdmin) return <NotTeam />;
+  const settle = async (id: string, action: 'hide' | 'dismiss') => { setErr(''); try { await act.settleReport(id, action); r.reload(); } catch (x) { setErr(say(x)); } };
+  const open = r.data?.filter((x) => x.status === 'open') ?? [];
+  const done = r.data?.filter((x) => x.status !== 'open') ?? [];
+  return (
+    <div>
+      <TeamTabs on="reports" />
+      <h1>Reports</h1>
+      <p class="muted">Anyone signed in can report a profile. Three different people reporting the same profile hide it until you look. Hiding or clearing settles every open report on that profile, and the owner is told.</p>
+      {err && <p class="problem">{err}</p>}
+      {r.loading && !r.data && <Loading />}
+      {r.data && open.length === 0 && <Empty title="Nothing to look at">New reports show up here.</Empty>}
+      <div class="list">
+        {open.map((x) => (
+          <div class="card report">
+            <div><a href={`#/p/${x.profileHandle}`}><b>{x.profileName}</b></a> {x.profileHidden && <Badge tone="warn">Hidden until you decide</Badge>} <span class="muted sm">· {x.openOnProfile} {x.openOnProfile === 1 ? 'person' : 'people'} reported</span></div>
+            <div>{REPORT_REASONS[x.reason]}{x.note && <span class="muted"> · “{x.note}”</span>}</div>
+            <div class="muted sm">{x.reporterName} · {date(x.at)}</div>
+            <div class="row"><button class="btn" onClick={() => settle(x.id, 'hide')}>Hide the profile</button><button class="btn ghost" onClick={() => settle(x.id, 'dismiss')}>{x.profileHidden ? 'It\'s fine, show it again' : 'It\'s fine'}</button></div>
+          </div>
+        ))}
+      </div>
+      {done.length > 0 && <><h2>Settled</h2><div class="list">{done.map((x) => <div class="card report done"><div><b>{x.profileName}</b> · {REPORT_REASONS[x.reason]}</div><div class="muted sm">{x.status === 'hidden' ? 'Hidden' : 'Cleared'} · reported by {x.reporterName}, {date(x.at)}</div></div>)}</div></>}
+    </div>
+  );
+}
+
+export function CategoriesScreen() {
+  const s = useSession();
+  const [cats, setCats] = useState<Category[] | null>(null);
+  const [err, setErr] = useState('');
+  const all = cats ?? s.ref.allCategories;
+  if (!s.me.account?.isAdmin) return <NotTeam />;
+  const reload = async () => { await s.refreshRef(); setCats(await get.categories()); };
+  const run = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); await reload(); } catch (x) { setErr(say(x)); } };
+  const top = all.filter((c) => !c.parentId).sort((a, b) => a.group.localeCompare(b.group) || a.sort - b.sort);
+  return (
+    <div>
+      <TeamTabs on="categories" />
+      <h1>Categories</h1>
+      <p class="muted">The category tree is data: add, rename or turn off categories here, no code change. Turning one off hides it (and everything under it) from browsing and pickers; services already in it keep it.</p>
+      {err && <p class="problem">{err}</p>}
+      <div class="cat-tree">
+        {top.map((c) => (
+          <div>
+            <CatRow c={c} run={run} />
+            <div class="cat-kids">
+              {all.filter((k) => k.parentId === c.id).sort((a, b) => a.sort - b.sort).map((k) => <CatRow c={k} run={run} />)}
+              <AddCat parent={c} run={run} />
+            </div>
+          </div>
+        ))}
+        <AddCat parent={null} run={run} />
+      </div>
+    </div>
+  );
+}
+function CatRow({ c, run }: { c: Category; run: (fn: () => Promise<unknown>) => Promise<void> }) {
+  const [name, setName] = useState(c.name);
+  const off = c.active === false;
+  return (
+    <div class={`cat-row ${off ? 'off' : ''}`}>
+      <input class="input sm grow" value={name} onInput={(e) => setName(e.currentTarget.value)} aria-label="Category name" />
+      {!c.parentId && <Badge>{c.group}</Badge>}
+      {name !== c.name && <button class="btn sm" onClick={() => run(() => act.editCategory(c.id, { name }))}>Rename</button>}
+      <button class="btn ghost sm" onClick={() => run(() => act.editCategory(c.id, { active: off }))}>{off ? 'Turn on' : 'Turn off'}</button>
+      {off && <span class="muted sm">Off</span>}
+    </div>
+  );
+}
+function AddCat({ parent, run }: { parent: Category | null; run: (fn: () => Promise<unknown>) => Promise<void> }) {
+  const [name, setName] = useState('');
+  const [group, setGroup] = useState('creative');
+  return (
+    <form class="row" onSubmit={(e) => { e.preventDefault(); run(async () => { await act.addCategory({ parentId: parent?.id ?? null, name, group: parent ? undefined : group }); setName(''); }); }}>
+      <input class="input sm" required minLength={2} maxLength={60} value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={parent ? `New kind of ${parent.name.toLowerCase()}` : 'New top category'} aria-label={parent ? `Add under ${parent.name}` : 'Add a top category'} />
+      {!parent && <select class="input sm" value={group} onChange={(e) => setGroup(e.currentTarget.value)} aria-label="Group"><option value="creative">Creative</option><option value="nightlife">Nightlife</option><option value="vendor">Vendors</option></select>}
+      <button class="btn ghost sm">Add</button>
+    </form>
+  );
+}
+
+export function VerifyQueueScreen() {
+  const s = useSession();
+  const q = useLoad(() => get.verifications(), [s.me.account?.id]);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [err, setErr] = useState('');
+  if (!s.me.account?.isAdmin) return <NotTeam />;
+  const decide = async (h: string, action: 'approve' | 'reject') => { setErr(''); try { await act.decideVerification(h, action, notes[h]); q.reload(); } catch (x) { setErr(say(x)); } };
+  return (
+    <div>
+      <TeamTabs on="verify" />
+      <h1>Verification</h1>
+      <p class="muted">People confirm a phone, then pass the ID and selfie check (Stripe Identity, about $1.50 a check, paid by us); businesses give their Sunbiz number, which you look up at sunbiz.org. Approve to give the badge.</p>
+      {err && <p class="problem">{err}</p>}
+      {q.loading && !q.data && <Loading />}
+      {q.data?.length === 0 && <Empty title="Nobody waiting">Requests show up here when someone sends theirs.</Empty>}
+      <div class="list">
+        {q.data?.map((x) => (
+          <div class="card report">
+            <div><a href={`#/p/${x.profile.handle}`}><b>{x.profile.name}</b></a> <span class="muted sm">· {x.profile.headline}</span></div>
+            <div class="muted sm">Phone {x.phoneConfirmed ? `confirmed (…${x.phoneLast4})` : 'not confirmed'} · {x.profile.kind === 'person' ? (x.idChecked ? 'ID and selfie passed' : 'no ID check') : `Sunbiz ${x.sunbizNumber ?? 'missing'}`}{x.submittedAt ? ` · sent ${date(x.submittedAt)}` : ''}</div>
+            <div class="row">
+              <button class="btn" onClick={() => decide(x.profile.handle, 'approve')}>Approve</button>
+              <input class="input sm" value={notes[x.profile.handle] ?? ''} onInput={(e) => setNotes({ ...notes, [x.profile.handle]: e.currentTarget.value })} placeholder="Why not (sent to them)" aria-label="Reason" />
+              <button class="btn ghost" onClick={() => decide(x.profile.handle, 'reject')}>Not yet</button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- money ----------
+const exact = (c: number) => money(c, { exact: true });
+const ACCOUNT_NAMES: [string, string][] = [
+  ['processor:balance', 'At the processor'], ['payable:talent:', 'Owed to talent (held)'], ['payable:trip', 'Owed for trips'],
+  ['dispute:held', 'Held by chargebacks'], ['revenue:service_fee', 'Service fees'], ['revenue:subscriptions', 'Plans'], ['revenue:featured', 'Featured'],
+  ['expense:processor_fees', 'Card fees'], ['expense:payout_fees', 'Payout fees'], ['expense:dispute_fees', 'Chargeback fees'], ['expense:dispute_losses', 'Chargebacks lost'],
+];
+
+/** The team's money view: does the ledger match the processor, what's held, chargebacks, and test mode's clock. */
+export function MoneyScreen() {
+  const s = useSession();
+  const r = useLoad(() => get.adminMoney(), [s.me.account?.id]);
+  const [data, setData] = useState<AdminMoney | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!s.me.account?.isAdmin) return <NotTeam />;
+  if (r.loading && !r.data) return <><TeamTabs on="money" /><Loading /></>;
+  if (r.error) return <><TeamTabs on="money" /><Problem error={r.error} retry={r.reload} /></>;
+  const m = data ?? r.data!;
+  const run = async (f: () => Promise<AdminMoney>) => { setBusy(true); setErr(''); try { setData(await f()); } catch (x) { setErr(say(x)); } setBusy(false); };
+  const sum = (prefix: string) => Object.entries(m.balances).filter(([k]) => k.startsWith(prefix)).reduce((a, [, v]) => a + v, 0);
+  const held = m.payouts.filter((x) => x.status === 'on_hold');
+  return (
+    <div class="results">
+      <TeamTabs on="money" />
+      <div class="results-head"><h1>Money</h1><button class="btn ghost sm" onClick={() => { setData(null); r.reload(); }}>Refresh</button></div>
+      {!m.livemode && <div class="test-money" role="note"><b>Test mode</b> · {m.provider} processor · no real money moves</div>}
+      {err && <p class="problem">{err}</p>}
+      <div class="money-totals">
+        <div><span class="muted sm">Ledger vs processor</span><b>{m.reconcile.matches ? 'Match' : 'Do not match'}</b><Badge tone={m.reconcile.matches ? 'good' : 'warn'}>{exact(m.reconcile.ledgerCents)} / {exact(m.reconcile.processorCents)}</Badge></div>
+        <div><span class="muted sm">Owed to talent</span><b>{exact(0 - sum('payable:talent:'))}</b></div>
+        <div><span class="muted sm">Our revenue</span><b>{exact(0 - sum('revenue:'))}</b></div>
+        <div><span class="muted sm">Our costs</span><b>{exact(sum('expense:'))}</b></div>
+      </div>
+      {!m.livemode && <section class="card">
+        <b>Test clock</b> <span class="muted sm">{new Date(m.clock).toLocaleString('en-US')}{m.clockAheadHours ? ` (${m.clockAheadHours} h ahead)` : ''}</span>
+        <p class="muted sm">Move time forward to see payouts go out after the 72 h window, chargebacks arrive 3 days after a disputed test card, and plans renew. It moves for everyone testing.</p>
+        <div class="row">{([[24, '+1 day'], [72, '+3 days'], [24 * 7, '+1 week'], [24 * 31, '+1 month']] as const).map(([h, l]) => <button class="btn ghost sm" disabled={busy} onClick={() => run(() => act.clock(h))}>{l}</button>)}</div>
+      </section>}
+      {!m.livemode && <ResetDemo />}
+      <section><h2>On hold</h2>
+        {held.length ? <div class="list">{held.map((x) => {
+          const lost = m.disputes.some((d) => d.bookingId === x.bookingId && d.status === 'lost');
+          const open = m.disputes.some((d) => d.bookingId === x.bookingId && d.status === 'open');
+          return (
+            <div class="pay-row">
+              <div><b>{x.talentName}</b> <span class="muted">· {exact(x.amountCents)} · {x.holdReason === 'dispute' ? 'chargeback' : 'client reported a problem'}</span></div>
+              <div class="row">
+                <button class="btn sm" disabled={busy || open} onClick={() => run(() => act.payoutAction(x.bookingId, 'release'))}>Pay the talent</button>
+                {x.holdReason === 'problem' && <button class="btn ghost sm" disabled={busy} onClick={() => run(() => act.payoutAction(x.bookingId, 'refund'))}>Refund the client in full</button>}
+                {lost && <button class="btn ghost sm" disabled={busy} onClick={() => run(() => act.payoutAction(x.bookingId, 'keep'))}>Keep the talent's share to cover it</button>}
+              </div>
+            </div>
+          );
+        })}</div> : <p class="muted">Nothing on hold.</p>}
+      </section>
+      <section><h2>Chargebacks</h2>
+        {m.disputes.length ? <div class="list">{m.disputes.map((d) => (
+          <div class="pay-row">
+            <div><b>{d.payerName}</b> <span class="muted">· {exact(d.amountCents)} · {d.reason.replace(/_/g, ' ')} · {date(d.openedAt)}</span></div>
+            <div class="row">{d.status === 'open'
+              ? <><span class="muted sm">The bank decides (test: pick):</span><button class="btn sm" disabled={busy} onClick={() => run(() => act.decideDispute(d.id, 'won'))}>We won</button><button class="btn ghost sm" disabled={busy} onClick={() => run(() => act.decideDispute(d.id, 'lost'))}>We lost</button></>
+              : <Badge tone={d.status === 'won' ? 'good' : 'warn'}>{d.status === 'won' ? 'Won' : 'Lost'}</Badge>}</div>
+          </div>
+        ))}</div> : <p class="muted">None.</p>}
+      </section>
+      <section><h2>Payouts</h2>
+        {m.payouts.length ? <div class="list">{m.payouts.slice(0, 40).map((x) => (
+          <div class="pay-row"><div><b>{x.talentName}</b> <span class="muted">· {exact(x.amountCents)}{x.releaseAt && x.status === 'scheduled' ? ` · pays ${new Date(x.releaseAt).toLocaleString('en-US')}` : ''}</span></div><Badge tone={PAYOUT_STATUS[x.status][1]}>{PAYOUT_STATUS[x.status][0]}</Badge></div>
+        ))}</div> : <p class="muted">None yet.</p>}
+      </section>
+      <section><h2>Payments</h2>
+        {m.payments.length ? <div class="list">{m.payments.slice(0, 40).map((p) => (
+          <div class="pay-row"><div><b>{p.description}</b> <span class="muted">· {p.payerName}{p.card ? ` · ···· ${p.card.last4}` : ''}{p.failure ? ` · ${p.failure}` : ''}</span></div><div class="booking-right"><b>{exact(p.amountCents)}</b>{p.refundedCents > 0 && <span class="muted sm">{exact(p.refundedCents)} back</span>}<Badge tone={p.status === 'paid' ? 'good' : p.status === 'failed' ? 'warn' : 'plain'}>{p.status.replace(/_/g, ' ')}</Badge></div></div>
+        ))}</div> : <p class="muted">None yet.</p>}
+      </section>
+      <section><h2>Ledger</h2>
+        <table class="ledger"><thead><tr><th>Account</th><th class="num">Balance</th></tr></thead><tbody>
+          {ACCOUNT_NAMES.map(([k, l]) => { const v = k.endsWith(':') ? sum(k) : m.balances[k] ?? 0; return v ? <tr><td>{l}</td><td class="num">{exact(Math.abs(v))}</td></tr> : null; })}
+        </tbody></table>
+        <details><summary>Last {m.entries.length} entries</summary>
+          <table class="ledger"><tbody>{m.entries.map((e) => (
+            <tr><td class="sm">{new Date(e.at).toLocaleString('en-US')}<br /><b>{e.memo}</b></td><td class="sm mono">{e.lines.map((l) => <div>{l.amountCents > 0 ? 'Dr' : 'Cr'} {l.account} {exact(Math.abs(l.amountCents))}</div>)}</td></tr>
+          ))}</tbody></table>
+        </details>
+      </section>
+    </div>
+  );
+}
+
+/** Start the demo over: fresh fictional people, bookings and test money for everyone testing. Feedback is kept. */
+function ResetDemo() {
+  const s = useSession();
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  return (
+    <section class="card">
+      <b>Start the demo over</b>
+      <p class="muted sm">Everything testers did goes away for everyone: their bookings, messages, sign-ups and test payments. The fictional people come back as new, and the test clock returns to now. Tester feedback is kept.</p>
+      {err && <p class="problem">{err}</p>}
+      {!sure
+        ? <button class="btn ghost sm" onClick={() => setSure(true)}>Start over…</button>
+        : <div class="row"><button class="btn sm danger" disabled={busy} onClick={async () => {
+            setBusy(true); setErr('');
+            try { await act.resetDemo(); await s.refresh(); location.reload(); } catch (x) { setErr(say(x)); setBusy(false); }
+          }}>{busy ? 'Starting over…' : 'Yes, start the demo over'}</button><button class="btn ghost sm" onClick={() => setSure(false)}>Keep it</button></div>}
+    </section>
+  );
+}

@@ -1,0 +1,11 @@
+// Deployed preview of this front end: https://tampa-talent-linked.<account>.workers.dev.
+// Deploy: npm run deploy:linked (builds first).
+{
+  "name": "tampa-talent-linked",
+  "main": "../../packages/gate/src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
+  "services": [{ "binding": "API", "service": "tampa-talent-api" }],
+  "vars": { "BRAND_NAME": "Tampa & Beyond" },
+  "observability": { "enabled": true }
+}

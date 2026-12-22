@@ -1,0 +1,12 @@
+{
+  "name": "tampa-talent-api",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-10-01",
+  "vars": { "LOCAL_RADIUS_MI": "40", "MONEY_ENV": "preview" },
+  // SQLite databases (Durable Objects). Feedback has its own, never reset with the demo data.
+  "durable_objects": { "bindings": [{ "name": "APP", "class_name": "AppDO" }, { "name": "FEEDBACK", "class_name": "FeedbackDO" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FeedbackDO"] }, { "tag": "v2", "new_sqlite_classes": ["AppDO"] }]
+}

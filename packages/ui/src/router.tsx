@@ -1,0 +1,50 @@
+// Every front end mounts <App brand={…} />: same screens, its own Home, look and words.
+import { SessionProvider, useRoute, useSession, type Brand } from './app.tsx';
+import { BookScreen } from './book.tsx';
+import { ListsScreen } from './business.tsx';
+import { EditScreen } from './edit.tsx';
+import { Empty } from './parts.tsx';
+import { GigsScreen, JoinScreen, MeScreen, PlansScreen, SignInScreen } from './people.tsx';
+import { ProfileScreen } from './profile.tsx';
+import { SearchScreen } from './search.tsx';
+import { Shell } from './shell.tsx';
+import { BookingDetail, BookingsScreen, InboxScreen } from './work.tsx';
+import { CategoriesScreen, MoneyScreen, ReportsScreen, ResultsScreen, VerifyQueueScreen } from './admin.tsx';
+import { PaymentsScreen } from './pay.tsx';
+import { FeedbackScreen } from './feedback-team.tsx';
+import { HealthScreen } from './health.tsx';
+
+function Screens() {
+  const { path: [a, b] } = useRoute();
+  const { brand: { Home, screens } } = useSession();
+  const Own = a ? screens?.[a] : undefined;
+  if (Own) return <Own arg={b} />;
+  switch (a) {
+    case undefined: return <Home />;
+    case 'search': return <SearchScreen />;
+    case 'p': return <ProfileScreen handle={b!} />;
+    case 'book': return <BookScreen handle={b!} />;
+    case 'bookings': return b ? <BookingDetail id={b} /> : <BookingsScreen />;
+    case 'inbox': return <InboxScreen id={b} />;
+    case 'gigs': return <GigsScreen />;
+    case 'join': return <JoinScreen />;
+    case 'signin': return <SignInScreen />;
+    case 'me': return <MeScreen />;
+    case 'plans': return <PlansScreen />;
+    case 'edit': return <EditScreen handle={b!} />;
+    case 'lists': return <ListsScreen />;
+    case 'results': return <ResultsScreen />;
+    case 'reports': return <ReportsScreen />;
+    case 'categories': return <CategoriesScreen />;
+    case 'verify': return <VerifyQueueScreen />;
+    case 'money': return <MoneyScreen />;
+    case 'payments': return <PaymentsScreen />;
+    case 'feedback': return <FeedbackScreen />;
+    case 'health': return <HealthScreen />;
+    default: return <Empty title="Page not found"><a href="#/">Go home</a></Empty>;
+  }
+}
+
+export function App({ brand }: { brand: Brand }) {
+  return <SessionProvider brand={brand}><Shell><Screens /></Shell></SessionProvider>;
+}

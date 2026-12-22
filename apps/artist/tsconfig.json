@@ -1,0 +1,1 @@
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "composite": true, "emitDeclarationOnly": true, "noEmit": false, "outDir": "../../.tsbuild/artist", "lib": ["ES2022", "DOM", "DOM.Iterable"], "jsx": "react-jsx", "jsxImportSource": "preact", "types": ["vite/client"] }, "include": ["src", "vite.config.ts"], "references": [{ "path": "../../packages/ui" }] }
