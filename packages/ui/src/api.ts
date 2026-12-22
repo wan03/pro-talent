@@ -160,7 +160,7 @@ export const get = {
   profile: (h: string) => api<ProfileFull | ProfilePreview>(`/profiles/${encodeURIComponent(h)}`),
   reviews: (h: string) => api<{ reviews: Review[]; recommendations: Recommendation[] }>(`/profiles/${encodeURIComponent(h)}/reviews`),
   featured: (category?: string) => api<ProfileCard[]>(`/featured${category ? `?category=${category}` : ''}`),
-  deals: () => api<{ deal: import('@tt/contract').Deal; profile: ProfileCard }[]>('/deals'),
+  deals: () => api<{ deal: import('@tt/contract/core').Deal; profile: ProfileCard }[]>('/deals'),
   feed: (q: { category?: string; kind?: string } = {}) => api<Post[]>(`/feed?${new URLSearchParams(q as Record<string, string>)}`),
   bookings: () => api<Booking[]>('/bookings'),
   booking: (id: string) => api<Booking & { role: 'requester' | 'provider' }>(`/bookings/${id}`),

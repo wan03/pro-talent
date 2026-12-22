@@ -1,6 +1,9 @@
 // Each deployed front end: /api/* goes to the shared API (service binding) and the rest is the front end's built
 // files. /s/p/:handle is a profile's share link: a small page with the preview tags WhatsApp, Instagram and
-// iMessage read (name, line, picture), which then opens the profile. Every response says noindex until launch.
+// iMessage read (name, line, picture), which then opens the profile. Every response says noindex until launch and
+// carries the security headers in headers.ts.
+import { SECURITY_HEADERS } from './headers.ts';
+
 interface Env {
   ASSETS: { fetch(r: Request): Promise<Response> };
   API: { fetch(r: Request): Promise<Response> };
@@ -28,7 +31,7 @@ async function sharePage(url: URL, handle: string, env: Env): Promise<Response> 
 ${img ? `<meta property="og:image" content="${esc(img)}"><meta property="og:image:width" content="640"><meta property="og:image:height" content="640">` : ''}
 <meta property="og:url" content="${esc(url.toString())}"><meta name="twitter:card" content="summary">
 <meta name="robots" content="noindex"><meta http-equiv="refresh" content="0; url=${esc(target)}">
-</head><body><p><a href="${esc(target)}">${esc(title)}</a></p><script>location.replace(${JSON.stringify(target)})</script></body></html>`;
+</head><body><p><a href="${esc(target)}">${esc(title)}</a></p></body></html>`;
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }
 
@@ -40,6 +43,7 @@ export default {
       : url.pathname.startsWith('/api/') ? await env.API.fetch(req) : await env.ASSETS.fetch(req);
     const out = new Response(res.body, res);
     out.headers.set('x-robots-tag', 'noindex, nofollow');
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
     return out;
   },
 };

@@ -1,6 +1,6 @@
 // Tester feedback: one tap from anywhere, with enough context to understand the note later (docs/feedback.md).
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { FEEDBACK_KINDS, type FeedbackFace, type FeedbackIn, type FeedbackKind, type FeedbackPointed, type FeedbackWhere } from '@tt/contract';
+import { FEEDBACK_KINDS, type FeedbackFace, type FeedbackIn, type FeedbackKind, type FeedbackPointed, type FeedbackWhere } from '@tt/contract/core';
 import { api, say } from './api.ts';
 import { useSession } from './app.tsx';
 import { currentWhere, onScreenMs, setWhere, startTrail, step, trailNow, visitStart } from './trail.ts';

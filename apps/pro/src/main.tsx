@@ -1,5 +1,7 @@
 // Front end 4: the professional marketplace. Clear prices, verified reviews, compare and book.
 import { render } from 'preact';
+import '@fontsource-variable/dm-sans/opsz.css';
+import '@fontsource-variable/fraunces/opsz.css';
 import '@tt/ui/styles.css';
 import './theme.css';
 import { AiBox, App, Badge, ClassesRow, TalentTile, href, money, useLoad, useSession, get, type Brand } from '@tt/ui';

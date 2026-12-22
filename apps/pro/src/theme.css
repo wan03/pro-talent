@@ -11,7 +11,7 @@
   --pick-accent-dark: color-mix(in srgb, var(--pick-accent) 85%, #fff);
   --pick-accent-dark: oklch(from var(--pick-accent) 0.78 c h);
 
-  --display: 'Fraunces', Georgia, serif;
+  --display: 'Fraunces Variable', 'Fraunces', Georgia, serif;
   color-scheme: light;
   --bg: #f6f7f8;
   --brand: var(--pick-brand); --accent: var(--pick-accent);

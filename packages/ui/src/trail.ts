@@ -1,6 +1,6 @@
 // What the tester did just before a feedback note: pages, presses, choices, server calls, errors. Kept in memory in
 // this tab only, never what anyone typed. Sent only with a note they choose to send (docs/feedback.md).
-import type { FeedbackCall, FeedbackError, FeedbackStep, FeedbackWhere } from '@tt/contract';
+import type { FeedbackCall, FeedbackError, FeedbackStep, FeedbackWhere } from '@tt/contract/core';
 
 const MAX = 40;
 // Kept in this tab's session storage too, so a reload doesn't lose what came before.
