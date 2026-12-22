@@ -192,3 +192,59 @@ describe('backup first', () => {
     expect(calls).toEqual([`time ${at}`, 'restore bm-then', 'restart']);
   });
 });
+
+// Rolling back a bad release (docs/runbooks.md) puts older code on a database the newer code already migrated:
+// Cloudflare rolls back the code, never the data. That's safe only while every migration just adds.
+describe('a rollback stays safe', () => {
+  const ADDS_ONLY = [/^CREATE TABLE (IF NOT EXISTS )?\w+/i, /^CREATE TRIGGER (IF NOT EXISTS )?\w+/i, /^CREATE (UNIQUE )?INDEX (IF NOT EXISTS )?\w+/i, /^ALTER TABLE \w+ ADD COLUMN \w+/i, /^INSERT (OR IGNORE )?INTO \w+/i];
+  it('every migration only adds: tables, indexes, columns a row can leave out', () => {
+    for (const [set, list] of Object.entries(SETS)) for (const m of list) for (const raw of m.up) {
+      const q = raw.replace(/\s+/g, ' ').trim();
+      expect(ADDS_ONLY.some((r) => r.test(q)), `${set} ${m.id} (${m.name}) must only add: ${q.slice(0, 90)}`).toBe(true);
+      if (/^ALTER TABLE/i.test(q)) expect(!/NOT NULL/i.test(q) || /DEFAULT/i.test(q), `${set} ${m.id}: a new NOT NULL column needs a DEFAULT: ${q}`).toBe(true);
+    }
+  });
+
+  it('today\'s code works on a database a later release already changed', async () => {
+    const { AppHost } = await import('../src/db/host.ts');
+    const { MemoryFeedbackStore } = await import('../src/feedback.ts');
+    const sql = nodeSql();
+    const run = tx(sql);
+    // A later release: every table gains two columns (optional, and NOT NULL with a default) and there's a new table.
+    run(() => {
+      migrate(sql, TABLE_MIGRATIONS);
+      const later: Migration = { id: 9999, name: 'a later release', up: [
+        'CREATE TABLE later_thing (id TEXT PRIMARY KEY, body TEXT NOT NULL)',
+        ...tablesOf(sql).map((t) => `ALTER TABLE "${t.name}" ADD COLUMN later_note TEXT`),
+        ...tablesOf(sql).map((t) => `ALTER TABLE "${t.name}" ADD COLUMN later_flag INTEGER NOT NULL DEFAULT 0`),
+      ] };
+      migrate(sql, [later]);
+    });
+    const h = new AppHost(sql, run, new MemoryFeedbackStore());
+    const call = (path: string, init: RequestInit & { as?: string } = {}) => {
+      const headers = new Headers(init.headers);
+      if (init.as) headers.set('x-demo-account', init.as);
+      if (init.body) headers.set('content-type', 'application/json');
+      return h.handle(new Request(`http://api${path}`, { ...init, headers }), { LOCAL_RADIUS_MI: '40' });
+    };
+    const near = 'near=27.9506,-82.4572';
+    const acc = [...h.store.accounts.values()];
+    const hirer = acc.find((a) => a.displayName.includes('hiring in Tampa'))!.id;
+    const s = await (await call(`/api/search?category=club-dj&${near}`)).json() as { results: { handle: string }[] };
+    const dj = await (await call(`/api/profiles/${s.results[0]!.handle}?${near}`)).json() as { id: string; handle: string; services: { id: string; kind?: string; packages: { id: string }[] }[] };
+    const svc = dj.services.find((x) => x.packages.length && x.kind !== 'lesson')!;
+    const b = await call(`/api/bookings?${near}`, { method: 'POST', as: hirer, body: JSON.stringify({ providerHandle: dj.handle, serviceId: svc.id, packageId: svc.packages[0]!.id, eventDate: '2027-04-02', venueId: 'v-ritz' }) });
+    expect(b.status).toBe(201);
+    const { id } = await b.json() as { id: string };
+    const owner = h.store.profiles.get(dj.id)!.ownerAccountId;
+    expect((await call(`/api/bookings/${id}/accept`, { method: 'POST', as: owner })).status).toBe(200);
+    expect((await call(`/api/bookings/${id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ agreeTerms: true, card: '4242424242424242' }) })).status).toBe(200);
+    const threads = await (await call('/api/threads', { as: hirer })).json() as { id: string }[];
+    expect((await call(`/api/threads/${threads[0]!.id}/messages`, { method: 'POST', as: hirer, body: JSON.stringify({ body: 'See you there' }) })).status).toBe(201);
+    expect((await call(`/api/profiles/${dj.handle}/report`, { method: 'POST', as: hirer, body: JSON.stringify({ reason: 'fake', note: 'checking a rollback' }) })).status).toBeLessThan(300);
+    // A restart on the same database reads it all back, the later release's columns untouched.
+    const h2 = new AppHost(sql, run, new MemoryFeedbackStore());
+    expect(h2.store.bookings.get(id)?.status).toBe(h.store.bookings.get(id)?.status);
+    expect(sql.exec<{ n: number }>('SELECT count(*) AS n FROM later_thing').toArray()[0]!.n).toBe(0);
+  });
+});

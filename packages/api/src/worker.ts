@@ -3,6 +3,7 @@
 import { AppDO } from './app-do.ts';
 import { FeedbackDO } from './do.ts';
 import type { Env } from './app.ts';
+import { pausedAnswer } from './paused.ts';
 
 export { AppDO, FeedbackDO };
 
@@ -16,13 +17,8 @@ export default {
     try {
       return await (env.APP.get(env.APP.idFromName('app')) as unknown as { fetch(r: Request): Promise<Response> }).fetch(fwd);
     } catch (e) {
-      // Over one of Cloudflare's free daily limits: say so plainly, and when it comes back (00:00 UTC).
-      const msg = String((e as Error)?.message ?? e);
-      if (/exceeded allowed|free tier/i.test(msg)) {
-        const until = new Date(); until.setUTCHours(24, 0, 0, 0);
-        console.error('paused: over a free limit', msg);
-        return Response.json({ error: 'paused', until: until.toISOString() }, { status: 503, headers: { 'retry-after': String(Math.ceil((until.getTime() - Date.now()) / 1000)) } });
-      }
+      const paused = pausedAnswer(e);
+      if (paused) return paused;
       throw e;
     }
   },

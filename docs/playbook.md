@@ -110,4 +110,4 @@ write, or that their payout details changed.
 Before the app changes its tables, it marks a backup point. **Team → Health → Backup points** lists them.
 **Restore to here…** puts everything back to that moment, and everything since is lost: bookings, messages,
 payments and accounts. Typing RESTORE does it, and the answer is a code that undoes the restore. Do it only with
-the repository owner, after a bad release, and write down the undo code. The full steps are in the runbooks (OPS-3).
+the repository owner, after a bad release, and write down the undo code. The full steps are in [runbooks.md](runbooks.md).
