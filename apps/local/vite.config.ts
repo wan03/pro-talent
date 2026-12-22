@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 
-// Dev: the fake API runs under wrangler on 8787 (npm run dev:api); Vite proxies /api to it.
+// Dev: the API runs under wrangler on 8787 (npm run dev:api); Vite proxies /api to it.
 export default defineConfig({
   plugins: [preact()],
   // Shared across front ends: assets/photos is served at /photos.

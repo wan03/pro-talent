@@ -9,7 +9,7 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -b",
-    "dev:api": "npm run dev -w @tt/fake-api",
+    "dev:api": "npm run dev -w @tt/api",
     "dev:pro": "npm run dev -w @tt/pro",
     "build:pro": "npm run build -w @tt/pro",
     "dev:artist": "npm run dev -w @tt/artist",
@@ -21,7 +21,7 @@
     "dev:linked": "npm run dev -w @tt/linked",
     "build:linked": "npm run build -w @tt/linked",
     "build:all": "npm run build -w @tt/pro -w @tt/artist -w @tt/nightlife -w @tt/local -w @tt/linked",
-    "deploy:api": "cd packages/fake-api && wrangler deploy",
+    "deploy:api": "cd packages/api && wrangler deploy",
     "deploy:pro": "npm run build -w @tt/pro && cd apps/pro && wrangler deploy",
     "deploy:artist": "npm run build -w @tt/artist && cd apps/artist && wrangler deploy",
     "deploy:nightlife": "npm run build -w @tt/nightlife && cd apps/nightlife && wrangler deploy",

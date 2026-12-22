@@ -1,5 +1,5 @@
 {
-  "name": "@tt/fake-api",
+  "name": "@tt/api",
   "version": "0.0.0",
   "private": true,
   "type": "module",

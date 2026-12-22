@@ -13,7 +13,7 @@ Status: in testing, with made-up people and Stripe test cards. Nothing real is c
 | `apps/pro` | TampaTalent Pro, the front end in use (Preact + Vite). `apps/artist`, `nightlife`, `local`, `linked` are earlier front ends kept in the repo, not deployed. |
 | `packages/ui` | Screens and components shared by the front ends. |
 | `packages/contract` | The API contract: types, zod schemas, the local-radius rule and prices. |
-| `packages/fake-api` | The API (Hono on Cloudflare Workers). Data in SQLite inside a Durable Object; seed data for testing. |
+| `packages/api` | The API (Hono on Cloudflare Workers). Data in SQLite inside a Durable Object; seed data for testing. |
 | `packages/payments` | Our own ledger and the payment-provider interface, with a fake processor for tests and test mode. |
 | `packages/gate` | The Worker in front of each front end: built files, `/api/*` to the API, share-link previews. |
 | `assets/photos` | Seed profile photos (AI-generated, fictional people). |
@@ -51,7 +51,7 @@ This code is written to be public. So:
 
 ## Seed photos
 
-`assets/photos` and `packages/fake-api/src/seed/photos.ts` are produced by a photo generator that is a
+`assets/photos` and `packages/api/src/seed/photos.ts` are produced by a photo generator that is a
 development tool, not part of the app, and is kept outside this repo. The app only reads the files.
 
 ## License

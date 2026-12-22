@@ -1,1 +1,1 @@
-{"files": [], "references": [{"path": "packages/contract"}, {"path": "packages/payments"}, {"path": "packages/fake-api"}, {"path": "packages/ui"}, {"path": "apps/pro"}, {"path": "apps/artist"}, {"path": "apps/nightlife"}, {"path": "apps/local"}, {"path": "apps/linked"}]}
+{"files": [], "references": [{"path": "packages/contract"}, {"path": "packages/payments"}, {"path": "packages/api"}, {"path": "packages/ui"}, {"path": "apps/pro"}, {"path": "apps/artist"}, {"path": "apps/nightlife"}, {"path": "apps/local"}, {"path": "apps/linked"}]}

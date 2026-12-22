@@ -98,7 +98,7 @@ of their visit (see questions).
   blurred, message bubbles are private), `useWhere`, `moment()`.
 - `packages/ui/src/feedback-team.tsx`: Team → Feedback (filters, timeline, picture, voice, server copy, status,
   team note, "All as text").
-- `packages/fake-api/src/feedback.ts`: `FeedbackStore` (memory now, database next), Markdown export.
+- `packages/api/src/feedback.ts`: `FeedbackStore` (memory now, database next), Markdown export.
   Routes: `POST /api/feedback`, `GET /api/admin/feedback[?format=md]`, `PATCH /api/admin/feedback/:id`,
   `GET /api/admin/feedback/:id/screenshot|voice`. 40 notes per tester per hour.
 - Screens describing themselves: search, profile, booking form, booking page, editor. Others are named from the

@@ -6,7 +6,7 @@ import { execSync } from 'node:child_process';
 // Which build a tester's feedback came from: the commit and when it was built.
 const sha = (() => { try { return execSync('git rev-parse --short HEAD').toString().trim(); } catch { return 'nogit'; } })();
 
-// Dev: the fake API runs under wrangler on 8787 (npm run dev:api); Vite proxies /api to it.
+// Dev: the API runs under wrangler on 8787 (npm run dev:api); Vite proxies /api to it.
 export default defineConfig({
   plugins: [preact()],
   define: { __TT_BUILD__: JSON.stringify(`${sha} ${new Date().toISOString().slice(0, 16)}`) },
