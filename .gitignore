@@ -4,3 +4,6 @@ dist/
 .dev.vars
 .tsbuild/
 __pycache__/
+.env
+.env.*
+*.pem

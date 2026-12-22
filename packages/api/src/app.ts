@@ -37,6 +37,8 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
     for (const t of ctx.ticks) await t();
     await next();
     await ctx.flushMail(); // the emails this request caused go out before it answers
+    // Answers carry personal data: no browser or shared cache keeps them, unless a route chose its own caching (photos).
+    if (!c.res.headers.has('cache-control')) c.res.headers.set('cache-control', 'no-store');
   });
   app.use('/api/*', async (c, next) => {
     let a: Account | null = null;

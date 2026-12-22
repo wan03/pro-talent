@@ -1198,3 +1198,17 @@ describe("ownership: nobody can act on another person's things", () => {
     expect((await step('complete', hirer)).status).toBe(403); // only the talent marks the job done
   });
 });
+
+describe('caching', () => {
+  it('answers with personal data are never cached; photos keep their own long cache', async () => {
+    const { call, demo } = setup();
+    const me = demo('hiring in Tampa');
+    for (const path of ['/api/me', '/api/bookings', '/api/threads', '/api/search?near=tampa&limit=1']) {
+      expect((await call(path, { as: me })).headers.get('cache-control'), path).toBe('no-store');
+    }
+    expect((await call('/api/nope', { as: me })).headers.get('cache-control')).toBe('no-store');
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    const up = await (await call('/api/uploads', { method: 'POST', as: me, body: JSON.stringify({ dataUrl: png }) })).json() as { url: string };
+    expect((await call(up.url)).headers.get('cache-control')).toMatch(/max-age=31536000/);
+  });
+});
