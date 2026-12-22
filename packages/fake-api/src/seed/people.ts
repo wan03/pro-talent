@@ -392,11 +392,11 @@ export function buildSeed(): Store {
     if (!svc) return;
     s.deals.push({ ...d, id: `deal-${s.deals.length + 1}`, profileId: svc.profileId, serviceId: svc.id });
   };
-  dealOn('social-video', { kind: 'bundle', title: '3 reels for the price of 2', terms: { buy: 3, pay: 2 }, startsOn: '2026-11-01', endsOn: '2026-12-31' });
+  dealOn('social-video', { kind: 'bundle', title: '3 reels for the price of 2', terms: { buy: 3, pay: 2 }, startsOn: '2026-11-01', endsOn: null });
   dealOn('flyers', { kind: 'bundle', title: '3 flyers for the price of 2', terms: { buy: 3, pay: 2 }, startsOn: '2026-11-01', endsOn: null });
-  dealOn('club-dj', { kind: 'percent_off', title: '15% off weeknight sets', terms: { pct: 15 }, startsOn: '2026-11-01', endsOn: '2026-12-15' });
+  dealOn('club-dj', { kind: 'percent_off', title: '15% off weeknight sets', terms: { pct: 15 }, startsOn: '2026-11-01', endsOn: null });
   dealOn('wedding-photography', { kind: 'member_only', title: 'Members save 10%', terms: { pct: 10 }, startsOn: '2026-10-01', endsOn: null });
-  dealOn('bartending', { kind: 'percent_off', title: '10% off December parties', terms: { pct: 10 }, startsOn: '2026-12-01', endsOn: '2026-12-31' });
+  dealOn('bartending', { kind: 'percent_off', title: '10% off weeknight parties', terms: { pct: 10 }, startsOn: '2026-12-01', endsOn: null });
   dealOn('mixing-mastering', { kind: 'bundle', title: 'Master 3, pay for 2', terms: { buy: 3, pay: 2 }, startsOn: '2026-11-01', endsOn: null });
   dealOn('photo-booths', { kind: 'member_only', title: 'Members save 15%', terms: { pct: 15 }, startsOn: '2026-11-01', endsOn: null });
   dealOn('audio-rental', { kind: 'percent_off', title: '20% off weekday rentals', terms: { pct: 20 }, startsOn: '2026-11-01', endsOn: null });

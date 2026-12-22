@@ -1025,3 +1025,30 @@ describe('team routes (roles)', () => {
     expect(log[0]).toMatchObject({ action: 'POST /api/admin/categories', target: '/api/admin/categories', accountId: admin });
   });
 });
+
+describe('deals count only while they run', () => {
+  it('an ended deal disappears for clients, stays for its owner, and is refused at booking', async () => {
+    const { call, store, demo } = setup();
+    const hirer = demo('hiring in Tampa');
+    const deal = store.deals.find((d) => d.kind === 'percent_off')!;
+    const p = store.profiles.get(deal.profileId)!;
+    const svc = store.services.find((x) => x.id === deal.serviceId)!;
+    const other = store.services.find((x) => x.profileId === p.id && x.id !== svc.id && x.packages.length && x.kind !== 'lesson');
+    const req = (dealId: string, serviceId = svc.id, packageId = svc.packages[0]!.id) =>
+      call(`/api/bookings/preview?${near(TAMPA)}`, { method: 'POST', as: hirer, body: JSON.stringify({ providerHandle: p.handle, serviceId, packageId, eventDate: '2027-03-10', venueId: 'v-ritz', dealId }) });
+    expect((await req(deal.id)).status).toBe(200);
+    if (other) expect((await req(deal.id, other.id, other.packages[0]!.id)).status).toBe(400); // another service's deal
+    deal.endsOn = '2026-01-31';
+    const r = await req(deal.id);
+    expect(r.status).toBe(400);
+    expect(((await r.json()) as { error: string }).error).toBe('deal_unavailable');
+    const asClient = (await (await call(`/api/profiles/${p.handle}?${near(TAMPA)}`, { as: hirer })).json()) as ProfileFull;
+    expect(asClient.deals.some((d) => d.id === deal.id)).toBe(false);
+    const asOwner = (await (await call(`/api/profiles/${p.handle}?${near(TAMPA)}`, { as: p.ownerAccountId })).json()) as ProfileFull;
+    expect(asOwner.deals.some((d) => d.id === deal.id)).toBe(true);
+    const all = (await (await call(`/api/deals?${near(TAMPA)}`)).json()) as { deal: { id: string } }[];
+    expect(all.some((x) => x.deal.id === deal.id)).toBe(false);
+    deal.endsOn = null; deal.startsOn = '2099-01-01'; // not started yet
+    expect((await req(deal.id)).status).toBe(400);
+  });
+});

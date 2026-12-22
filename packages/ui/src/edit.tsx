@@ -196,6 +196,9 @@ function Services({ p, done }: { p: ProfileFull; done: (p: ProfileFull) => void 
   );
 }
 
+/** Today in Tampa, as YYYY-MM-DD. */
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+
 // ---------- cancellations ----------
 const days = (n: number) => (n === 1 ? '1 day' : `${n} days`);
 function CancelPolicyPanel({ p, done }: { p: ProfileFull; done: (p: ProfileFull) => void }) {
@@ -483,7 +486,7 @@ function Deals({ p, done }: { p: ProfileFull; done: (p: ProfileFull) => void }) 
       <div class="list">
         {p.deals.map((d) => (
           <div class="card row between">
-            <div><Badge tone="good">Deal</Badge> <b>{d.title}</b><div class="muted sm">{d.endsOn ? `Until ${date(d.endsOn)}` : 'No end date'}{d.serviceId ? '' : ' · on everything you offer'}</div></div>
+            <div>{d.endsOn && d.endsOn < today() ? <Badge tone="warn">Ended</Badge> : d.startsOn > today() ? <Badge tone="plain">Starts {date(d.startsOn)}</Badge> : <Badge tone="good">Deal</Badge>} <b>{d.title}</b><div class="muted sm">{d.endsOn ? `${d.endsOn < today() ? 'Ended' : 'Until'} ${date(d.endsOn)}` : 'No end date'}{d.serviceId ? '' : ' · on everything you offer'}</div></div>
             <button class="btn ghost sm" disabled={del.busy} onClick={() => del.run(async () => done(await act.deleteDeal(d.id)), 'Removed')}>Remove</button>
           </div>
         ))}

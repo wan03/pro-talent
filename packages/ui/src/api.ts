@@ -103,6 +103,7 @@ function sayText(e: unknown): string {
     too_many: 'That is the limit for now.',
     last_service: 'A profile needs at least one service.',
     open_bookings: 'This service has open bookings. Finish or cancel them first.',
+    deal_unavailable: "That deal has ended or doesn't apply to this service. Pick another or book without it.",
     already_applied: 'You already applied with this profile.',
     own_post: 'That is your own gig call.',
     featured_full: 'All featured spots in this category are taken right now. Try again when one ends.',

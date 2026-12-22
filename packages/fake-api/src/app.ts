@@ -16,7 +16,7 @@ import {
   PaySchema, BankCheckSchema, BankSchema, ProblemSchema, ClockSchema, PayoutActionSchema, DisputeDecisionSchema, dollars,
   FeedbackInSchema, FeedbackUpdateSchema, type FeedbackNote,
   ClassNewSchema, NextLessonSchema, type LessonClass, type LessonClassMine, type LessonProgress,
-  CANCEL_POLICIES, REFUND_FEE_ON_CLIENT_CANCEL, cancelPolicy, type CancelTerms,
+  CANCEL_POLICIES, REFUND_FEE_ON_CLIENT_CANCEL, cancelPolicy, type CancelTerms, type Deal,
   type AdminMoney, type BookingMoney, type MoneyPage, type PaymentView, type PaymentsMode, type PayoutView, type PayoutsPage, type Plan,
 } from '@tt/contract';
 import {
@@ -143,7 +143,11 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
     for (let grew = true; grew;) { grew = false; for (const x of s.categories) if (x.parentId && out.has(x.parentId) && !out.has(x.id)) { out.add(x.id); grew = true; } }
     return out;
   };
-  const today = () => new Date().toISOString().slice(0, 10);
+  /** Today in Tampa (YYYY-MM-DD): dates on this site are Tampa days, so UTC's would roll over at 7 pm here. */
+  const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  /** A deal counts only between its start and end days (inclusive). */
+  const dealLive = (d: Deal, day = today()) => d.startsOn <= day && (!d.endsOn || d.endsOn >= day);
+  const liveDealsOf = (profileId: string) => s.deals.filter((x) => x.profileId === profileId && dealLive(x));
   const fmtDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const liveSlot = (f: { endsOn?: string }) => !f.endsOn || f.endsOn >= today();
   const servicesOf = (pid: string) => s.services.filter((x) => x.profileId === pid);
@@ -161,7 +165,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
       rating: revs.length ? Math.round((revs.reduce((a, r) => a + r.stars, 0) / revs.length) * 10) / 10 : null,
       reviewCount: revs.length, recommendationCount: s.recommendations.filter((r) => r.profileId === p.id).length,
       distanceMi: Math.round(d * 10) / 10, access, featured: s.featured.some((f) => f.profileId === p.id && liveSlot(f)),
-      hasDeal: s.deals.some((x) => x.profileId === p.id), verified: p.verified, avatarUrl: p.avatarUrl, seed: p.seed,
+      hasDeal: liveDealsOf(p.id).length > 0, verified: p.verified, avatarUrl: p.avatarUrl, seed: p.seed,
       teaches: svcs.some((x) => x.kind === 'lesson'),
     };
   };
@@ -419,7 +423,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
       if (catIds && !svcs.some((x) => catIds.has(x.categoryId))) return false;
       if (q.availableOn && isBusy(p.id, q.availableOn)) return false;
       if (q.verified && !p.verified) return false;
-      if (q.hasDeal && !s.deals.some((x) => x.profileId === p.id)) return false;
+      if (q.hasDeal && !liveDealsOf(p.id).length) return false;
       // A budget is for what you came for: lessons only when looking for lessons.
       if (q.maxPriceCents && !svcs.some((x) => (q.lessons || x.kind !== 'lesson') && x.fromCents <= q.maxPriceCents!)) return false;
       if (q.areaSlug) { const a = s.areas.find((x) => x.slug === q.areaSlug); if (a && p.areaId !== a.id) return false; }
@@ -485,7 +489,8 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
   // ---------- profiles ----------
   const fullOf = (c: Context<{ Bindings: Env }>, p: ProfileRec): ProfileFull => ({
     ...card(c, p), about: p.about, services: servicesOf(p.id), travel: p.travel, portfolio: s.portfolio.filter((x) => x.profileId === p.id),
-    deals: s.deals.filter((x) => x.profileId === p.id), rentals: s.rentals.filter((x) => x.profileId === p.id),
+    // Owners see their ended and future deals too (to manage them); everyone else only the live ones.
+    deals: viewerAccount(c)?.id === p.ownerAccountId ? s.deals.filter((x) => x.profileId === p.id) : liveDealsOf(p.id), rentals: s.rentals.filter((x) => x.profileId === p.id),
     hasPassport: ownerHasPassport(p), cancelPolicy: cancelPolicy(p.cancelPolicy).code,
     classes: s.classes.filter((x) => x.profileId === p.id && x.status === 'open' && x.date >= today()).sort((x, y) => (x.date + x.startTime).localeCompare(y.date + y.startTime)).map(classOut),
   });
@@ -524,7 +529,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
     return c.json(s.featured.filter(liveSlot).filter((f) => !ids || ids.has(f.categoryId)).sort((a, b) => a.position - b.position)
       .map((f) => card(c, s.profiles.get(f.profileId)!)).filter((x) => x.access === 'local'));
   });
-  app.get('/api/deals', (c) => c.json(s.deals.map((d) => ({ deal: d, profile: card(c, s.profiles.get(d.profileId)!) })).filter((x) => x.profile.access === 'local')));
+  app.get('/api/deals', (c) => c.json(s.deals.filter((d) => dealLive(d)).map((d) => ({ deal: d, profile: card(c, s.profiles.get(d.profileId)!) })).filter((x) => x.profile.access === 'local')));
   // ---------- browsing by work, venue and word of mouth (the artist, nightlife and local front ends) ----------
   // Work pieces with a picture, from people the viewer can book; newest first, one profile at most twice in a row.
   // Comments on work pieces.
@@ -917,6 +922,8 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
     const choice = lesson ? 'none' : b.travelChoice ?? (dist > p.travel.freeRadiusMi ? p.travel.travelMode : 'none');
     const rentals = (lesson ? [] : b.rentalItemIds ?? []).map((id) => s.rentals.find((r) => r.id === id)).filter((r) => !!r).map((item) => ({ item, days: b.rentalDays ?? 1 }));
     const deal = b.dealId ? s.deals.find((d) => d.id === b.dealId && d.profileId === p.id) : undefined;
+    // A deal that has ended, hasn't started, or belongs to another service is refused, not silently dropped.
+    if (b.dealId && (!deal || !dealLive(deal) || (deal.serviceId && deal.serviceId !== svc.id))) return { error: 'deal_unavailable' as const };
     const trip = !lesson && b.bookTrip && choice === 'client_covers' ? tripFor(p, eventPoint) : null;
     // A pack is one lesson booking; only class seats can be more than one (bringing a friend).
     const quantity = lesson && !cls ? 1 : b.quantity;
@@ -930,7 +937,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
   app.post('/api/bookings/preview', async (c) => {
     const b = await body(c, BookingRequestSchema); if (b instanceof Response) return b;
     const r = priceFor(c, b, viewerAccount(c));
-    if ('error' in r) return c.json({ error: r.error }, r.error === 'outside_radius' ? 403 : r.error === 'class_required' ? 400 : 404);
+    if ('error' in r) return c.json({ error: r.error }, r.error === 'outside_radius' ? 403 : r.error === 'class_required' || r.error === 'deal_unavailable' ? 400 : 404);
     const left = r.cls ? seatsLeft(r.cls) : null;
     const me = viewerAccount(c);
     return c.json({ price: r.price, travelChoice: r.choice, distanceMi: Math.round(r.dist), trip: r.trip, requestKind: r.pkg ? 'package' : 'quote', dateBusy: r.cls ? false : isBusy(r.p.id, b.eventDate), seatsLeft: left,
@@ -981,7 +988,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const b = await body(c, BookingRequestSchema); if (b instanceof Response) return b;
     const r = priceFor(c, b, a);
-    if ('error' in r) return c.json({ error: r.error }, r.error === 'outside_radius' ? 403 : r.error === 'class_required' ? 400 : 404);
+    if ('error' in r) return c.json({ error: r.error }, r.error === 'outside_radius' ? 403 : r.error === 'class_required' || r.error === 'deal_unavailable' ? 400 : 404);
     if (r.p.ownerAccountId === a.id) return c.json({ error: 'own_profile' }, 400);
     if (r.cls) {
       if (activeSeat(r.cls.id, a.id)) return c.json({ error: 'already_in_class' }, 409);
