@@ -150,6 +150,8 @@ export interface ProfileFull extends ProfileCard {
   portfolio: PortfolioItem[];
   deals: Deal[];
   rentals: RentalItem[];
+  /** Paid gigs this pro cancelled in the last PRO_CANCEL_WINDOW_DAYS days. */
+  proCancels?: number;
   hasPassport: boolean;
   /** Gigs: the cancellation preset the pro picked. */
   cancelPolicy: CancelPolicyCode;
@@ -255,6 +257,23 @@ export interface Booking {
   kind?: ServiceKind;
   /** Gigs: the cancellation terms — those it was paid under, or the pro's current preset before paying. */
   cancelTerms?: CancelTerms | null;
+  /** When the client ticked the cancellation terms before paying, and which version of them. */
+  termsAgreed?: { at: string; version: string } | null;
+  /** An open request to cancel on other terms (paid gigs). */
+  cancelRequest?: CancelRequest | null;
+  /** Who ended a paid booking, and whether the other side agreed to the terms. */
+  cancelledBy?: 'client' | 'talent' | null;
+  cancelAgreed?: boolean;
+  cancelledAt?: string | null;
+}
+
+export interface CancelRequest {
+  by: 'client' | 'talent';
+  /** How much of the pro's price goes back to the client. The trip fee always goes back; our fee follows the usual rule. */
+  refundCents: Cents;
+  reason: string; at: string;
+  /** No answer by then counts as yes. */
+  answerBy: string;
 }
 
 // ---------- business tier ----------

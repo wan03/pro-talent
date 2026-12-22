@@ -44,7 +44,7 @@ async function busyServer() {
   const b = await (await call(`/api/bookings?${near}`, { method: 'POST', as: hirer, body: JSON.stringify({ providerHandle: dj.handle, serviceId: svc.id, packageId: svc.packages[0]!.id, eventDate: '2027-03-05', venueId: 'v-ritz' }) })).json() as { id: string };
   const owner = h.store.profiles.get(dj.id)!.ownerAccountId;
   await call(`/api/bookings/${b.id}/accept`, { method: 'POST', as: owner });
-  expect((await call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ card: '4242424242424242' }) })).status).toBe(200);
+  expect((await call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ agreeTerms: true, card: '4242424242424242' }) })).status).toBe(200);
   await call(`/api/me/profiles/${dj.handle}/payouts/bank`, { method: 'POST', as: owner, body: JSON.stringify({ routing: '110000000', account: '000123456789' }) });
   await call(`/api/bookings/${b.id}/complete`, { method: 'POST', as: owner });
   await call('/api/admin/money/clock', { method: 'POST', as: admin, body: JSON.stringify({ hours: 80 }) });

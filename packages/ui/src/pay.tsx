@@ -17,11 +17,14 @@ export function TestMoney({ children }: { children?: ComponentChildren }) {
   return <div class="test-money" role="note"><b>Test mode</b> · no real money moves{children ? <> · {children}</> : null}</div>;
 }
 
-export function PayDialog({ title, label, amountCents, pay, onPaid, onClose, children }: {
+export function PayDialog({ title, label, amountCents, pay, onPaid, onClose, children, agree }: {
   title: string; label: string; amountCents: number;
   pay: (card: string) => Promise<PayResponse>; onPaid: (r: PayResponse) => void; onClose: () => void;
   children?: ComponentChildren;
+  /** Terms the payer must tick before paying (a booking's cancellation terms). */
+  agree?: ComponentChildren;
 }) {
+  const [agreed, setAgreed] = useState(false);
   const mode = useLoad(get.paymentsMode, []);
   const [card, setCard] = useState('4242424242424242');
   const [busy, setBusy] = useState(false);
@@ -69,9 +72,10 @@ export function PayDialog({ title, label, amountCents, pay, onPaid, onClose, chi
             </fieldset>
             <p class="muted sm">Stripe's own test numbers, so they work the same in a Stripe sandbox. Never enter a real card here.</p>
           </>}
+      {agree && <label class="check agree"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.currentTarget.checked)} /> <span>{agree}</span></label>}
       {err && <p class="problem sm" role="alert">{err}</p>}
       <div class="row">
-        <button class="btn" disabled={busy || !m || m.livemode} onClick={() => run(() => pay(card))}>{busy ? 'Paying…' : `Pay ${exact(amountCents)}`}</button>
+        <button class="btn" disabled={busy || !m || m.livemode || (!!agree && !agreed)} onClick={() => run(() => pay(card))}>{busy ? 'Paying…' : `Pay ${exact(amountCents)}`}</button>
         <button class="btn ghost" onClick={onClose}>Not now</button>
       </div>
     </Modal>

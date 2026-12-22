@@ -139,7 +139,8 @@ export function BookingDetail({ id }: { id: string }) {
               : <>Paid. {b.providerName} is booked for {date(b.eventDate)}. We hold the money until the job is done.</>}</div>}
           {paying && b.price && !prov && b.status === 'accepted' && (
             <PayDialog title="Pay and confirm" label={`${b.packageName ?? 'Quote'} · ${b.providerName}, ${date(b.eventDate)}`} amountCents={b.price.totalCents}
-              pay={(card) => act.pay(b.id, card)} onClose={() => setPaying(false)}
+              pay={(card) => act.pay(b.id, card, true)} onClose={() => setPaying(false)}
+              agree={<>I agree to the <a href={href('/legal/cancellation')} target="_blank" rel="noopener">cancellation terms</a>{b.cancelTerms ? ` (${cancelPolicy(b.cancelTerms.code).name})` : ''}.</>}
               onPaid={() => { setPaying(false); setPaid(true); bk.reload(); moment(b.classId ? 'seat-paid' : 'paid', b.classId ? 'Paying for a class seat' : 'Paying for a booking'); }}>
               <p class="muted sm">We hold your payment until the job is done. {b.providerName} is paid after that, unless you report a problem.</p>
               {b.cancelTerms && <p class="muted sm"><b>{cancelPolicy(b.cancelTerms.code).name} cancellation.</b> {cancelTermsText(b.cancelTerms)}</p>}
@@ -154,9 +155,11 @@ export function BookingDetail({ id }: { id: string }) {
                   ? <p class="sm">{prov ? 'The student' : 'You'} get{prov ? 's' : ''} <b>{money(cancelling.refundCents, { exact: true })}</b> back for the {cancelling.lessons.total - cancelling.lessons.done - (cancelling.lateLesson ? 1 : 0)} {cancelling.lessons.total - cancelling.lessons.done - (cancelling.lateLesson ? 1 : 0) === 1 ? 'lesson' : 'lessons'} not given.
                       {cancelling.talentKeepsCents > 0 ? ` ${prov ? 'You keep' : `${b.providerName} keeps`} ${money(cancelling.talentKeepsCents, { exact: true })} for ${cancelling.lateLesson ? `lessons already given and the next one, which is less than ${24} hours away` : 'the lessons already given'}.` : ''}</p>
                   : <p class="sm">{prov ? 'The client' : 'You'} get{prov ? 's' : ''} <b>{money(cancelling.refundCents, { exact: true })}</b> back.{cancelling.talentKeepsCents > 0 ? ` ${prov ? 'You keep' : `${b.providerName} keeps`} ${money(cancelling.talentKeepsCents, { exact: true })} because it's within ${b.cancelTerms?.fullRefundDays ?? 7} days of the date.` : ''}{!prov && !REFUND_FEE_ON_CLIENT_CANCEL && b.price && b.price.platformFeeCents > 0 && cancelling.refundCents < b.price.totalCents ? ' The service fee is not refunded.' : ''}</p>}
+              {prov && !b.classId && <p class="muted sm">A pro cancelling a paid booking is counted on their profile for a year.</p>}
               <div class="row"><button class="btn" disabled={busy} onClick={async () => { await step('cancel'); setCancelling(null); moment('cancelled', 'Cancelling a booking'); }}>Cancel booking</button><button class="btn ghost" onClick={() => setCancelling(null)}>Keep it</button></div>
             </div>
           )}
+          {b.status === 'confirmed' && !L && !b.classId && b.price && <CancelRequestBox b={b} prov={prov} busy={busy} step={step} />}
           {problem !== null && b.money?.canReportProblem && (
             <form class="card decline-box" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(''); try { await act.problem(b.id, problem); setProblem(null); bk.reload(); } catch (x) { setErr(say(x)); } setBusy(false); }}>
               <b>What went wrong?</b>
@@ -329,3 +332,41 @@ export function ThreadView({ id, onSent }: { id: string; onSent?: () => void }) 
 }
 
 export const openBooking = (id: string) => go(`/bookings/${id}`);
+
+/** Paid gigs: ask to cancel on other terms, or answer the other side's request (48 hours; no answer counts as yes). */
+function CancelRequestBox({ b, prov, busy, step }: { b: Booking & { role: string }; prov: boolean; busy: boolean; step: (name: string, json?: unknown) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const r = b.cancelRequest;
+  const price = b.price!.providerCents;
+  if (r) {
+    const mine = (prov ? 'talent' : 'client') === r.by;
+    const who = r.by === 'talent' ? (prov ? 'You' : b.providerName) : (prov ? b.requesterName : 'You');
+    const by = new Date(r.answerBy);
+    return (
+      <div class="card cancel-request" role="region" aria-label="Request to cancel">
+        <b>{who} asked to cancel</b>
+        <p class="sm">{money(r.refundCents, { exact: true })} of {mine && !prov ? `${b.providerName}'s` : prov ? 'your' : 'the'} price back to {prov ? 'the client' : 'you'}{b.price!.tripCents > 0 ? ', and the trip fee' : ''}. “{r.reason}”</p>
+        <p class="muted sm">{mine ? 'Waiting for an answer' : 'Answer'} by {by.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. No answer counts as yes.{r.by === 'talent' ? ' It counts as a cancellation by the pro.' : ''}</p>
+        <div class="row">
+          {mine
+            ? <button class="btn ghost" disabled={busy} onClick={() => step('cancel-request/withdraw')}>Take it back</button>
+            : <><button class="btn" disabled={busy} onClick={() => step('cancel-request/accept')}>Agree and cancel</button><button class="btn ghost" disabled={busy} onClick={() => step('cancel-request/decline')}>Say no</button></>}
+        </div>
+      </div>
+    );
+  }
+  if (!open) return <p class="sm"><button type="button" class="link" onClick={() => setOpen(true)}>Ask to cancel on other terms</button></p>;
+  return (
+    <form class="card cancel-request" onSubmit={async (e) => { e.preventDefault(); await step('cancel-request', { refundCents: Math.round(Number(amount) * 100), reason }); setOpen(false); }}>
+      <b>Ask to cancel on other terms</b>
+      <p class="muted sm">Agree on how much of the {money(price, { exact: true })} price goes back. {prov ? 'The client' : b.providerName} has 48 hours to answer; no answer counts as yes.{prov ? ' It counts as a cancellation by you.' : ' The service fee is not refunded.'}</p>
+      <label class="field"><span>Back to the client ($)</span>
+        <input class="input sm" inputMode="decimal" required value={amount} onInput={(e) => setAmount(e.currentTarget.value.replace(/[^\d.]/g, ''))} /></label>
+      <label class="field"><span>Why</span>
+        <textarea class="input" rows={2} required maxLength={500} value={reason} onInput={(e) => setReason(e.currentTarget.value)} /></label>
+      <div class="row"><button class="btn" disabled={busy}>Send request</button><button type="button" class="btn ghost" onClick={() => setOpen(false)}>Never mind</button></div>
+    </form>
+  );
+}

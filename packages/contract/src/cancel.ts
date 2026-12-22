@@ -21,6 +21,12 @@ export const CANCEL_POLICIES: Record<CancelPolicyCode, CancelPolicy> = {
 };
 /** After the pro marks a job done, the client has this long to report a problem before the pro is paid. */
 export const RELEASE_HOURS = 72;
+/** A request to cancel on other terms: the other side has this long to answer; no answer counts as yes. */
+export const CANCEL_ANSWER_HOURS = 48;
+/** Pro cancellations of paid gigs in this many days are shown on their profile. */
+export const PRO_CANCEL_WINDOW_DAYS = 365;
+/** Which version of the cancellation page a client agreed to (bump when its terms change). */
+export const CANCEL_TERMS_VERSION = '2026-12-22';
 /** Lessons: a student cancelling within this many hours of the next lesson pays for that lesson. */
 export const LESSON_CANCEL_HOURS = 24;
 

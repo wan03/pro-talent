@@ -3,14 +3,15 @@ import { type Context } from 'hono';
 import {
   BookingRequestSchema, QuoteSchema, ReviewSchema, distanceMi, priceBooking, type Point, type TravelOffer,
   PaySchema, dollars, ClassNewSchema, NextLessonSchema, type LessonClassMine, type LessonProgress, REFUND_FEE_ON_CLIENT_CANCEL,
+  CancelRequestSchema, CANCEL_ANSWER_HOURS, CANCEL_TERMS_VERSION,
 } from '@tt/contract';
-import { MoneyError, RELEASE_HOURS, type CancelRule, type PaymentRec } from '@tt/payments';
+import { MoneyError, RELEASE_HOURS, type CancelRule, type PaymentRec, type Split } from '@tt/payments';
 import type { z } from 'zod';
 import { nextId, type Account, type BookingRec, type ClassRec, type ProfileRec } from '../store.ts';
 import { type App, type Ctx, type Env } from '../context.ts';
 
 export function register(app: App, ctx: Ctx) {
-  const { s, tables, money, viewerAccount, viewerPoint, hasPassport, cityCenter, accessOf, today, dealLive, fmtDay, card,
+  const { s, tables, money, clock, viewerAccount, viewerPoint, hasPassport, cityCenter, accessOf, today, dealLive, fmtDay, card,
     byHandle, body, needAccount, owned, isBusy, termsOf, bookingOut, bookingFor, notify, sysMsg, myBooking, methodOf, moneyFail,
     paymentResult, confirmPaid, seatHolders, seatsLeft, classOut } = ctx;
   // ---------- pricing and bookings ----------
@@ -164,6 +165,7 @@ export function register(app: App, ctx: Ctx) {
     const rec0 = money.paymentFor('booking', m.b.id);
     const r = await money.cancelBooking(m.b.id, by, m.b.eventDate, m.b.lessons && rec0 ? lessonSplit(m.b, rec0, by) : ruleOf(m.b));
     m.b.status = 'cancelled';
+    Object.assign(m.b, { cancelledBy: by, cancelledAt: new Date(clock()).toISOString(), cancelRequest: null });
     const back = r ? r.refund.talentCents + r.refund.revenueCents + r.refund.tripCents : 0;
     const prov = s.profiles.get(m.b.providerProfileId)!;
     sysMsg(m.b.threadId, `Cancelled by ${by === 'talent' ? prov.name : m.a.displayName}. ${dollars(back)} back to the client${r?.talentKeeps ? `; ${prov.name} keeps ${dollars(r.talentKeeps)}` : ''}.`);
@@ -183,6 +185,62 @@ export function register(app: App, ctx: Ctx) {
     const late = !!m.b.lessons && by === 'client' && r.talentCents < money.payoutsFor(m.b.id).filter((x) => x.status === 'waiting_for_job').reduce((a, x) => a + x.amountCents, 0);
     return c.json({ refundCents: back, talentKeepsCents: rec.split.talentCents - rec.refunded.talentCents - r.talentCents, paid: true, lessons: m.b.lessons ?? null, lateLesson: late });
   });
+  // ---------- asking to cancel on other terms (paid gigs) ----------
+  // Either side may propose how much of the pro's price goes back; the other has CANCEL_ANSWER_HOURS to say yes or
+  // no, and no answer counts as yes. The trip fee always goes back; our fee follows the usual rule (kept when the
+  // client asked, back when the pro asked). A pro who asks counts as a pro cancellation.
+  const left = (rec: PaymentRec) => money.remaining(rec);
+  const agreedSplit = (rec: PaymentRec, by: 'client' | 'talent', refundCents: number): Split => {
+    const l = left(rec);
+    return { talentCents: Math.min(refundCents, l.talentCents), tripCents: l.tripCents, revenueCents: by === 'talent' || REFUND_FEE_ON_CLIENT_CANCEL ? l.revenueCents : 0 };
+  };
+  const canAsk = (b: BookingRec) => b.status === 'confirmed' && !b.lessons && !b.classId;
+  const settleRequest = async (b: BookingRec, how: 'accepted' | 'no_answer') => {
+    const req = b.cancelRequest!; const rec = money.paymentFor('booking', b.id);
+    const r = rec ? await money.cancelBooking(b.id, req.by, b.eventDate, agreedSplit(rec, req.by, req.refundCents)) : null;
+    Object.assign(b, { status: 'cancelled', cancelledBy: req.by, cancelAgreed: true, cancelledAt: new Date(clock()).toISOString(), cancelRequest: null });
+    const back = r ? r.refund.talentCents + r.refund.revenueCents + r.refund.tripCents : 0;
+    const prov = s.profiles.get(b.providerProfileId)!;
+    const why = how === 'no_answer' ? `No answer in ${CANCEL_ANSWER_HOURS} hours, so the request went through.` : 'The cancellation was agreed.';
+    sysMsg(b.threadId, `${why} ${dollars(back)} back to the client${r?.talentKeeps ? `; ${prov.name} keeps ${dollars(r.talentKeeps)}` : ''}.`);
+    for (const who of [b.requesterAccountId, prov.ownerAccountId]) notify(who, null, 'booking', `Booking for ${fmtDay(b.eventDate)} cancelled. ${why} ${dollars(back)} goes back to the client.`, `/bookings/${b.id}`);
+  };
+  ctx.ticks.push(async () => {
+    const now = new Date(clock()).toISOString();
+    for (const b of s.bookings.values()) if (b.cancelRequest && b.status === 'confirmed' && b.cancelRequest.answerBy <= now) await settleRequest(b, 'no_answer');
+  });
+  app.post('/api/bookings/:id/cancel-request', async (c) => {
+    const m = myBooking(c, c.req.param('id') ?? ''); if (!m) return c.json({ error: 'not_found' }, 404);
+    if (!canAsk(m.b)) return c.json({ error: 'bad_state', message: 'Only a paid gig can be cancelled on other terms.' }, 409);
+    if (m.b.cancelRequest) return c.json({ error: 'request_open', message: 'A request to cancel is already waiting for an answer.' }, 409);
+    const b = await body(c, CancelRequestSchema); if (b instanceof Response) return b;
+    const rec = money.paymentFor('booking', m.b.id); if (!rec) return c.json({ error: 'bad_state' }, 409);
+    if (b.refundCents > left(rec).talentCents) return c.json({ error: 'too_much', message: `At most ${dollars(left(rec).talentCents)} of the price can go back.` }, 400);
+    const by = m.role === 'provider' ? 'talent' : 'client';
+    const at = new Date(clock());
+    m.b.cancelRequest = { by, refundCents: b.refundCents, reason: b.reason, at: at.toISOString(), answerBy: new Date(at.getTime() + CANCEL_ANSWER_HOURS * 3600e3).toISOString() };
+    const prov = s.profiles.get(m.b.providerProfileId)!;
+    const who = by === 'talent' ? prov.name : m.a.displayName;
+    sysMsg(m.b.threadId, `${who} asked to cancel: ${dollars(b.refundCents)} of the price back to the client. "${b.reason}"`);
+    notify(by === 'talent' ? m.b.requesterAccountId : prov.ownerAccountId, m.a.id, 'booking', `${who} asked to cancel ${fmtDay(m.b.eventDate)}, with ${dollars(b.refundCents)} of the price back. Answer within ${CANCEL_ANSWER_HOURS} hours; no answer counts as yes.`, `/bookings/${m.b.id}`);
+    return c.json(bookingFor(m.b, m.role));
+  });
+  const answer = (verb: 'accept' | 'decline' | 'withdraw') => app.post(`/api/bookings/:id/cancel-request/${verb}`, async (c) => {
+    const m = myBooking(c, c.req.param('id') ?? ''); if (!m) return c.json({ error: 'not_found' }, 404);
+    const req = m.b.cancelRequest; if (!req || m.b.status !== 'confirmed') return c.json({ error: 'no_request' }, 409);
+    const mine = (m.role === 'provider' ? 'talent' : 'client') === req.by;
+    if (verb === 'withdraw' ? !mine : mine) return c.json({ error: 'not_allowed' }, 403);
+    const prov = s.profiles.get(m.b.providerProfileId)!;
+    if (verb === 'accept') { await settleRequest(m.b, 'accepted'); return c.json(bookingFor(m.b, m.role)); }
+    m.b.cancelRequest = null;
+    const who = m.role === 'provider' ? prov.name : m.a.displayName;
+    const text = verb === 'decline' ? `${who} said no to cancelling. The booking stands.` : `${who} took back the request to cancel. The booking stands.`;
+    sysMsg(m.b.threadId, text);
+    notify(m.role === 'provider' ? m.b.requesterAccountId : prov.ownerAccountId, m.a.id, 'booking', `${text} (${fmtDay(m.b.eventDate)})`, `/bookings/${m.b.id}`);
+    return c.json(bookingFor(m.b, m.role));
+  });
+  answer('accept'); answer('decline'); answer('withdraw');
+
   app.post('/api/bookings/:id/pay', async (c) => {
     const m = myBooking(c, c.req.param('id') ?? '');
     if (!m) return c.json({ error: 'not_found' }, 404);
@@ -192,8 +250,10 @@ export function register(app: App, ctx: Ctx) {
     const cls = m.b.classId ? s.classes.find((x) => x.id === m.b.classId) : undefined;
     if (cls && (cls.status !== 'open' || seatsLeft(cls) < m.b.quantity)) return c.json({ error: cls.status === 'open' ? 'class_full' : 'class_closed' }, 409);
     const b = await body(c, PaySchema); if (b instanceof Response) return b;
+    if (b.agreeTerms !== true) return c.json({ error: 'terms_not_agreed', message: 'Tick the box to agree to the cancellation terms before paying.' }, 400);
     const method = methodOf(b); if (method instanceof Response) return method;
     const prov = s.profiles.get(m.b.providerProfileId)!;
+    m.b.termsAgreed = { at: new Date().toISOString(), version: CANCEL_TERMS_VERSION };
     const svc = s.services.find((x) => x.id === m.b.serviceId);
     // The booking keeps the cancellation terms the client saw when paying, whatever the pro picks later.
     if (svc?.kind !== 'lesson') m.b.cancelTerms = termsOf(prov);

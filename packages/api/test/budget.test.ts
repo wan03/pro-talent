@@ -61,7 +61,7 @@ describe('a busy day fits the free plan', () => {
       const b = (await r.json()) as { id: string; threadId: string };
       const owner = h.store.profiles.get(dj.id)!.ownerAccountId;
       await call(`/api/bookings/${b.id}/accept`, { method: 'POST', as: owner });
-      await call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ card: '4242424242424242' }) });
+      await call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ agreeTerms: true, card: '4242424242424242' }) });
       for (let m = 0; m < 6; m++) {
         await call(`/api/threads/${b.threadId}/messages`, { method: 'POST', as: m % 2 ? owner : hirer, body: JSON.stringify({ body: `Message ${m} about the night` }) });
         await call(`/api/threads/${b.threadId}`, { as: m % 2 ? hirer : owner });

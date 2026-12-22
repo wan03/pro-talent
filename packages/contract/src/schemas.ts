@@ -38,7 +38,9 @@ export const ApplicationSchema = z.object({ profileId: z.string(), message: z.st
 /** How to pay: a test card number (test mode only) or a processor's token from its own card form. */
 const method = { card: z.string().regex(/^\d{16}$/).optional(), token: z.string().min(1).max(200).optional() };
 const oneMethod = (x: { card?: string; token?: string }) => !!x.card !== !!x.token;
-export const PaySchema = z.object(method).refine(oneMethod, 'Give a card or a token');
+/** agreeTerms: the client ticked the cancellation terms (required; checked by the route so it can say why). */
+export const PaySchema = z.object({ ...method, agreeTerms: z.boolean().optional() }).refine(oneMethod, 'Give a card or a token');
+export const CancelRequestSchema = z.object({ refundCents: z.number().int().min(0), reason: z.string().trim().min(1).max(500) });
 export const SubscribeSchema = z.object({ plan: z.enum(['passport', 'business']), ...method }).refine(oneMethod, 'Give a card or a token');
 export const TrackSchema = z.object({
   frontend: z.enum(FRONTENDS), sessionId: z.string().min(8).max(64), name: z.enum(FUNNEL),

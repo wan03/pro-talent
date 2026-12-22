@@ -43,6 +43,7 @@ function Header({ p }: { p: ProfileFull | ProfilePreview }) {
           <Stars rating={p.rating} count={p.reviewCount} />
           {p.recommendationCount > 0 && <span>{p.recommendationCount} recommendation{p.recommendationCount === 1 ? '' : 's'}</span>}
           <Distance p={p} />
+          {'proCancels' in p && (p.proCancels ?? 0) > 0 && <span class="warn-text">Cancelled {p.proCancels} paid {p.proCancels === 1 ? 'booking' : 'bookings'} in the last year</span>}
           {p.categoryIds.map((id) => <a class="chip" href={href('/search', { category: s.cat(id)?.slug })}>{s.cat(id)?.name}</a>)}
         </div>
         {p.seed && <div class="seed-note">Sample profile for the prototype. This person is fictional.</div>}

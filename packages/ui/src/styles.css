@@ -649,3 +649,7 @@ a.pay-row:hover { border-color: var(--brand); text-decoration: none; }
 .delete-box { border: 1px solid var(--bad); border-radius: 12px; padding: 16px; margin-top: 8px; }
 .delete-box h3 { margin-top: 0; }
 .change-email { margin: 8px 0 16px; max-width: 420px; }
+.cancel-request { margin-top: 12px; display: grid; gap: 8px; }
+.check.agree { margin: 12px 0 4px; align-items: flex-start; }
+.warn-text { color: var(--warn); }
+.check.agree a { text-decoration: underline; }

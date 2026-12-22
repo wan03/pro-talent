@@ -34,6 +34,7 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
     ctx.envNow.current = c.env; // before the money tick: payouts and chargebacks it settles send email too
     await money.tick(fake.due());
     ctx.sendReminders();
+    for (const t of ctx.ticks) await t();
     await next();
     await ctx.flushMail(); // the emails this request caused go out before it answers
   });

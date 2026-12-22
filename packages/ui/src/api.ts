@@ -76,7 +76,7 @@ function sayText(e: unknown): string {
   if (paused) return `The site is paused for today and back at ${backAt(paused)}. Nothing you did is lost.`;
   const told = (e.data as { message?: string } | undefined)?.message;
   // Sign-in: the server's own words (they carry how long to wait).
-  if (told && ['wrong_code', 'code_locked', 'too_soon', 'needs_signup', 'bad_image', 'mail_failed', 'bad_link', 'same_email', 'email_taken', 'cannot_delete_yet', 'team_account'].includes(e.code)) return told;
+  if (told && ['wrong_code', 'code_locked', 'too_soon', 'needs_signup', 'bad_image', 'mail_failed', 'bad_link', 'same_email', 'email_taken', 'cannot_delete_yet', 'team_account', 'terms_not_agreed', 'too_much', 'request_open'].includes(e.code)) return told;
   if (told && e.code === 'too_many' && e.status === 429) return told;
   if (e.code === 'payment_failed') return `${told ?? 'The payment did not go through.'} Nothing was charged. Try another card.`;
   return ({
@@ -264,7 +264,7 @@ export const act = {
   apply: (postId: string, profileId: string, message: string) => api(`/feed/${postId}/apply`, { method: 'POST', json: { profileId, message } }),
   subscribe: (plan: 'passport' | 'business', card: string) => api<PayResponse & { plans: string[] }>('/subscriptions', { method: 'POST', json: { plan, card } }),
   unsubscribe: (plan: string) => api<{ plans: string[]; endsOn: string | null }>(`/subscriptions/${plan}`, { method: 'DELETE' }),
-  pay: (bookingId: string, card: string) => api<PayResponse>(`/bookings/${bookingId}/pay`, { method: 'POST', json: { card } }),
+  pay: (bookingId: string, card: string, agreeTerms: boolean) => api<PayResponse>(`/bookings/${bookingId}/pay`, { method: 'POST', json: { card, agreeTerms } }),
   bankCheck: (paymentId: string, approve: boolean) => api<PayResponse>(`/payments/${paymentId}/bank-check`, { method: 'POST', json: { approve } }),
   nextLesson: (bookingId: string, date: string, startTime?: string) => api<Booking>(`/bookings/${bookingId}/next-lesson`, { method: 'POST', json: { date, startTime } }),
   addClass: (h: string, b: { serviceId: string; packageId: string; date: string; startTime: string; place: string }) => api<LessonClassMine[]>(`${me(h)}/classes`, { method: 'POST', json: b }),

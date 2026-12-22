@@ -57,7 +57,7 @@ describe('your data', () => {
     const t = setup();
     const bk = await t.book('2027-08-17');
     await t.post(`/api/bookings/${bk.id}/accept`, t.pro.id);
-    await t.post(`/api/bookings/${bk.id}/pay`, t.client.id, { card: '4242424242424242' });
+    await t.post(`/api/bookings/${bk.id}/pay`, t.client.id, { agreeTerms: true, card: '4242424242424242' });
     const r = await t.post('/api/me/delete', t.client.id, { confirm: 'DELETE' });
     expect(r.status).toBe(409);
     expect((await r.json() as { message: string }).message).toMatch(/1 paid booking is still open/);

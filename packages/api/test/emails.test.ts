@@ -34,7 +34,7 @@ describe('emails', () => {
     await t.post(`/api/bookings/${bk.id}/accept`, t.pro.id);
     expect((await t.inbox('client@example.com'))[0]!.subject).toMatch(/accepted your booking/);
     expect((await t.inbox('client@example.com'))[0]!.body).toContain(`https://tt.example.com/#/bookings/${bk.id}`);
-    await t.post(`/api/bookings/${bk.id}/pay`, t.client.id, { card: '4242424242424242' });
+    await t.post(`/api/bookings/${bk.id}/pay`, t.client.id, { agreeTerms: true, card: '4242424242424242' });
     const receipt = (await t.inbox('client@example.com')).find((m) => m.subject.startsWith('Receipt:'))!;
     expect(receipt.subject).toBe(`Receipt: ${t.prof.name}, May 20`);
     expect(receipt.body).toMatch(/Service fee \(10%\): \$/);
@@ -59,7 +59,7 @@ describe('emails', () => {
     const t = setup();
     const bk = await (await t.post(`/api/bookings?${near}`, t.client.id, { providerHandle: t.prof.handle, serviceId: t.svc.id, packageId: t.svc.packages[0]!.id, eventDate: '2027-05-20', startTime: '18:30', venueId: 'v-ritz' })).json() as { id: string };
     await t.post(`/api/bookings/${bk.id}/accept`, t.pro.id);
-    await t.post(`/api/bookings/${bk.id}/pay`, t.client.id, { card: '4242424242424242' });
+    await t.post(`/api/bookings/${bk.id}/pay`, t.client.id, { agreeTerms: true, card: '4242424242424242' });
     vi.setSystemTime(new Date('2027-05-19T13:00:00Z')); // 9 am in Tampa, the day before
     await t.call('/api/meta');
     vi.setSystemTime(new Date('2027-05-19T14:00:00Z'));

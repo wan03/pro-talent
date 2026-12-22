@@ -5,7 +5,7 @@ import { getCookie } from 'hono/cookie';
 import {
   DEFAULT_RADIUS_MI, TAMPA, accessFor, parsePoint, type Booking, type Point, type ProfileCard, type ProfileFull,
   type ViewerSource, type FeaturedOption, type NotificationKind, type FunnelRow, FEATURED_SLOTS_PER_CATEGORY,
-  FEATURED_WEEK_CENTS, dollars, type LessonClass, cancelPolicy, type CancelTerms, type Deal, type BookingMoney, type PaymentView,
+  FEATURED_WEEK_CENTS, dollars, type LessonClass, cancelPolicy, PRO_CANCEL_WINDOW_DAYS, type CancelTerms, type Deal, type BookingMoney, type PaymentView,
   type PayoutView, type Plan, distanceMi, ProfileDraftSchema, cancelTermsText,
 } from '@tt/contract';
 import {
@@ -162,11 +162,18 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   };
 
   // ---------- profiles ----------
+  /** Paid gigs this pro cancelled in the last year (shown on their profile, as the cancellation page promises). */
+  const proCancels = (profileId: string) => {
+    const since = new Date(clock() - PRO_CANCEL_WINDOW_DAYS * 864e5).toISOString();
+    return [...s.bookings.values()].filter((b) => b.providerProfileId === profileId && b.cancelledBy === 'talent' && (b.cancelledAt ?? '') >= since).length;
+  };
+  /** Work that runs on each request, before it is handled (time-based steps: no cron on the free plan). */
+  const ticks: (() => Promise<void> | void)[] = [];
   const fullOf = (c: Context<{ Bindings: Env }>, p: ProfileRec): ProfileFull => ({
     ...card(c, p), about: p.about, services: servicesOf(p.id), travel: p.travel, portfolio: s.portfolio.filter((x) => x.profileId === p.id),
     // Owners see their ended and future deals too (to manage them); everyone else only the live ones.
     deals: viewerAccount(c)?.id === p.ownerAccountId ? s.deals.filter((x) => x.profileId === p.id) : liveDealsOf(p.id), rentals: s.rentals.filter((x) => x.profileId === p.id),
-    hasPassport: ownerHasPassport(p), cancelPolicy: cancelPolicy(p.cancelPolicy).code,
+    hasPassport: ownerHasPassport(p), cancelPolicy: cancelPolicy(p.cancelPolicy).code, proCancels: proCancels(p.id),
     classes: s.classes.filter((x) => x.profileId === p.id && x.status === 'open' && x.date >= today()).sort((x, y) => (x.date + x.startTime).localeCompare(y.date + y.startTime)).map(classOut),
   });
 
@@ -412,7 +419,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   };
 
   return {
-    nearestCity, createProfile, envNow, TOPIC_WORDS, flushMail, sendReminders, mailTo, siteUrl,
+    nearestCity, createProfile, envNow, TOPIC_WORDS, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
     feedbackStore, onReset, given, health, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
     fmtDay, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,

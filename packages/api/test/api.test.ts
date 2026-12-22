@@ -119,7 +119,7 @@ describe('API', () => {
     expect((await call(`/api/bookings/${b.id}/accept`, { method: 'POST', as: hirer })).status).toBe(403);
     expect((await call(`/api/bookings/${b.id}/accept`, { method: 'POST', as: owner })).status).toBe(200);
     expect((await call(`/api/bookings/${b.id}/review`, { method: 'POST', as: hirer, body: JSON.stringify({ stars: 5, body: 'x' }) })).status).toBe(409);
-    expect((await call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ card: '4242424242424242' }) })).status).toBe(200);
+    expect((await call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ agreeTerms: true, card: '4242424242424242' }) })).status).toBe(200);
     expect((await call(`/api/bookings/${b.id}/complete`, { method: 'POST', as: owner })).status).toBe(200);
     expect((await call(`/api/bookings/${b.id}/review`, { method: 'POST', as: hirer, body: JSON.stringify({ stars: 5, body: 'Packed floor.' }) })).status).toBe(201);
     const msgs = await (await call(`/api/threads/${store.bookings.get(b.id)!.threadId}/messages`, { as: hirer })).json() as unknown[];
@@ -676,7 +676,7 @@ describe('payments (fake processor)', () => {
     const b = await (await call(`/api/bookings?${near(TAMPA)}`, { method: 'POST', body: JSON.stringify(req), as: hirer })).json() as { id: string; price: { totalCents: number; providerCents: number } };
     const owner = store.profiles.get(dj.id)!.ownerAccountId;
     await call(`/api/bookings/${b.id}/accept`, { method: 'POST', as: owner });
-    const pay = (c: string) => call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ card: c }) });
+    const pay = (c: string) => call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ agreeTerms: true, card: c }) });
     if (card) expect((await pay(card)).status).toBe(200);
     const get = async (as = hirer) => (await (await call(`/api/bookings/${b.id}`, { as })).json()) as { status: string; money: { payment: { status: string; card: unknown } | null; payout: { status: string; amountCents: number } | null; canReportProblem: boolean } | null };
     const clock = async (hours: number) => (await (await call('/api/admin/money/clock', { method: 'POST', as: admin, body: JSON.stringify({ hours }) })).json()) as { reconcile: { matches: boolean }; disputes: { id: string; status: string }[] };
@@ -707,7 +707,7 @@ describe('payments (fake processor)', () => {
   it('only listed test cards, never a token, on the fake processor', async () => {
     const { pay, call, b, hirer } = await booked();
     expect((await pay('4111111111111111')).status).toBe(400);
-    expect((await call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ token: 'pm_123' }) })).status).toBe(400);
+    expect((await call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ agreeTerms: true, token: 'pm_123' }) })).status).toBe(400);
     const mode = await (await call('/api/payments/mode')).json() as { livemode: boolean; testCards: unknown[] };
     expect(mode.livemode).toBe(false); expect(mode.testCards).toHaveLength(6);
   });
@@ -853,7 +853,7 @@ describe('lessons', () => {
     expect(b).toMatchObject({ status: 'requested', lessons: { total: 5 } });
     expect(b.price.providerCents).toBe(pack.priceCents); // a pack is one booking, quantity ignored
     await call(`/api/bookings/${b.id}/accept`, { method: 'POST', as: owner });
-    expect((await call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ card: OK }) })).status).toBe(200);
+    expect((await call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ agreeTerms: true, card: OK }) })).status).toBe(200);
     await call(`/api/me/profiles/${p.handle}/payouts/bank`, { method: 'POST', as: owner, body: JSON.stringify({ routing: '110000000', account: '000123456789' }) });
     expect((await call(`/api/bookings/${b.id}/complete`, { method: 'POST', as: owner })).status).toBe(200);
     let g = await get(b.id);
@@ -878,7 +878,7 @@ describe('lessons', () => {
     const pack = svc.packages.find((x) => x.lesson?.type === 'pack')!;
     const b = await (await book({ packageId: pack.id, eventDate: '2027-04-01' })).json() as { id: string; price: { providerCents: number; platformFeeCents: number } };
     await call(`/api/bookings/${b.id}/accept`, { method: 'POST', as: owner });
-    await call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ card: OK }) });
+    await call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ agreeTerms: true, card: OK }) });
     await call(`/api/bookings/${b.id}/complete`, { method: 'POST', as: owner });
     await call(`/api/bookings/${b.id}/next-lesson`, { method: 'POST', as: owner, body: JSON.stringify({ date: '2027-04-08' }) });
     const pv = await (await call(`/api/bookings/${b.id}/cancel-preview`, { as: hirer })).json() as { refundCents: number; talentKeepsCents: number; lateLesson: boolean };
@@ -899,11 +899,11 @@ describe('lessons', () => {
     const seat = await (await book({ classId: cls.id })).json() as { id: string; status: string; eventDate: string };
     expect(seat).toMatchObject({ status: 'accepted', eventDate: cls.date });
     expect((await book({ classId: cls.id })).status).toBe(409); // one seat booking each
-    expect((await call(`/api/bookings/${seat.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ card: OK }) })).status).toBe(200);
+    expect((await call(`/api/bookings/${seat.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ agreeTerms: true, card: OK }) })).status).toBe(200);
     // Someone else takes the rest of the seats with friends; then the class is full.
     const other = demo('Business');
     const rest = await (await book({ classId: cls.id, quantity: cls.seats - 1 }, other)).json() as { id: string };
-    await call(`/api/bookings/${rest.id}/pay`, { method: 'POST', as: other, body: JSON.stringify({ card: OK }) });
+    await call(`/api/bookings/${rest.id}/pay`, { method: 'POST', as: other, body: JSON.stringify({ agreeTerms: true, card: OK }) });
     const third = [...store.accounts.values()].find((a) => a.displayName.includes('in Miami'))!.id;
     expect((await book({ classId: cls.id }, third)).status).toBe(409);
     const mine = await (await call(`/api/me/profiles/${p.handle}/classes`, { as: owner })).json() as { id: string; seatsTaken: number; students: unknown[] }[];
@@ -920,7 +920,7 @@ describe('lessons', () => {
     const group = svc.packages.find((x) => x.lesson?.type === 'group')!;
     const cls = p.classes.find((x) => x.packageId === group.id)!;
     const seat = await (await book({ classId: cls.id })).json() as { id: string; price: { totalCents: number } };
-    await call(`/api/bookings/${seat.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ card: OK }) });
+    await call(`/api/bookings/${seat.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ agreeTerms: true, card: OK }) });
     expect((await call(`/api/me/classes/${cls.id}/cancel`, { method: 'POST', as: hirer })).status).toBe(403);
     expect((await call(`/api/me/classes/${cls.id}/cancel`, { method: 'POST', as: owner })).status).toBe(200);
     const me = await (await call('/api/me/money', { as: hirer })).json() as { payments: { refundedCents: number; amountCents: number }[] };
@@ -1095,7 +1095,7 @@ describe("ownership: nobody can act on another person's things", () => {
     const pkgSvc = store.services.find((x) => x.profileId === victim.id && x.packages.length && x.kind !== 'lesson')!;
     const bk = await (await call(`/api/bookings?${near(TAMPA)}`, { method: 'POST', as: hirer, body: JSON.stringify({ providerHandle: dj, serviceId: pkgSvc.id, packageId: pkgSvc.packages[0]!.id, eventDate: '2027-05-12', venueId: 'v-ritz' }) })).json() as { id: string };
     await call(`/api/bookings/${bk.id}/accept`, { method: 'POST', as: V });
-    const pay = await (await call(`/api/bookings/${bk.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ card: '4000002500003155' }) })).json() as { payment: { id: string; status: string } };
+    const pay = await (await call(`/api/bookings/${bk.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ agreeTerms: true, card: '4000002500003155' }) })).json() as { payment: { id: string; status: string } };
     expect(pay.payment.status).toBe('needs_bank_check');
 
     const B = booking.id;
@@ -1122,7 +1122,7 @@ describe("ownership: nobody can act on another person's things", () => {
       ['POST', `/api/me/profiles/${dj}/payouts/bank`, { routing: '110000000', account: '000123456789' }],
       ['GET', `/api/me/profiles/${dj}/payouts`],
       ['DELETE', `/api/comments/${cmt.id}`],
-      ...(['accept', 'decline', 'accept-quote', 'confirm', 'complete', 'cancel', 'pay', 'quote', 'review', 'next-lesson', 'problem'] as const)
+      ...(['accept', 'decline', 'accept-quote', 'confirm', 'complete', 'cancel', 'pay', 'quote', 'review', 'next-lesson', 'problem', 'cancel-request', 'cancel-request/accept', 'cancel-request/decline', 'cancel-request/withdraw'] as const)
         .map((s): [string, string, unknown] => ['POST', `/api/bookings/${B}/${s}`, {}]),
       ['GET', `/api/bookings/${B}`],
       ['GET', `/api/bookings/${B}/cancel-preview`],
