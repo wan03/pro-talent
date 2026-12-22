@@ -6,7 +6,7 @@ import {
   DEFAULT_RADIUS_MI, TAMPA, accessFor, parsePoint, type Booking, type Point, type ProfileCard, type ProfileFull,
   type ViewerSource, type FeaturedOption, type NotificationKind, type FunnelRow, FEATURED_SLOTS_PER_CATEGORY,
   FEATURED_WEEK_CENTS, dollars, type LessonClass, cancelPolicy, type CancelTerms, type Deal, type BookingMoney, type PaymentView,
-  type PayoutView, type Plan, distanceMi, ProfileDraftSchema,
+  type PayoutView, type Plan, distanceMi, ProfileDraftSchema, cancelTermsText,
 } from '@tt/contract';
 import {
   FakeProcessor, Money, MoneyError, FakeError, RELEASE_HOURS, type MethodInput, type MoneyNotice, type PaymentRec,
@@ -16,6 +16,7 @@ import type { z } from 'zod';
 import { nextId, type Account, type BookingRec, type ClassRec, type EventRow, type ProfileRec, type Store } from './store.ts';
 import { MemoryTables, type Tables } from './db/tables.ts';
 import { MemoryFeedbackStore, type FeedbackStore } from './feedback.ts';
+import { mailerFor, noticeMail, simpleMail, type Mail } from './mail.ts';
 
 export interface Env {
   LOCAL_RADIUS_MI?: string;
@@ -33,6 +34,8 @@ export interface Env {
   /** Secrets for the email services; either one works alone, both back each other up. */
   RESEND_API_KEY?: string;
   BREVO_API_KEY?: string;
+  /** The site's address, for links in emails (e.g. https://example.com). */
+  PUBLIC_URL?: string;
   /** Comma-separated emails that are team accounts when they sign in. A secret, never in the repo. */
   TEAM_EMAILS?: string;
 }
@@ -233,9 +236,29 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   };
   const bookingFor = (b: BookingRec, role: 'requester' | 'provider'): Booking & { role: string } => ({ ...bookingOut(b), money: bookingMoney(b, role), role });
   /** Tell an account something happened; never tell people about their own actions. */
+  // ---------- email ----------
+  // The Worker's settings for the request being answered (one Durable Object serves them all, with one env).
+  const envNow: { current: Env | undefined } = { current: undefined };
+  const siteUrl = (link: string) => `${(envNow.current?.PUBLIC_URL ?? 'http://localhost:5174').replace(/\/$/, '')}/#${link}`;
+  const pendingMail = new Set<Promise<void>>();
+  /** Send without making the caller wait; each request waits for its emails before answering (app.ts). */
+  const mailTo = (accountId: string | null | undefined, make: (email: string) => Mail) => {
+    const email = accountId ? s.accounts.get(accountId)?.email : undefined;
+    if (!email) return;
+    const p = (async () => { await mailerFor(envNow.current, tables).send(make(email)); })()
+      .catch((e: Error) => { console.error('email failed:', e.message); })
+      .finally(() => { pendingMail.delete(p); });
+    pendingMail.add(p);
+  };
+  const flushMail = async () => { while (pendingMail.size) await Promise.allSettled([...pendingMail]); };
+  /** Kinds worth an email now. Comments, replies and recommendations wait for email settings (EML-3). */
+  const EMAILED: ReadonlySet<NotificationKind> = new Set(['booking', 'message', 'review', 'application']);
+
   const notify = (accountId: string | null | undefined, actor: string | null, kind: NotificationKind, text: string, link: string) => {
     if (!accountId || accountId === actor) return;
     void tables.notes.add({ id: nextId(s, 'nt'), accountId, kind, text, link, at: new Date().toISOString(), read: false });
+    // Messages: a new note only when the conversation has none unread, so a busy conversation sends one email.
+    if (EMAILED.has(kind)) mailTo(accountId, (to) => noticeMail(to, text, siteUrl(link)));
   };
   const sysMsg = (threadId: string, body: string) => void tables.messages.add({ id: nextId(s, 'msg'), threadId, authorAccountId: null, body, kind: 'system', at: new Date().toISOString() });
 
@@ -260,10 +283,38 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
     rec.status === 'failed'
       ? c.json({ error: 'payment_failed', message: rec.failure, payment: payView(rec), ...extra }, 402)
       : c.json({ payment: payView(rec), ...extra });
+  /** 18:30 → 6:30 PM */
+  const fmtTime = (t: string) => { const [h, m] = t.split(':').map(Number); return `${((h! + 11) % 12) + 1}:${String(m ?? 0).padStart(2, '0')} ${h! < 12 ? 'AM' : 'PM'}`; };
+  const receiptMail = (to: string, b: BookingRec, proName: string) => {
+    const p = b.price!;
+    const lines = [
+      `You paid ${dollars(p.totalCents)} for ${proName} on ${fmtDay(b.eventDate)}${b.startTime ? ` at ${fmtTime(b.startTime)}` : ''}. The booking is confirmed.`,
+      p.lines.map((l) => `${l.label}: ${dollars(l.amountCents)}`).join('\n') + `\nTotal: ${dollars(p.totalCents)}`,
+      `The money is held until the job is done; ${proName} is paid ${RELEASE_HOURS} hours after marking it done, unless you report a problem first.`,
+      ...(b.cancelTerms ? [cancelTermsText(b.cancelTerms)] : []),
+    ];
+    return simpleMail(to, 'notice', `Receipt: ${proName}, ${fmtDay(b.eventDate)}`, lines, { label: 'See the booking', url: siteUrl(`/bookings/${b.id}`) });
+  };
+  /** The day before a confirmed booking, both sides get a reminder. Runs at most every 15 minutes, on requests. */
+  let remindersRan = 0;
+  const sendReminders = () => {
+    if (Date.now() - remindersRan < 15 * 60e3) return;
+    remindersRan = Date.now();
+    const tomorrow = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    for (const b of s.bookings.values()) {
+      if (b.status !== 'confirmed' || b.eventDate !== tomorrow || b.remindedAt || b.seed) continue;
+      b.remindedAt = new Date().toISOString();
+      const prov = s.profiles.get(b.providerProfileId)!;
+      const at = b.startTime ? ` at ${fmtTime(b.startTime)}` : '';
+      notify(b.requesterAccountId, null, 'booking', `Tomorrow${at}: ${prov.name}. Message them if anything changed.`, `/bookings/${b.id}`);
+      notify(prov.ownerAccountId, null, 'booking', `Tomorrow${at}: your booking with ${s.accounts.get(b.requesterAccountId)?.displayName ?? 'a client'}.`, `/bookings/${b.id}`);
+    }
+  };
   const confirmPaid = (b: BookingRec, payer: Account) => {
     if (b.status !== 'accepted') return;
     b.status = 'confirmed';
     const prov = s.profiles.get(b.providerProfileId)!;
+    mailTo(payer.id, (to) => receiptMail(to, b, prov.name));
     if (b.classId) {
       sysMsg(b.threadId, `Paid ${dollars(b.price!.totalCents)}. The seat is held; ${prov.name} is paid after the class.`);
       notify(prov.ownerAccountId, payer.id, 'booking', `${payer.displayName} took ${b.quantity > 1 ? `${b.quantity} seats` : 'a seat'} in your class on ${fmtDay(b.eventDate)}`, `/bookings/${b.id}`);
@@ -351,7 +402,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   };
 
   return {
-    nearestCity, createProfile,
+    nearestCity, createProfile, envNow, flushMail, sendReminders, mailTo,
     feedbackStore, onReset, given, health, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
     fmtDay, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,

@@ -21,7 +21,7 @@ export interface ProfileRec {
 
 export interface Message { id: Id; threadId: Id; authorAccountId: Id | null; body: string; kind: 'text' | 'system'; at: string }
 export interface Thread { id: Id; profileId: Id; participantIds: Id[]; bookingId: Id | null }
-export interface BookingRec extends Omit<Booking, 'requesterName' | 'providerName' | 'providerHandle' | 'serviceTitle' | 'packageName'> { requesterAccountId: Id; quantity: number; seed: boolean; trip: TravelOffer | null }
+export interface BookingRec extends Omit<Booking, 'requesterName' | 'providerName' | 'providerHandle' | 'serviceTitle' | 'packageName'> { requesterAccountId: Id; quantity: number; seed: boolean; trip: TravelOffer | null; /** When the day-before reminder went out. */ remindedAt?: string }
 export interface Application { id: Id; postId: Id; profileId: Id; message: string; status: 'sent' | 'shortlisted' | 'declined' | 'booked'; at: string }
 export interface PostRec extends Omit<Post, 'mine'> { authorAccountId: Id | null }
 export interface Upload { id: Id; accountId: Id; mime: string; bytes: Uint8Array<ArrayBuffer>; at: string }

@@ -30,8 +30,11 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
   let moneyChecked = false;
   app.use('/api/*', async (c, next) => {
     if (!moneyChecked) { checkMoneyConfig({ environment: c.env?.MONEY_ENV ?? 'development', provider: 'fake' }); moneyChecked = true; }
+    ctx.envNow.current = c.env; // before the money tick: payouts and chargebacks it settles send email too
     await money.tick(fake.due());
+    ctx.sendReminders();
     await next();
+    await ctx.flushMail(); // the emails this request caused go out before it answers
   });
   app.use('/api/*', async (c, next) => {
     let a: Account | null = null;

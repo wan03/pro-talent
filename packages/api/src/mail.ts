@@ -88,3 +88,23 @@ export function signInCodeMail(to: string, code: string, site: string, minutes: 
     text: `Your ${site} sign-in code is ${code}.\n\nIt works for ${minutes} minutes. If you didn't ask for it, ignore this email: nobody can sign in without the code.\n`,
   };
 }
+
+const esc = (t: string) => t.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
+const FOOT = 'You get this email about your bookings, payments and messages on TampaTalent.';
+
+/** A plain email with one button. Works in light and dark mail apps: no forced colours on the text. */
+export function simpleMail(to: string, kind: MailKind, subject: string, lines: string[], action: { label: string; url: string }): Mail {
+  const text = `${lines.join('\n\n')}\n\n${action.label}: ${action.url}\n\n--\n${FOOT}\n`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(subject)}</title></head>`
+    + `<body style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;max-width:560px;margin:0 auto;padding:24px">`
+    + lines.map((l) => `<p style="margin:0 0 16px">${esc(l).replace(/\n/g, '<br>')}</p>`).join('')
+    + `<p style="margin:24px 0"><a href="${esc(action.url)}" style="display:inline-block;background:#0f5a5f;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:8px">${esc(action.label)}</a></p>`
+    + `<p style="font-size:13px;opacity:.7;margin-top:32px">${esc(FOOT)}</p></body></html>`;
+  return { to, kind, subject, text, html };
+}
+
+/** An in-app notice as an email: the notice is the subject and the first line. */
+export function noticeMail(to: string, notice: string, url: string): Mail {
+  const subject = notice.length > 90 ? `${notice.slice(0, 87).trimEnd()}…` : notice;
+  return simpleMail(to, 'notice', subject, [notice], { label: 'Open TampaTalent', url });
+}
