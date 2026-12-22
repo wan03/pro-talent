@@ -15,7 +15,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
   const [menu, setMenu] = useState(false);
   return (
     <>
-      <DemoBar />
+      {s.me.demo !== false && <DemoBar />}
       <header class="top">
         <div class="wrap top-row">
           <a class="logo" href="#/" aria-label={s.brand.name}><Logo /></a>

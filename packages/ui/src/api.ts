@@ -132,6 +132,8 @@ function sayText(e: unknown): string {
 export interface Me {
   account: { id: string; displayName: string; plans: string[]; isAdmin?: boolean; profiles: ProfileCard[] } | null;
   viewer: { point: Point; source: ViewerSource; radiusMi: number; hasPassport: boolean };
+  /** The demo build: made-up people, Switch person, the tour. False on the production site. */
+  demo?: boolean;
 }
 export interface Ref { meta: Meta; categories: Category[]; allCategories: Category[]; cities: City[]; areas: Area[]; venues: Venue[] }
 export interface DemoAccount { id: string; displayName: string; plans: string[]; profiles: string[] }

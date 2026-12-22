@@ -51,12 +51,15 @@ export interface AppOptions {
   health?: () => unknown;
   /** Where the money records live. Default: in memory (saved with the store). */
   moneyStore?: import('@tt/payments').MoneyStore;
+  /** The demo's switcher, test clock, reset and location override. Never in the production build; tests may turn it off. */
+  demo?: boolean;
 }
 
 export type App = Hono<{ Bindings: Env }>;
 
 export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
-  const { feedback: feedbackStore = new MemoryFeedbackStore(), onReset, tables: given, health, moneyStore } = 'list' in opts ? { feedback: opts as FeedbackStore, onReset: undefined, tables: undefined, health: undefined, moneyStore: undefined } : opts;
+  const { feedback: feedbackStore = new MemoryFeedbackStore(), onReset, tables: given, health, moneyStore, demo: demoOpt } = 'list' in opts ? { feedback: opts as FeedbackStore, onReset: undefined, tables: undefined, health: undefined, moneyStore: undefined, demo: undefined } : opts;
+  const demo = __TT_DEMO__ && demoOpt !== false;
   const s = store;
   const tables: Tables = given ?? new MemoryTables(s);
   const radius = (c: Context<{ Bindings: Env }>) => Number(c.env?.LOCAL_RADIUS_MI ?? DEFAULT_RADIUS_MI) || DEFAULT_RADIUS_MI;
@@ -80,6 +83,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
     !!key && !!c.env?.TEAM_KEY_SHA256 && sameText(await sha256Hex(key), c.env.TEAM_KEY_SHA256);
   const viewers = new WeakMap<Request, Account | null>();
   const namedAccount = (c: Context): Account | null => {
+    if (!__TT_DEMO__ || !demo) return null;
     const id = c.req.header('x-demo-account') ?? getCookie(c, 'tt_demo');
     const a = id ? s.accounts.get(id) : undefined;
     // Only the fictional demo people can be switched to by id. Anyone who signed up is reached only through their
@@ -88,7 +92,8 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   };
   const viewerAccount = (c: Context): Account | null => (viewers.has(c.req.raw) ? viewers.get(c.req.raw)! : namedAccount(c));
   const viewerPoint = (c: Context): { point: Point; source: ViewerSource } => {
-    const o = parsePoint(c.req.query('near'));
+    // ?near= lets a tester stand anywhere: the demo only. (A device's own location is a real feature and stays.)
+    const o = demo ? parsePoint(c.req.query('near')) : null;
     if (o) return { point: o, source: 'override' };
     const d = parsePoint(c.req.header('x-viewer-point'));
     if (d) return { point: d, source: 'device' };
@@ -440,7 +445,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   };
 
   return {
-    ipLimited, nearestCity, createProfile, envNow, TOPIC_WORDS, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
+    demo, ipLimited, nearestCity, createProfile, envNow, TOPIC_WORDS, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
     feedbackStore, onReset, given, health, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
     fmtDay, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,

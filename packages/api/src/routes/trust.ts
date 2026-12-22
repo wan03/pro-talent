@@ -66,6 +66,9 @@ export function register(app: App, ctx: Ctx) {
   app.get(vpath, (c) => { const p = owned(c, c.req.param('handle')); if (p instanceof Response) return p; return c.json(verOut(verRec(p))); });
   app.post(`${vpath}/phone`, async (c) => {
     const p = owned(c, c.req.param('handle')); if (p instanceof Response) return p;
+    // The demo shows its code on screen. A real check needs a texted, random code: until an SMS service is connected,
+    // production says so instead of pretending.
+    if (!(__TT_DEMO__ && ctx.demo)) return c.json({ error: 'sms_not_connected', message: "Phone checks by text aren't on yet. The team can confirm your phone when they review you." }, 503);
     const b = await body(c, PhoneSchema); if (b instanceof Response) return b;
     const v = verRec(p);
     v.phone = b.phone.replace(/\D/g, '').slice(-10); v.phoneConfirmed = false;

@@ -84,5 +84,5 @@ describe('a busy day fits the free plan', () => {
     expect(share.rowsRead).toBeLessThan(SHARE);
     expect(share.rowsWritten).toBeLessThan(SHARE);
     expect(share.requests).toBeLessThan(SHARE);
-  });
+  }, 30_000); // a whole simulated day: seconds, not milliseconds, when the other files run alongside
 });

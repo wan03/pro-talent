@@ -153,7 +153,7 @@ export function register(app: App, ctx: Ctx) {
     setEmail(s, a, undefined); delete a.emailOff; delete a.unsubToken;
 
     if (getCookie(c, 'tt_s')) setCookie(c, 'tt_s', '', { path: '/', maxAge: 0 });
-    setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 });
+    if (__TT_DEMO__) setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 }); // a leftover demo person
     return c.json({ deleted: true, profiles: profiles.length, uploads, sessions });
   });
 }

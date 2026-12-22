@@ -18,3 +18,6 @@ interface DurableObjectNamespace<T = unknown> {
   idFromName(name: string): DurableObjectId;
   get(id: DurableObjectId): T;
 }
+
+/** False only in the production build (wrangler.jsonc `define`): the demo's routes and fictional people are left out. */
+declare const __TT_DEMO__: boolean;

@@ -84,7 +84,7 @@ export function SignInScreen() {
         </form>
       )}
       <p class="muted sm">New here? <a href={href('/join', { next: next ?? undefined })}>Join</a></p>
-      <DemoPeople next={next} />
+      {s.me.demo !== false && <DemoPeople next={next} />}
     </div>
   );
 }

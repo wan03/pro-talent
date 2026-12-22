@@ -27,7 +27,8 @@
     "deploy:nightlife": "npm run build -w @tt/nightlife && cd apps/nightlife && wrangler deploy",
     "deploy:local": "npm run build -w @tt/local && cd apps/local && wrangler deploy",
     "deploy:linked": "npm run build -w @tt/linked && cd apps/linked && wrangler deploy",
-    "deploy:all": "npm run deploy:api && npm run deploy:pro"
+    "deploy:all": "npm run deploy:api && npm run deploy:pro",
+    "check:prod": "node scripts/check-prod-bundle.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3",

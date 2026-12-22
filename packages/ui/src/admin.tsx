@@ -89,7 +89,10 @@ function NewInvite({ done }: { done: () => void }) {
   );
 }
 
-export const NotTeam = () => <Empty title="This is the team's screen">Switch to "Demo: team (admin)" with Switch person, at the top.</Empty>;
+export const NotTeam = () => {
+  const s = useSession();
+  return <Empty title="This is the team's screen">{s.me.demo === false ? 'Sign in with a team account to see it.' : 'Switch to "Demo: team (admin)" with Switch person, at the top.'}</Empty>;
+};
 export function TeamTabs({ on }: { on: 'results' | 'reports' | 'verify' | 'categories' | 'money' | 'feedback' | 'health' | 'log' }) {
   return (
     <div class="tabs edit-tabs team-tabs" role="tablist">

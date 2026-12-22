@@ -1,6 +1,5 @@
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
-// @ts-expect-error: the app's tsconfig has no Node types; this config only runs in Node.
 import { execSync } from 'node:child_process';
 
 // Which build a tester's feedback came from: the commit and when it was built.

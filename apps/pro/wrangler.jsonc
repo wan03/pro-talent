@@ -7,5 +7,18 @@
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
   "services": [{ "binding": "API", "service": "tampa-talent-api" }],
   "vars": { "BRAND_NAME": "TampaTalent Pro" },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  "env": {
+    "staging": {
+      "name": "tampa-talent-pro-staging",
+      "services": [{ "binding": "API", "service": "tampa-talent-api-staging" }],
+      "vars": { "BRAND_NAME": "TampaTalent Pro" }
+    },
+    "production": {
+      "name": "tampa-talent-pro-prod",
+      "minify": true,
+      "services": [{ "binding": "API", "service": "tampa-talent-api-prod" }],
+      "vars": { "BRAND_NAME": "TampaTalent Pro" }
+    }
+  }
 }

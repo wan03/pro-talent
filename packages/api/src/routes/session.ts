@@ -21,39 +21,10 @@ export function register(app: App, ctx: Ctx) {
     return c.json({
       account: a && { id: a.id, displayName: a.displayName, plans: [...a.plans], isAdmin: a.isAdmin, profiles: visible().filter((p) => p.ownerAccountId === a.id).map((p) => card(c, p)) },
       viewer: { ...v, radiusMi: radius(c), hasPassport: hasPassport(a) },
+      demo: ctx.demo,
     });
   });
 
-  // ---------- demo login ----------
-  app.get('/api/demo/accounts', (c) => c.json([...s.accounts.values()].filter((a) => a.seed && (a.displayName.startsWith('Demo:') || visible().some((p) => p.ownerAccountId === a.id))).slice(0, 80).map((a) => ({
-    id: a.id, displayName: a.displayName, plans: [...a.plans],
-    profiles: visible().filter((p) => p.ownerAccountId === a.id).map((p) => p.handle),
-  }))));
-  const endSession = async (c: Context) => {
-    const token = getCookie(c, 'tt_s');
-    if (token) { await tables.sessions.remove(await sha256Hex(token)); setCookie(c, 'tt_s', '', { path: '/', maxAge: 0 }); }
-  };
-  app.post('/api/demo/login/:id', async (c) => {
-    const a = s.accounts.get(c.req.param('id'));
-    // Demo people only (see namedAccount): a real account can't be entered by its id.
-    if (!a || !a.seed || a.deletedAt) return c.json({ error: 'not_found' }, 404);
-    await endSession(c);
-    if (a.isAdmin && teamLocked(c)) {
-      // The team is entered with the key, into a real session; the account id alone never works.
-      let key = c.req.header('x-team-key');
-      if (!key) { try { key = ((await c.req.json()) as { key?: string })?.key; } catch { /* no body */ } }
-      if (!key) return c.json({ error: 'team_key_required' }, 403);
-      if (!(await teamKeyOk(c, key))) return c.json({ error: 'team_key_wrong' }, 403);
-      const token = randomToken();
-      const days = 30;
-      await tables.sessions.create(await sha256Hex(token), a.id, new Date(Date.now() + days * 864e5).toISOString());
-      setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 });
-      setCookie(c, 'tt_s', token, { path: '/', sameSite: 'Lax', httpOnly: true, secure: true, maxAge: days * 86400 });
-      return c.json({ ok: true, id: a.id });
-    }
-    setCookie(c, 'tt_demo', a.id, { path: '/', sameSite: 'Lax', httpOnly: true });
-    return c.json({ ok: true, id: a.id });
-  });
   app.post('/api/me/profiles', async (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const b = await body(c, ProfileDraftSchema); if (b instanceof Response) return b;
@@ -61,5 +32,39 @@ export function register(app: App, ctx: Ctx) {
     return 'error' in made ? c.json({ error: made.error }, 404) : c.json(made.profile, 201);
   });
 
-  app.post('/api/demo/logout', async (c) => { await endSession(c); setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 }); return c.json({ ok: true }); });
+
+  // ---------- the demo's person switcher: never in the production build ----------
+  if (__TT_DEMO__ && ctx.demo) {
+    // ---------- demo login ----------
+    app.get('/api/demo/accounts', (c) => c.json([...s.accounts.values()].filter((a) => a.seed && (a.displayName.startsWith('Demo:') || visible().some((p) => p.ownerAccountId === a.id))).slice(0, 80).map((a) => ({
+      id: a.id, displayName: a.displayName, plans: [...a.plans],
+      profiles: visible().filter((p) => p.ownerAccountId === a.id).map((p) => p.handle),
+    }))));
+    const endSession = async (c: Context) => {
+      const token = getCookie(c, 'tt_s');
+      if (token) { await tables.sessions.remove(await sha256Hex(token)); setCookie(c, 'tt_s', '', { path: '/', maxAge: 0 }); }
+    };
+    app.post('/api/demo/login/:id', async (c) => {
+      const a = s.accounts.get(c.req.param('id'));
+      // Demo people only (see namedAccount): a real account can't be entered by its id.
+      if (!a || !a.seed || a.deletedAt) return c.json({ error: 'not_found' }, 404);
+      await endSession(c);
+      if (a.isAdmin && teamLocked(c)) {
+        // The team is entered with the key, into a real session; the account id alone never works.
+        let key = c.req.header('x-team-key');
+        if (!key) { try { key = ((await c.req.json()) as { key?: string })?.key; } catch { /* no body */ } }
+        if (!key) return c.json({ error: 'team_key_required' }, 403);
+        if (!(await teamKeyOk(c, key))) return c.json({ error: 'team_key_wrong' }, 403);
+        const token = randomToken();
+        const days = 30;
+        await tables.sessions.create(await sha256Hex(token), a.id, new Date(Date.now() + days * 864e5).toISOString());
+        setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 });
+        setCookie(c, 'tt_s', token, { path: '/', sameSite: 'Lax', httpOnly: true, secure: true, maxAge: days * 86400 });
+        return c.json({ ok: true, id: a.id });
+      }
+      setCookie(c, 'tt_demo', a.id, { path: '/', sameSite: 'Lax', httpOnly: true });
+      return c.json({ ok: true, id: a.id });
+    });
+    app.post('/api/demo/logout', async (c) => { await endSession(c); setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 }); return c.json({ ok: true }); });
+  }
 }

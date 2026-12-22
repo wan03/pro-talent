@@ -117,7 +117,7 @@ export function register(app: App, ctx: Ctx) {
     const a = needAdmin(c); if (a instanceof Response) return a;
     return c.json(await adminMoney());
   });
-  app.post('/api/admin/money/clock', async (c) => {
+  if (__TT_DEMO__ && ctx.demo) app.post('/api/admin/money/clock', async (c) => {
     const a = needAdmin(c); if (a instanceof Response) return a;
     if (money.livemode) return c.json({ error: 'live' }, 409);
     const b = await body(c, ClockSchema); if (b instanceof Response) return b;

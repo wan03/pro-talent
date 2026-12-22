@@ -37,7 +37,7 @@ export function register(app: App, ctx: Ctx) {
     if (old) await tables.sessions.remove(await sha256Hex(old));
     const token = randomToken();
     await tables.sessions.create(await sha256Hex(token), a.id, new Date(Date.now() + SESSION_DAYS * 864e5).toISOString());
-    setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 });
+    if (__TT_DEMO__) setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 }); // a leftover demo person
     setCookie(c, 'tt_s', token, { path: '/', sameSite: 'Lax', httpOnly: true, secure: true, maxAge: SESSION_DAYS * 86400 });
   };
 
@@ -117,7 +117,7 @@ export function register(app: App, ctx: Ctx) {
     const token = getCookie(c, 'tt_s');
     if (token) await tables.sessions.remove(await sha256Hex(token));
     setCookie(c, 'tt_s', '', { path: '/', maxAge: 0 });
-    setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 });
+    if (__TT_DEMO__) setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 }); // a leftover demo person
     return c.json({ ok: true });
   });
 
@@ -125,7 +125,7 @@ export function register(app: App, ctx: Ctx) {
     const a = viewerAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const ended = await tables.sessions.removeAllFor(a.id);
     setCookie(c, 'tt_s', '', { path: '/', maxAge: 0 });
-    setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 });
+    if (__TT_DEMO__) setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 }); // a leftover demo person
     return c.json({ ok: true, ended });
   });
 
@@ -177,7 +177,7 @@ export function register(app: App, ctx: Ctx) {
   });
 
   // The team reads the outbox while no email service is connected (dev and staging only: production refuses it).
-  app.get('/api/admin/outbox', async (c) => c.json(await tables.outbox.recent(50)));
+  if (__TT_DEMO__ && ctx.demo) app.get('/api/admin/outbox', async (c) => c.json(await tables.outbox.recent(50)));
   // Team → Health: which way email goes and how much of each free daily limit is used.
   app.get('/api/admin/mail', async (c) => {
     const today = new Date().toISOString().slice(0, 10);

@@ -66,7 +66,7 @@ export function register(app: App, ctx: Ctx) {
   });
 
   // The team starts the demo over: fresh fictional people, bookings and money. Tester feedback is kept.
-  app.post('/api/admin/demo/reset', async (c) => {
+  if (__TT_DEMO__ && ctx.demo) app.post('/api/admin/demo/reset', async (c) => {
     const a = needAdmin(c); if (a instanceof Response) return a;
     if (!onReset) return c.json({ error: 'not_available' }, 404);
     await onReset();

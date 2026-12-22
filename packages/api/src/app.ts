@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { checkMoneyConfig } from '@tt/payments';
 import { buildSeed } from './seed/people.ts';
+import { buildBase } from './seed/base.ts';
 import type { Account, Store } from './store.ts';
 import type { FeedbackStore } from './feedback.ts';
 import { makeContext, type AppOptions, type Env, sha256Hex } from './context.ts';
@@ -24,7 +25,9 @@ import * as feedbackRoutes from './routes/feedback.ts';
 
 export type { AppOptions, Env } from './context.ts';
 
-export function createApp(store: Store = buildSeed(), opts: AppOptions | FeedbackStore = {}) {
+export function createApp(store?: Store, opts: AppOptions | FeedbackStore = {}) {
+  // The demo starts with its fictional people; production with only cities, categories and plans.
+  store ??= __TT_DEMO__ && !('demo' in opts && opts.demo === false) ? buildSeed() : buildBase();
   const ctx = makeContext(store, opts);
   const app = new Hono<{ Bindings: Env }>();
   const { s, tables, fake, money, teamLocked, teamKeyOk, viewers, namedAccount, viewerAccount } = ctx;

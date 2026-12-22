@@ -3,6 +3,7 @@
 import { createApp, type Env } from '../app.ts';
 import type { FeedbackStore } from '../feedback.ts';
 import { buildSeed } from '../seed/people.ts';
+import { buildBase } from '../seed/base.ts';
 import { RECORD_KINDS, SPECS, type RecordKind, type Store } from '../store.ts';
 import { SqlRecords } from './records.ts';
 import { load, save, tables, wipe, type Roots, type SaveStats } from './persist.ts';
@@ -37,7 +38,10 @@ export class AppHost {
     raw: Sql,
     private readonly tx: <T>(fn: () => T) => T,
     private readonly feedback: FeedbackStore | ((env: Env) => FeedbackStore),
+    /** The demo (fictional people, reset, switcher). Never in the production build. */
+    readonly demo = true,
   ) {
+    this.demo = __TT_DEMO__ && demo;
     this.meter = new Meter(raw);
     this.sql = this.meter.sql;
     this.tx(() => {
@@ -46,7 +50,7 @@ export class AppHost {
       this.money = new SqlMoneyStore(this.sql);
       this.records = Object.fromEntries(RECORD_KINDS.map((k) => [k, new SqlRecords(this.sql, SPECS[k] as never)])) as typeof this.records;
       // The seed's shape tells load() which field is a Map, a Set, a list or a value.
-      this.start(buildSeed());
+      this.start(this.fresh());
       const have = tables(this.sql);
       let got = load(this.sql, have);
       if (!got && have.has('_scalars')) {
@@ -112,9 +116,12 @@ export class AppHost {
     this.useRecords();
   }
 
+  /** What a new database starts with. */
+  private fresh(): Store { return __TT_DEMO__ && this.demo ? buildSeed() : buildBase(); }
+
   private start(store: Store) {
     this.store = store;
-    this.app = createApp(store, { feedback: this.feedback, onReset: () => this.reset(), tables: this.tables, health: () => this.health(), moneyStore: this.money });
+    this.app = createApp(store, { feedback: this.feedback, onReset: () => this.reset(), tables: this.tables, health: () => this.health(), moneyStore: this.money, demo: this.demo });
   }
 
   /** Start the demo over: fresh fictional records and money, test clock back to now. */
@@ -124,7 +131,7 @@ export class AppHost {
       this.tables.wipe();
       this.money.wipe();
       for (const k of RECORD_KINDS) this.records[k].wipe();
-      const fresh = buildSeed();
+      const fresh = this.fresh();
       const { money, fake } = this.store;
       // The running app holds this store object: refill it rather than replace it.
       for (const k of Object.keys(this.store)) delete (this.store as unknown as Record<string, unknown>)[k];

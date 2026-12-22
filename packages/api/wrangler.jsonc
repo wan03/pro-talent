@@ -6,7 +6,30 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-10-01",
   "vars": { "LOCAL_RADIUS_MI": "40", "MONEY_ENV": "preview" },
+  // The demo build (fictional people, the person switcher, the test clock). Only production sets it to false.
+  "define": { "__TT_DEMO__": "true" },
   // SQLite databases (Durable Objects). Feedback has its own, never reset with the demo data.
   "durable_objects": { "bindings": [{ "name": "APP", "class_name": "AppDO" }, { "name": "FEEDBACK", "class_name": "FeedbackDO" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FeedbackDO"] }, { "tag": "v2", "new_sqlite_classes": ["AppDO"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FeedbackDO"] }, { "tag": "v2", "new_sqlite_classes": ["AppDO"] }],
+  // Staging and production are separate Workers, each with its own databases (Durable Objects belong to their
+  // Worker), secrets and MONEY_ENV. Nothing is inherited here on purpose: every setting is written out.
+  // The top level above is the shared test site that exists today.
+  "env": {
+    "staging": {
+      "name": "tampa-talent-api-staging",
+      "workers_dev": false, "preview_urls": false,
+      "vars": { "LOCAL_RADIUS_MI": "40", "MONEY_ENV": "staging" },
+      "define": { "__TT_DEMO__": "true" },
+      "durable_objects": { "bindings": [{ "name": "APP", "class_name": "AppDO" }, { "name": "FEEDBACK", "class_name": "FeedbackDO" }] }
+    },
+    "production": {
+      "name": "tampa-talent-api-prod",
+      "workers_dev": false, "preview_urls": false,
+      "minify": true,
+      // Production: real Stripe keys only (the fake processor refuses to run), no demo in the bundle.
+      "vars": { "LOCAL_RADIUS_MI": "40", "MONEY_ENV": "production" },
+      "define": { "__TT_DEMO__": "false" },
+      "durable_objects": { "bindings": [{ "name": "APP", "class_name": "AppDO" }, { "name": "FEEDBACK", "class_name": "FeedbackDO" }] }
+    }
+  }
 }

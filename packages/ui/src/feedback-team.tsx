@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { FEEDBACK_KINDS, FEEDBACK_STATUSES, type FeedbackNote, type FeedbackStatus } from '@tt/contract/core';
 import { act, get, say } from './api.ts';
 import { href, useSession } from './app.tsx';
-import { TeamTabs } from './admin.tsx';
+import { NotTeam, TeamTabs } from './admin.tsx';
 import { Badge, Empty, Loading, Problem, useLoad } from './parts.tsx';
 
 const FACE = ['', '😞', '🙁', '😐', '🙂', '😀'];
@@ -17,7 +17,7 @@ export function FeedbackScreen() {
   const [screen, setScreen] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, FeedbackNote>>({});
-  if (!s.me.account?.isAdmin) return <Empty title="This is the team's screen">Switch to "Demo: team (admin)" with Switch person, at the top.</Empty>;
+  if (!s.me.account?.isAdmin) return <NotTeam />;
   if (r.loading && !r.data) return <><TeamTabs on="feedback" /><Loading /></>;
   if (r.error) return <><TeamTabs on="feedback" /><Problem error={r.error} retry={r.reload} /></>;
   const all = r.data!.map((n) => edits[n.id] ?? n);
