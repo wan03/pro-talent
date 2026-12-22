@@ -4,7 +4,7 @@ import { BookScreen } from './book.tsx';
 import { ListsScreen } from './business.tsx';
 import { EditScreen } from './edit.tsx';
 import { Empty } from './parts.tsx';
-import { GigsScreen, JoinScreen, MeScreen, PlansScreen } from './people.tsx';
+import { EmailOffScreen, GigsScreen, JoinScreen, MeScreen, PlansScreen } from './people.tsx';
 import { SignInScreen } from './signin.tsx';
 import { ProfileScreen } from './profile.tsx';
 import { SearchScreen } from './search.tsx';
@@ -45,6 +45,7 @@ function Screens() {
     case 'health': return <HealthScreen />;
     case 'log': return <TeamLogScreen />;
     case 'legal': return <LegalScreen page={b} />;
+    case 'email-off': return <EmailOffScreen />;
     default: return <Empty title="Page not found"><a href="#/">Go home</a></Empty>;
   }
 }

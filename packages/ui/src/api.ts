@@ -76,7 +76,7 @@ function sayText(e: unknown): string {
   if (paused) return `The site is paused for today and back at ${backAt(paused)}. Nothing you did is lost.`;
   const told = (e.data as { message?: string } | undefined)?.message;
   // Sign-in: the server's own words (they carry how long to wait).
-  if (told && ['wrong_code', 'code_locked', 'too_soon', 'needs_signup', 'bad_image', 'mail_failed'].includes(e.code)) return told;
+  if (told && ['wrong_code', 'code_locked', 'too_soon', 'needs_signup', 'bad_image', 'mail_failed', 'bad_link'].includes(e.code)) return told;
   if (told && e.code === 'too_many' && e.status === 429) return told;
   if (e.code === 'payment_failed') return `${told ?? 'The payment did not go through.'} Nothing was charged. Try another card.`;
   return ({
@@ -147,6 +147,7 @@ export const get = {
   feedback: () => api<FeedbackNote[]>('/admin/feedback'),
   health: () => api<Health>('/admin/health'),
   audit: () => api<AuditEntry[]>('/admin/audit'),
+  emailPrefs: () => api<EmailPrefs>('/me/email'),
   mail: () => api<{ mode: 'live' | 'outbox'; day: string; services: { name: string; sent: number; limit: number; warn: boolean }[] }>('/admin/mail'),
   outbox: () => api<{ at: string; to: string; kind: string; subject: string; body: string }[]>('/admin/outbox'),
   ref: async (): Promise<Ref> => {
@@ -241,6 +242,9 @@ export const act = {
   verifyCode: (email: string, code: string, signup?: { displayName: string; frontend: Frontend; adult: true; offer?: { kind: 'person' | 'business'; name: string; categorySlug: string; headline: string; areaSlug?: string; fromCents?: number } }) =>
     api<{ id: string; displayName: string; created: boolean; profile: ProfileCard | null }>('/auth/verify', { method: 'POST', json: { email, code, ...(signup ? { signup } : {}) } }),
   signout: () => api<{ ok: true }>('/auth/signout', { method: 'POST' }),
+  setEmailPrefs: (b: { messages: boolean; activity: boolean }) => api<EmailPrefs>('/me/email', { method: 'PUT', json: b }),
+  /** From the link in an email: no sign-in needed. */
+  emailOff: (b: { a: string; t: string; topic: string }) => api<{ ok: true; what: string }>('/email/off', { method: 'POST', json: b }),
   signoutEverywhere: () => api<{ ok: true; ended: number }>('/auth/signout-everywhere', { method: 'POST' }),
   addProfile: (b: { kind: 'person' | 'business'; name: string; categorySlug: string; headline: string; areaSlug?: string; fromCents?: number }) =>
     api<ProfileCard>('/me/profiles', { method: 'POST', json: b }),
@@ -329,6 +333,8 @@ export function track(frontend: Frontend, name: FunnelEvent, props?: Record<stri
 }
 
 type UsageDay = { day: string; requests: number; starts: number; rowsRead: number; rowsWritten: number };
+export interface EmailPrefs { email: string | null; messages: boolean; activity: boolean }
+
 export interface Health {
   limits: { requests: number; rowsRead: number; rowsWritten: number };
   today: UsageDay & { percent: { requests: number; rowsRead: number; rowsWritten: number } };

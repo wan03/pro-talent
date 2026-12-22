@@ -123,7 +123,57 @@ export function MeScreen() {
         <button class="talent-tile add" onClick={() => setAdding(true)}><span class="plus">+</span>Add a profile</button>
       </div>
       {adding && <AddProfile onClose={() => setAdding(false)} />}
+      <EmailSettings />
       <SignOutEverywhere />
+    </div>
+  );
+}
+
+function EmailSettings() {
+  const r = useLoad(() => get.emailPrefs(), []);
+  const [err, setErr] = useState('');
+  const [saved, setSaved] = useState(false);
+  if (!r.data) return null;
+  const p = r.data;
+  const set = async (x: Partial<{ messages: boolean; activity: boolean }>) => {
+    setErr(''); setSaved(false);
+    try { await act.setEmailPrefs({ messages: p.messages, activity: p.activity, ...x }); r.reload(); setSaved(true); } catch (e) { setErr(say(e)); }
+  };
+  return (
+    <section class="email-settings">
+      <h2>Emails</h2>
+      <p class="muted sm">{p.email ? <>We email {p.email}. Bookings, payments and sign-in codes always come by email.</> : 'Add an email to get booking news by email.'}</p>
+      <label class="check"><input type="checkbox" checked={p.messages} onChange={(e) => set({ messages: e.currentTarget.checked })} /> <span>New messages (one email per conversation until you read it)</span></label>
+      <label class="check"><input type="checkbox" checked={p.activity} onChange={(e) => set({ activity: e.currentTarget.checked })} /> <span>Reviews, comments, recommendations and gig replies</span></label>
+      {err && <p class="problem" role="alert">{err}</p>}
+      <p class="muted sm" role="status">{saved ? 'Saved.' : ''}</p>
+    </section>
+  );
+}
+
+/** Opened from the link at the bottom of an email: turn that kind of email off, no sign-in needed. */
+export function EmailOffScreen() {
+  const { query } = useRoute();
+  const [done, setDone] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const topic = query.get('topic');
+  const what = topic === 'messages' ? 'new messages' : 'reviews, comments and gig replies';
+  return (
+    <div class="narrow">
+      <h1>Turn off emails</h1>
+      {done ? (
+        <><p>Done. You won't get emails about {done} any more.</p><p class="muted sm">Bookings, payments and sign-in codes still come by email. You can turn these back on in <a href="#/me">your account</a>.</p></>
+      ) : (
+        <>
+          <p>Stop emails about {what}?</p>
+          {err && <p class="problem" role="alert">{err}</p>}
+          <button class="btn" disabled={busy} onClick={async () => {
+            setBusy(true); setErr('');
+            try { const r = await act.emailOff({ a: query.get('a') ?? '', t: query.get('t') ?? '', topic: topic ?? '' }); setDone(r.what); } catch (e) { setErr(say(e)); setBusy(false); }
+          }}>{busy ? 'Turning off…' : 'Turn them off'}</button>
+        </>
+      )}
     </div>
   );
 }

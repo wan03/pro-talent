@@ -642,3 +642,4 @@ a.pay-row:hover { border-color: var(--brand); text-decoration: none; }
 .demo-people { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 12px; }
 .demo-people summary { cursor: pointer; color: var(--muted); }
 .signout-all { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 8px; }
+.email-settings { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 8px; }

@@ -7,7 +7,13 @@ import type {
 export interface Account {
   id: Id; displayName: string; homePoint: Point | null; homeCityId: Id; isAdmin: boolean;
   plans: Set<Plan['code']>; seed: boolean; email?: string;
+  /** Optional emails they turned off. Booking, money and sign-in emails always go. */
+  emailOff?: EmailTopic[];
+  /** Random, for the turn-off link in emails (works without signing in). */
+  unsubToken?: string;
 }
+/** Emails a person can turn off. */
+export type EmailTopic = 'messages' | 'activity';
 
 export interface ProfileRec {
   id: Id; handle: string; ownerAccountId: Id; kind: ProfileKind; name: string; headline: string; about: string;

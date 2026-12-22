@@ -3,7 +3,7 @@
 // for 30 days. Asking for a code never says whether an account exists.
 import type { Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
-import { CodeRequestSchema, CodeVerifySchema } from '@tt/contract';
+import { CodeRequestSchema, CodeVerifySchema, EmailOffSchema, EmailPrefsSchema } from '@tt/contract';
 import { nextId, type Account } from '../store.ts';
 import { type App, type Ctx, type Env, randomToken, sameText, sha256Hex } from '../context.ts';
 import { DAILY_LIMIT, MailError, WARN_AT, mailerFor, signInCodeMail } from '../mail.ts';
@@ -26,7 +26,7 @@ export function newCode(): string {
 const codeHash = (email: string, code: string) => sha256Hex(`${email}:${code}`);
 
 export function register(app: App, ctx: Ctx) {
-  const { s, tables, body, viewerAccount, viewerPoint, createProfile, nearestCity } = ctx;
+  const { s, tables, body, viewerAccount, viewerPoint, createProfile, nearestCity, TOPIC_WORDS } = ctx;
   const byEmail = (email: string) => [...s.accounts.values()].find((a) => a.email?.toLowerCase() === email) ?? null;
   const teamEmails = (env: Env | undefined) => new Set((env?.TEAM_EMAILS ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
 
@@ -110,6 +110,27 @@ export function register(app: App, ctx: Ctx) {
     setCookie(c, 'tt_s', '', { path: '/', maxAge: 0 });
     setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 });
     return c.json({ ok: true, ended });
+  });
+
+  // ---------- which emails you get ----------
+  const prefsOf = (a: { email?: string; emailOff?: string[] }) => ({ email: a.email ?? null, messages: !a.emailOff?.includes('messages'), activity: !a.emailOff?.includes('activity') });
+  app.get('/api/me/email', (c) => {
+    const a = viewerAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
+    return c.json(prefsOf(a));
+  });
+  app.put('/api/me/email', async (c) => {
+    const a = viewerAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
+    const b = await body(c, EmailPrefsSchema); if (b instanceof Response) return b;
+    a.emailOff = [...(b.messages ? [] : ['messages' as const]), ...(b.activity ? [] : ['activity' as const])];
+    return c.json(prefsOf(a));
+  });
+  // From the link in an email: no sign-in, the account's own random token instead.
+  app.post('/api/email/off', async (c) => {
+    const b = await body(c, EmailOffSchema); if (b instanceof Response) return b;
+    const a = s.accounts.get(b.a);
+    if (!a?.unsubToken || !sameText(a.unsubToken, b.t)) return c.json({ error: 'bad_link', message: "That link doesn't work any more. Sign in to change your emails." }, 400);
+    a.emailOff = [...new Set([...(a.emailOff ?? []), b.topic])];
+    return c.json({ ok: true, what: TOPIC_WORDS[b.topic] });
   });
 
   // The team reads the outbox while no email service is connected (dev and staging only: production refuses it).

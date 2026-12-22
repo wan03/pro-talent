@@ -13,7 +13,7 @@ import {
   type PayoutRec, type TestCardNumber,
 } from '@tt/payments';
 import type { z } from 'zod';
-import { nextId, type Account, type BookingRec, type ClassRec, type EventRow, type ProfileRec, type Store } from './store.ts';
+import { nextId, type Account, type EmailTopic, type BookingRec, type ClassRec, type EventRow, type ProfileRec, type Store } from './store.ts';
 import { MemoryTables, type Tables } from './db/tables.ts';
 import { MemoryFeedbackStore, type FeedbackStore } from './feedback.ts';
 import { mailerFor, noticeMail, simpleMail, type Mail } from './mail.ts';
@@ -251,14 +251,23 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
     pendingMail.add(p);
   };
   const flushMail = async () => { while (pendingMail.size) await Promise.allSettled([...pendingMail]); };
-  /** Kinds worth an email now. Comments, replies and recommendations wait for email settings (EML-3). */
-  const EMAILED: ReadonlySet<NotificationKind> = new Set(['booking', 'message', 'review', 'application']);
+  /** Which emails a person can turn off; booking and money ones (null) always go. */
+  const TOPIC: Record<NotificationKind, EmailTopic | null> = {
+    booking: null, message: 'messages', review: 'activity', application: 'activity', reply: 'activity', comment: 'activity', recommendation: 'activity',
+  };
+  const TOPIC_WORDS: Record<EmailTopic, string> = { messages: 'new messages', activity: 'reviews, comments and gig replies' };
+  const unsubUrl = (a: Account, topic: EmailTopic) => {
+    a.unsubToken ??= randomToken().slice(0, 32);
+    return siteUrl(`/email-off?a=${encodeURIComponent(a.id)}&t=${a.unsubToken}&topic=${topic}`);
+  };
 
   const notify = (accountId: string | null | undefined, actor: string | null, kind: NotificationKind, text: string, link: string) => {
     if (!accountId || accountId === actor) return;
     void tables.notes.add({ id: nextId(s, 'nt'), accountId, kind, text, link, at: new Date().toISOString(), read: false });
     // Messages: a new note only when the conversation has none unread, so a busy conversation sends one email.
-    if (EMAILED.has(kind)) mailTo(accountId, (to) => noticeMail(to, text, siteUrl(link)));
+    const topic = TOPIC[kind]; const acc = s.accounts.get(accountId);
+    if (!acc || (topic && acc.emailOff?.includes(topic))) return;
+    mailTo(accountId, (to) => noticeMail(to, text, siteUrl(link), topic ? { what: TOPIC_WORDS[topic], url: unsubUrl(acc, topic) } : undefined));
   };
   const sysMsg = (threadId: string, body: string) => void tables.messages.add({ id: nextId(s, 'msg'), threadId, authorAccountId: null, body, kind: 'system', at: new Date().toISOString() });
 
@@ -402,7 +411,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   };
 
   return {
-    nearestCity, createProfile, envNow, flushMail, sendReminders, mailTo,
+    nearestCity, createProfile, envNow, TOPIC_WORDS, flushMail, sendReminders, mailTo,
     feedbackStore, onReset, given, health, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
     fmtDay, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,

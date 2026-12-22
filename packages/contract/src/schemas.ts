@@ -77,6 +77,9 @@ export const CodeVerifySchema = z.object({
   }).optional(),
 });
 
+export const EmailPrefsSchema = z.object({ messages: z.boolean(), activity: z.boolean() });
+export const EmailOffSchema = z.object({ a: z.string().max(100), t: z.string().regex(/^[0-9a-f]{32}$/), topic: z.enum(['messages', 'activity']) });
+
 // ---------- editing your own profile ----------
 const money = z.number().int().min(0).max(10_000_000);
 export const TravelEditSchema = z.object({

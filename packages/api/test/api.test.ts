@@ -1138,7 +1138,8 @@ describe("ownership: nobody can act on another person's things", () => {
     // Coverage: every route that changes data is attacked above or is open to any signed-in person on purpose.
     const openByDesign = new Set([
       'POST /api/demo/login/:id', 'POST /api/demo/logout', 'POST /api/auth/code', 'POST /api/auth/verify', 'POST /api/auth/signout', // sessions
-      'POST /api/auth/signout-everywhere', // ends your own sessions
+      'POST /api/auth/signout-everywhere', 'PUT /api/me/email', // your own sessions and email settings
+      'POST /api/email/off', // the turn-off link: checked against the account's own token
       'POST /api/me/profiles', 'POST /api/uploads', 'POST /api/notifications/read', // act on your own account
       'POST /api/subscriptions', 'DELETE /api/subscriptions/:plan',
       'POST /api/shortlists/:name/:handle', 'PUT /api/shortlists/:name/:handle', 'DELETE /api/shortlists/:name/:handle', 'DELETE /api/shortlists/:name', // keyed by your account

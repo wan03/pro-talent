@@ -68,14 +68,45 @@ describe('emails', () => {
     expect((await t.inbox('pro@example.com')).filter((m) => m.subject.startsWith('Tomorrow'))).toHaveLength(1);
   });
 
-  it('no email without an address, and none yet for comments', async () => {
+  it('no email without an address', async () => {
     const t = setup();
     t.pro.email = undefined;
     await t.post(`/api/bookings?${near}`, t.client.id, { providerHandle: t.prof.handle, serviceId: t.svc.id, packageId: t.svc.packages[0]!.id, eventDate: '2027-05-21', venueId: 'v-ritz' });
     t.pro.email = 'pro@example.com';
+    expect(await t.inbox('pro@example.com')).toEqual([]);
+  });
+
+  it('optional emails can be turned off in settings; booking emails always go', async () => {
+    const t = setup();
     const item = t.store.portfolio.find((i) => i.profileId === t.prof.id)!;
     await t.post(`/api/portfolio/${item.id}/comments`, t.client.id, { body: 'Great light.' });
-    expect(await t.inbox('pro@example.com')).toEqual([]);
+    const comment = (await t.inbox('pro@example.com')).find((m) => /commented/.test(m.subject))!;
+    expect(comment.body).toMatch(/Turn them off: https:\/\/tt\.example\.com\/#\/email-off\?a=.*&t=[0-9a-f]{32}&topic=activity/);
+    expect((await (await t.call('/api/me/email', { as: t.pro.id })).json())).toEqual({ email: 'pro@example.com', messages: true, activity: true });
+    await t.call('/api/me/email', { method: 'PUT', as: t.pro.id, body: JSON.stringify({ messages: false, activity: false }) });
+    await t.post(`/api/portfolio/${item.id}/comments`, t.client.id, { body: 'Again.' });
+    const th = await (await t.post(`/api/profiles/${t.prof.handle}/threads`, t.client.id)).json() as { id: string };
+    await t.post(`/api/threads/${th.id}/messages`, t.client.id, { body: 'Hi' });
+    const bk = await (await t.post(`/api/bookings?${near}`, t.client.id, { providerHandle: t.prof.handle, serviceId: t.svc.id, packageId: t.svc.packages[0]!.id, eventDate: '2027-08-17', venueId: 'v-ritz' })).json() as { id: string };
+    const subjects = (await t.inbox('pro@example.com')).map((m) => m.subject);
+    expect(subjects.filter((x) => /commented|New message/.test(x))).toHaveLength(1); // only the first comment
+    const booking = (await t.inbox('pro@example.com')).find((m) => /asked to book/.test(m.subject))!;
+    expect(booking.body).not.toMatch(/Turn them off/);
+    expect(bk.id).toBeTruthy();
+  });
+
+  it('the turn-off link works with its token only, without signing in', async () => {
+    const t = setup();
+    const item = t.store.portfolio.find((i) => i.profileId === t.prof.id)!;
+    await t.post(`/api/portfolio/${item.id}/comments`, t.client.id, { body: 'Nice.' });
+    const link = new URL(/Turn them off: (\S+)/.exec((await t.inbox('pro@example.com'))[0]!.body)![1]!.replace('/#/', '/'));
+    const q: Record<string, string> = {}; link.searchParams.forEach((v, k) => { q[k] = v; });
+    const off = (body: unknown) => t.call('/api/email/off', { method: 'POST', body: JSON.stringify(body) });
+    expect((await off({ ...q, t: '0'.repeat(32) })).status).toBe(400);
+    expect((await off({ ...q, a: t.client.id })).status).toBe(400);
+    expect(t.pro.emailOff ?? []).toEqual([]);
+    expect((await off(q)).status).toBe(200);
+    expect(t.pro.emailOff).toEqual(['activity']);
   });
 
   it('the HTML version escapes what people typed', () => {
