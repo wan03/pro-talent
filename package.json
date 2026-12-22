@@ -29,9 +29,12 @@
     "deploy:linked": "npm run build -w @tt/linked && cd apps/linked && wrangler deploy",
     "deploy:all": "npm run deploy:api && npm run deploy:pro",
     "check:prod": "node scripts/check-prod-bundle.mjs",
-    "migrations:record": "UPDATE_MIGRATIONS=1 vitest run packages/api/test/migrations.test.ts"
+    "migrations:record": "UPDATE_MIGRATIONS=1 vitest run packages/api/test/migrations.test.ts",
+    "check:a11y": "node scripts/axe-screens.mjs"
   },
   "devDependencies": {
+    "axe-core": "4.11.1",
+    "playwright-core": "1.57.0",
     "typescript": "5.9.3",
     "vitest": "4.1.12",
     "wrangler": "4.177.0"

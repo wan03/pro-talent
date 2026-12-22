@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { cancelPolicy, cancelTermsText, type PortfolioItem, type ProfileFull, type ProfilePreview, type Service } from '@tt/contract/core';
 import { act, get, say, track } from './api.ts';
 import { SaveToList } from './business.tsx';
-import { editHref } from './edit.tsx';
+import { editHref } from './edit-links.ts';
 import { go, href, useRoute, useSession, useTitle } from './app.tsx';
 import { Avatar, Badge, Distance, Loading, Modal, PortfolioTile, Problem, Stars, date, money, shareUrl, useLoad } from './parts.tsx';
 import { Calendar } from './calendar.tsx';

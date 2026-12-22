@@ -11,5 +11,8 @@
     "@tt/contract": "*",
     "modern-screenshot": "4.7.0",
     "preact": "10.29.8"
-  }
+  },
+  "sideEffects": [
+    "*.css"
+  ]
 }

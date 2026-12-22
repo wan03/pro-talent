@@ -30,6 +30,8 @@ npm run dev:api      # the API on http://localhost:8787 (local Durable Objects)
 npm run dev:pro      # Pro on Vite's dev server, /api proxied to the API
 npm test             # unit and API tests, including the busy-day storage budget
 npm run typecheck
+npm run check:prod   # the production build carries no demo parts
+npm run check:a11y   # axe on every screen, desktop light and phone dark (needs the API, the Pro gate on :8796 and Chrome)
 ```
 
 Deploy (Cloudflare account and `wrangler login` needed): `npm run deploy:api`, `npm run deploy:pro`.

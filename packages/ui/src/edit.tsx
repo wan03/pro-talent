@@ -11,8 +11,7 @@ import { Calendar } from './calendar.tsx';
 import { CANCEL_POLICIES, LESSON_AGES, LESSON_LEVELS, LESSON_WHERE, type CancelPolicyCode, type LessonInfo, type LessonType } from '@tt/contract/core';
 import { ClassesPanel, optionLine } from './lessons.tsx';
 
-const TABS = [['basics', 'Basics'], ['work', 'Photo and work'], ['services', 'Services and prices'], ['travel', 'Travel'], ['calendar', 'Calendar'], ['deals', 'Deals'], ['rentals', 'Rentals'], ['promote', 'Get featured'], ['payouts', 'Get paid'], ['verify', 'Get verified']] as const;
-type Tab = (typeof TABS)[number][0];
+import { EDIT_TABS as TABS, type EditTab as Tab } from './edit-links.ts';
 
 const dollars = (c: number | null | undefined) => (c ? String(c / 100) : '');
 const cents = (d: string) => Math.round(Number(d.replace(/[^\d.]/g, '') || 0) * 100);
@@ -618,6 +617,4 @@ function Promote({ p }: { p: ProfileFull }) {
   );
 }
 
-/** For the owner card and "Your profiles": straight to the right tab. */
-export const editHref = (handle: string, tab?: Tab) => href(`/edit/${handle}`, tab ? { tab } : undefined);
-export const goEdit = (handle: string, tab?: Tab) => go(`/edit/${handle}`, tab ? { tab } : undefined);
+export { editHref, goEdit } from './edit-links.ts';
