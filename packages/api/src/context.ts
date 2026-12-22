@@ -6,7 +6,7 @@ import {
   DEFAULT_RADIUS_MI, TAMPA, accessFor, parsePoint, type Booking, type Point, type ProfileCard, type ProfileFull,
   type ViewerSource, type FeaturedOption, type NotificationKind, type FunnelRow, FEATURED_SLOTS_PER_CATEGORY,
   FEATURED_WEEK_CENTS, dollars, type LessonClass, cancelPolicy, PRO_CANCEL_WINDOW_DAYS, type CancelTerms, type Deal, type BookingMoney, type PaymentView,
-  type PayoutView, type Plan, distanceMi, ProfileDraftSchema, cancelTermsText,
+  type PayoutView, type Plan, distanceMi, ProfileDraftSchema, cancelTermsText, type BookableStep, type Id,
 } from '@tt/contract';
 import {
   FakeProcessor, Money, MoneyError, FakeError, RELEASE_HOURS, type MethodInput, type MoneyNotice, type PaymentRec,
@@ -180,7 +180,28 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   };
   /** Work that runs on each request, before it is handled (time-based steps: no cron on the free plan). */
   const ticks: (() => Promise<void> | void)[] = [];
+  // ---------- getting bookable (PRD-1) ----------
+  /** What's still missing before people can book this profile: a price, an area, a photo, a way to get paid. */
+  const setupOf = (p: ProfileRec): BookableStep[] => {
+    const svcs = servicesOf(p.id);
+    const missing: BookableStep[] = [];
+    if (!svcs.some((x) => x.packages.length > 0 || x.fromCents > 0)) missing.push('price');
+    if (!p.areaId) missing.push('area');
+    if (!p.avatarUrl) missing.push('photo');
+    if (!money.store.payee(p.id)?.ready) missing.push('payouts');
+    return missing;
+  };
+  /** After an owner changes something: note when each of their profiles first became bookable. */
+  const noteBookable = (accountId: Id) => {
+    for (const p of s.profiles.values()) {
+      // Only profiles made since this was kept (they have createdAt); demo people and older profiles are left alone.
+      if (p.ownerAccountId !== accountId || !p.createdAt || p.seed || p.bookableAt || p.status === 'hidden' || p.deletedAt) continue;
+      if (!setupOf(p).length) p.bookableAt = new Date().toISOString();
+    }
+  };
+
   const fullOf = (c: Context<{ Bindings: Env }>, p: ProfileRec): ProfileFull => ({
+    ...(viewerAccount(c)?.id === p.ownerAccountId ? { setup: { missing: setupOf(p), bookableAt: p.bookableAt ?? null } } : {}),
     ...card(c, p), about: p.about, services: servicesOf(p.id), travel: p.travel, portfolio: s.portfolio.filter((x) => x.profileId === p.id && (!x.hidden || viewerAccount(c)?.id === p.ownerAccountId)),
     // Owners see their ended and future deals too (to manage them); everyone else only the live ones.
     deals: viewerAccount(c)?.id === p.ownerAccountId ? s.deals.filter((x) => x.profileId === p.id) : liveDealsOf(p.id), rentals: s.rentals.filter((x) => x.profileId === p.id),
@@ -425,7 +446,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
       id: nextId(s, 'p'), handle, ownerAccountId: a.id, kind: d.kind, name: d.name, headline: d.headline, about: '',
       cityId: area?.cityId ?? nearestCity(point).id, areaId: area?.id ?? null, point, status: 'active', verified: false,
       travel: { freeRadiusMi: 20, feePerMiCents: 150, flatFeeCents: 0, willTravelCityIds: [], travelMode: 'client_covers', selfCoveredUpliftPct: 20 },
-      seed: false, avatarUrl: null,
+      seed: false, avatarUrl: null, createdAt: new Date().toISOString(),
     };
     s.profiles.set(p.id, p);
     s.services.push({ id: nextId(s, 'svc'), profileId: p.id, categoryId: cat.id, title: cat.name, description: '', pricingMode: 'quote', fromCents: d.fromCents ?? 0, attributes: {}, packages: [] });
@@ -447,6 +468,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   };
 
   return {
+    setupOf, noteBookable,
     demo, ipLimited, nearestCity, createProfile, envNow, TOPIC_WORDS, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
     feedbackStore, onReset, given, health, backups, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,

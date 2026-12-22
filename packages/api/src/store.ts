@@ -30,6 +30,9 @@ export interface ProfileRec {
   avatarUrl: string | null;
   /** Set when its owner deleted their account. */
   deletedAt?: string;
+  /** When it was made (profiles made before this was kept have none), and when it first could be booked (PRD-1). */
+  createdAt?: string;
+  bookableAt?: string;
   /** Their reviews' count and star total, kept as reviews arrive so search cards don't read every review. */
   stars?: { n: number; sum: number };
 }

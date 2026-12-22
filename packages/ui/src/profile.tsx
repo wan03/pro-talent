@@ -5,6 +5,7 @@ import { cancelPolicy, cancelTermsText, type PortfolioItem, type ProfileFull, ty
 import { act, get, say, track } from './api.ts';
 import { SaveToList } from './business.tsx';
 import { editHref } from './edit-links.ts';
+import { BookableSteps, isBookable } from './setup.tsx';
 import { go, href, useRoute, useSession, useTitle } from './app.tsx';
 import { Avatar, Badge, Distance, Loading, Modal, PortfolioTile, Problem, Stars, date, money, shareUrl, useLoad } from './parts.tsx';
 import { Calendar } from './calendar.tsx';
@@ -338,12 +339,11 @@ function ReportLink({ p }: { p: ProfileFull }) {
 
 /** What a new profile still needs, in the order that gets bookings, with progress and links straight to each step. */
 function OwnerChecklist({ p }: { p: ProfileFull }) {
-  const s = useSession();
   const [copied, setCopied] = useState('');
   const base = shareUrl(p.handle);
   const copy = async (what: string, text: string) => { try { await navigator.clipboard.writeText(text); setCopied(what); setTimeout(() => setCopied(''), 2000); } catch { /* */ } };
+  // Once bookable: what gets more bookings.
   const steps: [boolean, string, string][] = [
-    [!!p.avatarUrl, 'Add a photo of you or your logo', editHref(p.handle, 'work')],
     [p.portfolio.length >= 3, `Add 3 to 6 pieces of work (${p.portfolio.length} so far)`, editHref(p.handle, 'work')],
     [p.services.some((x) => x.packages.length), 'Set packages so people can book without waiting for a quote', editHref(p.handle, 'services')],
     [!!p.about, 'Write a few lines about you', editHref(p.handle, 'basics')],
@@ -353,11 +353,14 @@ function OwnerChecklist({ p }: { p: ProfileFull }) {
   const done = steps.filter(([ok]) => ok).length;
   return (
     <>
-      <div class="row between"><b>This is your profile. People within {s.me.viewer.radiusMi} miles can find it now.</b><span class="muted sm">{done} of {steps.length} done</span></div>
-      <div class="progress" aria-hidden><span style={{ width: `${(done / steps.length) * 100}%` }} /></div>
-      <ul class="ticks todo">
-        {steps.map(([ok, label, to]) => <li class={ok ? 'done' : ''}>{to ? <a href={to}>{label}</a> : <span>{label} <button class="link sm" onClick={() => copy('rec', `${location.origin}${location.pathname}#/p/${p.handle}?recommend=1`)}>{copied === 'rec' ? 'Link copied' : 'Copy the link to send them'}</button></span>}</li>)}
-      </ul>
+      <BookableSteps p={p} />
+      {isBookable(p) && <>
+        <div class="row between"><b>Get more bookings</b><span class="muted sm">{done} of {steps.length} done</span></div>
+        <div class="progress" aria-hidden><span style={{ width: `${(done / steps.length) * 100}%` }} /></div>
+        <ul class="ticks todo">
+          {steps.map(([ok, label, to]) => <li class={ok ? 'done' : ''}>{to ? <a href={to}>{label}</a> : <span>{label} <button class="link sm" onClick={() => copy('rec', `${location.origin}${location.pathname}#/p/${p.handle}?recommend=1`)}>{copied === 'rec' ? 'Link copied' : 'Copy the link to send them'}</button></span>}</li>)}
+        </ul>
+      </>}
       <div class="row"><a class="btn" href={editHref(p.handle)}>Edit profile</a><button class="btn ghost" onClick={() => copy('share', base)}>{copied === 'share' ? 'Copied' : 'Copy your profile link'}</button></div>
     </>
   );

@@ -1,10 +1,10 @@
 // Team tools under /api/admin: categories, results, invites, audit log, health, backup points, demo reset.
-import { FRONTENDS, type BackupPointView, type Results, InviteSchema, CategoryNewSchema, CategoryEditSchema, RestoreSchema } from '@tt/contract';
+import { BOOKABLE_STEPS, FRONTENDS, type BackupPointView, type Results, InviteSchema, CategoryNewSchema, CategoryEditSchema, RestoreSchema } from '@tt/contract';
 import { type EventRow } from '../store.ts';
 import { type App, type Ctx } from '../context.ts';
 
 export function register(app: App, ctx: Ctx) {
-  const { onReset, health, backups, s, tables, descendants, bad, body, slugify, funnel, needAdmin } = ctx;
+  const { onReset, health, backups, s, tables, descendants, bad, body, slugify, funnel, needAdmin, setupOf } = ctx;
   app.post('/api/admin/categories', async (c) => {
     const a = needAdmin(c); if (a instanceof Response) return a;
     const b = await body(c, CategoryNewSchema); if (b instanceof Response) return b;
@@ -37,8 +37,16 @@ export function register(app: App, ctx: Ctx) {
     const a = needAdmin(c); if (a instanceof Response) return a;
     const ev = await tables.events.all();
     const inv = sessionInvite(ev);
+    const made = [...s.profiles.values()].filter((p) => p.createdAt && !p.seed && !p.deletedAt);
+    const minutes = made.filter((p) => p.bookableAt).map((p) => (Date.parse(p.bookableAt!) - Date.parse(p.createdAt!)) / 60_000).sort((x, y) => x - y);
+    const stuckAt = Object.fromEntries(BOOKABLE_STEPS.map((k) => [k, 0])) as Results['onboarding']['stuckAt'];
+    for (const p of made) if (!p.bookableAt) { const first = setupOf(p)[0]; if (first) stuckAt[first]++; }
     const out: Results = {
       since: s.startedAt,
+      onboarding: {
+        started: made.length, bookable: minutes.length, under10: minutes.filter((m) => m <= 10).length, stuckAt,
+        medianMinutes: minutes.length ? Math.round(minutes[Math.floor((minutes.length - 1) / 2)]! * 10) / 10 : null,
+      },
       frontends: FRONTENDS.map((frontend) => ({ frontend, ...funnel(ev, (e) => e.frontend === frontend) })),
       invites: s.invites.map((x) => ({ ...x, ...funnel(ev, (e) => e.frontend === x.frontend && inv.get(`${e.frontend}|${e.sessionId}`) === x.code) })),
     };

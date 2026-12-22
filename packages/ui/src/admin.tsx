@@ -1,7 +1,7 @@
 // The team's screens: results (the same funnel on all five front ends, invite links), reports, categories.
 // The deciding number is talent sign-ups per 100 visits.
 import { useState } from 'preact/hooks';
-import { FRONTENDS, REPORT_REASONS, type AdminMoney, type Category, type Frontend, type FunnelRow } from '@tt/contract/core';
+import { FRONTENDS, REPORT_REASONS, type AdminMoney, type Category, type Frontend, type FunnelRow, type Results } from '@tt/contract/core';
 import { act, get, say } from './api.ts';
 import { useSession } from './app.tsx';
 import { Badge, Empty, Loading, Problem, date, money, useLoad } from './parts.tsx';
@@ -19,6 +19,26 @@ const inviteUrl = (fe: Frontend, code: string) => `${frontendUrl(fe)}?near=tampa
 
 const STEPS: [keyof FunnelRow, string][] = [['visits', 'Visits'], ['searches', 'Searched'], ['profileViews', 'Saw a profile'], ['signups', 'Signed up'], ['talentSignups', 'As talent'], ['bookingRequests', 'Asked to book']];
 
+/** New talent: how long from starting a profile to bookable (the launch goal is under 10 minutes), and where the
+ *  ones not there yet stopped. */
+function Onboarding({ o }: { o: Results['onboarding'] }) {
+  const STEP_NAMES: Record<keyof Results['onboarding']['stuckAt'], string> = { price: 'Price', area: 'Area', photo: 'Photo', payouts: 'Bank for payouts' };
+  return (
+    <section aria-labelledby="ob-title">
+      <h2 id="ob-title">New talent: getting bookable</h2>
+      {!o.started ? <p class="muted">No profiles started yet.</p> : <>
+        <div class="stat-row">
+          <div class="stat"><b>{o.started}</b><span>started a profile</span></div>
+          <div class="stat"><b>{o.bookable}</b><span>bookable</span></div>
+          <div class="stat"><b>{o.medianMinutes == null ? '–' : `${o.medianMinutes} min`}</b><span>typical time to bookable</span></div>
+          <div class="stat"><b>{o.under10} of {o.bookable}</b><span>within 10 minutes</span></div>
+        </div>
+        {o.started > o.bookable && <p class="sm">Not bookable yet, stopped at: {Object.entries(o.stuckAt).filter(([, n]) => n).map(([k, n]) => `${STEP_NAMES[k as keyof typeof STEP_NAMES]} ${n}`).join(' · ')}</p>}
+      </>}
+    </section>
+  );
+}
+
 export function ResultsScreen() {
   const s = useSession();
   const r = useLoad(() => get.results(), [s.me.account?.id]);
@@ -32,6 +52,8 @@ export function ResultsScreen() {
       <TeamTabs on="results" />
       <div class="results-head"><h1>Results</h1><button class="btn ghost sm" onClick={r.reload}>Refresh</button></div>
       <p class="muted">Which front end gets talent to join. Counted per visit (one person, one front end, one browser tab session), since {date(d.since)}. The prototype keeps these in memory, so they start over when the server restarts; the real backend keeps them.</p>
+
+      <Onboarding o={d.onboarding} />
 
       <h2>Talent sign-ups per 100 visits</h2>
       <div class="bars">

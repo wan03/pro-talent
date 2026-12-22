@@ -129,7 +129,7 @@ export function PaymentsScreen() {
 }
 
 /** Talent: where your money is, and the (test) bank account it goes to. */
-export function PayoutsPanel({ handle }: { handle: string }) {
+export function PayoutsPanel({ handle, onBank }: { handle: string; onBank?: () => void }) {
   const d = useLoad(() => get.payouts(handle), [handle]);
   const mode = useLoad(get.paymentsMode, []);
   const [busy, setBusy] = useState(false);
@@ -142,7 +142,7 @@ export function PayoutsPanel({ handle }: { handle: string }) {
   const setup = async () => {
     if (!bank) return;
     setBusy(true); setErr('');
-    try { setPage(await act.setupBank(handle, bank.routing, bank.account)); } catch (e) { setErr(say(e)); }
+    try { setPage(await act.setupBank(handle, bank.routing, bank.account)); onBank?.(); } catch (e) { setErr(say(e)); }
     setBusy(false);
   };
   const hours = mode.data?.releaseHours ?? 72;

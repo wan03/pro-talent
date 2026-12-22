@@ -12,6 +12,7 @@ import { CANCEL_POLICIES, LESSON_AGES, LESSON_LEVELS, LESSON_WHERE, type CancelP
 import { ClassesPanel, optionLine } from './lessons.tsx';
 
 import { EDIT_TABS as TABS, type EditTab as Tab } from './edit-links.ts';
+import { NextStep } from './setup.tsx';
 
 const dollars = (c: number | null | undefined) => (c ? String(c / 100) : '');
 const cents = (d: string) => Math.round(Number(d.replace(/[^\d.]/g, '') || 0) * 100);
@@ -52,6 +53,7 @@ export function EditScreen({ handle }: { handle: string }) {
         <Avatar name={p.name} url={p.avatarUrl} size={56} square={p.kind === 'business'} />
         <div><h1>Edit {p.name}</h1><a href={`#/p/${p.handle}`}>See it as others do →</a></div>
       </div>
+      <NextStep p={p} tab={tab} />
       <div class="tabs edit-tabs" role="tablist">
         {TABS.map(([k, l]) => <a role="tab" aria-selected={tab === k} class={tab === k ? 'on' : ''} href={href(`/edit/${p.handle}`, { tab: k })}>{l}</a>)}
       </div>
@@ -63,7 +65,7 @@ export function EditScreen({ handle }: { handle: string }) {
       {tab === 'deals' && <Deals p={p} done={update} />}
       {tab === 'rentals' && <Rentals p={p} done={update} />}
       {tab === 'promote' && <Promote p={p} />}
-      {tab === 'payouts' && <PayoutsPanel handle={p.handle} />}
+      {tab === 'payouts' && <PayoutsPanel handle={p.handle} onBank={() => get.profile(p.handle).then((x) => setP(x as ProfileFull))} />}
       {tab === 'verify' && <Verify p={p} />}
     </div>
   );

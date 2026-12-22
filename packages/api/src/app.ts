@@ -69,6 +69,13 @@ export function createApp(store?: Store, opts: AppOptions | FeedbackStore = {}) 
     }
   });
 
+  // A profile owner's change (price, area, photo, bank) can make a profile bookable: note the first time (PRD-1).
+  app.use('/api/me/*', async (c, next) => {
+    await next();
+    const a = viewerAccount(c);
+    if (a && c.req.method !== 'GET' && c.res.status < 400) ctx.noteBookable(a.id);
+  });
+
   app.use('*', async (_c, next) => {
     // In a Worker the clock reads 1970 until the first request: anything seeded from "today" is set again here.
     if (s.startedAt < '2000') {

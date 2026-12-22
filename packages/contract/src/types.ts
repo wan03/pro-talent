@@ -145,8 +145,16 @@ export interface ProfileCard {
   teaches?: boolean;
 }
 
+/** What a new profile needs before people can book it (launch plan PRD-1), in the order the owner is asked. */
+export const BOOKABLE_STEPS = ['price', 'area', 'photo', 'payouts'] as const;
+export type BookableStep = (typeof BOOKABLE_STEPS)[number];
+/** Only its owner sees this. */
+export interface ProfileSetup { missing: BookableStep[]; bookableAt: string | null }
+
 export interface ProfileFull extends ProfileCard {
   about: string;
+  /** Owner only: what's left before people can book it. */
+  setup?: ProfileSetup;
   services: Service[];
   travel: TravelPolicy;
   portfolio: PortfolioItem[];
@@ -344,8 +352,19 @@ export interface FunnelRow {
   /** The deciding number: talent sign-ups per 100 visits. */
   talentPer100: number;
 }
+/** New profiles since launch: how long from starting one to bookable, and where the rest stopped. */
+export interface Onboarding {
+  started: number; bookable: number;
+  /** Became bookable within 10 minutes of being started. */
+  under10: number;
+  medianMinutes: number | null;
+  /** Not bookable yet, by the first step still missing. */
+  stuckAt: Record<BookableStep, number>;
+}
+
 export interface Results {
   since: string;
+  onboarding: Onboarding;
   frontends: (FunnelRow & { frontend: Frontend })[];
   invites: (FunnelRow & Invite)[];
 }
