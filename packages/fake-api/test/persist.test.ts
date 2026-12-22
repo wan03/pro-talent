@@ -194,3 +194,16 @@ describe('sessions table', () => {
     expect(await t.sessions.find('h1', now)).toBeNull();
   });
 });
+
+describe('audit table', () => {
+  it('keeps rows newest first and refuses changes and deletes', async () => {
+    const { SqlTables } = await import('../src/db/tables.ts');
+    const sql = nodeSql();
+    const t = SqlTables.open(sql);
+    await t.audit.add({ at: '2026-12-22T12:00:00.000Z', accountId: 'acc-1', action: 'POST /api/admin/categories', target: '/api/admin/categories', status: 200, details: null });
+    await t.audit.add({ at: '2026-12-22T12:01:00.000Z', accountId: 'acc-1', action: 'POST /api/admin/reports/:id', target: '/api/admin/reports/r-1', status: 200, details: null });
+    expect((await t.audit.recent(10)).map((r) => r.target)).toEqual(['/api/admin/reports/r-1', '/api/admin/categories']);
+    expect(() => sql.exec("UPDATE audit SET action = 'x'")).toThrow(/append-only/);
+    expect(() => sql.exec('DELETE FROM audit')).toThrow(/append-only/);
+  });
+});

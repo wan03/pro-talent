@@ -9,7 +9,7 @@ import { ProfileScreen } from './profile.tsx';
 import { SearchScreen } from './search.tsx';
 import { Shell } from './shell.tsx';
 import { BookingDetail, BookingsScreen, InboxScreen } from './work.tsx';
-import { CategoriesScreen, MoneyScreen, ReportsScreen, ResultsScreen, VerifyQueueScreen } from './admin.tsx';
+import { CategoriesScreen, MoneyScreen, ReportsScreen, ResultsScreen, TeamLogScreen, VerifyQueueScreen } from './admin.tsx';
 import { PaymentsScreen } from './pay.tsx';
 import { FeedbackScreen } from './feedback-team.tsx';
 import { HealthScreen } from './health.tsx';
@@ -41,6 +41,7 @@ function Screens() {
     case 'payments': return <PaymentsScreen />;
     case 'feedback': return <FeedbackScreen />;
     case 'health': return <HealthScreen />;
+    case 'log': return <TeamLogScreen />;
     default: return <Empty title="Page not found"><a href="#/">Go home</a></Empty>;
   }
 }

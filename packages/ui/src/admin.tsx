@@ -90,10 +90,10 @@ function NewInvite({ done }: { done: () => void }) {
 }
 
 export const NotTeam = () => <Empty title="This is the team's screen">Switch to "Demo: team (admin)" with Switch person, at the top.</Empty>;
-export function TeamTabs({ on }: { on: 'results' | 'reports' | 'verify' | 'categories' | 'money' | 'feedback' | 'health' }) {
+export function TeamTabs({ on }: { on: 'results' | 'reports' | 'verify' | 'categories' | 'money' | 'feedback' | 'health' | 'log' }) {
   return (
     <div class="tabs edit-tabs team-tabs" role="tablist">
-      {([['results', 'Results'], ['reports', 'Reports'], ['verify', 'Verification'], ['categories', 'Categories'], ['money', 'Money'], ['feedback', 'Feedback'], ['health', 'Health']] as const).map(([k, l]) => <a role="tab" aria-selected={on === k} class={on === k ? 'on' : ''} href={`#/${k}`}>{l}</a>)}
+      {([['results', 'Results'], ['reports', 'Reports'], ['verify', 'Verification'], ['categories', 'Categories'], ['money', 'Money'], ['feedback', 'Feedback'], ['health', 'Health'], ['log', 'Team log']] as const).map(([k, l]) => <a role="tab" aria-selected={on === k} class={on === k ? 'on' : ''} href={`#/${k}`}>{l}</a>)}
     </div>
   );
 }
@@ -324,5 +324,38 @@ function ResetDemo() {
             try { await act.resetDemo(); await s.refresh(); location.reload(); } catch (x) { setErr(say(x)); setBusy(false); }
           }}>{busy ? 'Starting over…' : 'Yes, start the demo over'}</button><button class="btn ghost sm" onClick={() => setSure(false)}>Keep it</button></div>}
     </section>
+  );
+}
+
+const ACTION: Record<string, string> = {
+  'POST /api/admin/reports/:id': 'Settle a report', 'POST /api/admin/profiles/:handle/unhide': 'Show a hidden profile again',
+  'POST /api/admin/categories': 'Add a category', 'PATCH /api/admin/categories/:id': 'Change a category',
+  'POST /api/admin/verifications/:handle': 'Decide a verification', 'POST /api/admin/money/clock': 'Move the test money clock',
+  'POST /api/admin/money/payouts/:bookingId': 'Act on a held payout', 'POST /api/admin/money/disputes/:id': 'Decide a chargeback',
+  'POST /api/admin/invites': 'Make an invite link', 'PATCH /api/admin/feedback/:id': 'Update a feedback note',
+  'POST /api/admin/demo/reset': 'Reset the demo data',
+};
+/** Every change the team made, newest first. The database refuses edits and deletes to this log. */
+export function TeamLogScreen() {
+  const s = useSession();
+  const r = useLoad(() => get.audit(), [s.me.account?.id]);
+  if (!s.me.account?.isAdmin) return <NotTeam />;
+  return (
+    <div class="results">
+      <TeamTabs on="log" />
+      <div class="results-head"><h1>Team log</h1><button class="btn ghost sm" onClick={() => r.reload()}>Refresh</button></div>
+      <p class="muted">Every change made from a team screen: who, what, when, and whether it worked. Nobody can edit or delete these lines.</p>
+      {r.error ? <Problem error={r.error} /> : !r.data ? <Loading /> : r.data.length === 0 ? <Empty title="No team changes yet" /> : (
+        <div class="table-scroll" tabIndex={0} role="region" aria-label="Team changes">
+          <table class="table">
+            <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Result</th></tr></thead>
+            <tbody>{r.data.map((x) => (
+              <tr><td>{new Date(x.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>{x.who}</td><td>{ACTION[x.action] ?? x.action} <span class="muted sm">{x.target.replace('/api/admin/', '')}</span></td>
+                <td>{x.status < 400 ? <Badge tone="good">Done</Badge> : <Badge tone="warn">{`Refused (${x.status})`}</Badge>}</td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }

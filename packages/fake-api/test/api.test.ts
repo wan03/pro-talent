@@ -1000,3 +1000,28 @@ describe('team key (the shared test site)', () => {
     expect((await (await call('/api/me', { headers: { cookie: `tt_s=${'a'.repeat(64)}` } })).json()).account).toBeNull();
   });
 });
+
+describe('team routes (roles)', () => {
+  it('every /api/admin route: 401 signed out, 403 for a non-team account', async () => {
+    const { call, store, demo } = setup();
+    const app = createApp(store);
+    const routes = app.routes.filter((r) => r.path.startsWith('/api/admin') && r.method !== 'ALL');
+    expect(routes.length).toBeGreaterThanOrEqual(19);
+    const hirer = demo('hiring in Tampa');
+    for (const r of routes) {
+      const path = r.path.replace(/:(\w+)(\{[^}]*\})?/g, (_m, _n, alt) => (alt ? alt.slice(1, -1).split('|')[0] : 'x'));
+      const init = { method: r.method, ...(r.method === 'GET' ? {} : { body: '{}' }) };
+      expect((await call(path, init)).status, `${r.method} ${path} signed out`).toBe(401);
+      expect((await call(path, { ...init, as: hirer })).status, `${r.method} ${path} as a non-team account`).toBe(403);
+    }
+  });
+  it('team changes are written to the audit log; reads are not', async () => {
+    const { call, store } = setup();
+    const admin = [...store.accounts.values()].find((a) => a.isAdmin)!.id;
+    await call('/api/admin/reports', { as: admin });
+    await call('/api/admin/categories', { method: 'POST', as: admin, body: JSON.stringify({ name: 'Magicians', group: 'perform' }) });
+    const log = await (await call('/api/admin/audit', { as: admin })).json() as { action: string; target: string; accountId: string; status: number }[];
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ action: 'POST /api/admin/categories', target: '/api/admin/categories', accountId: admin });
+  });
+});

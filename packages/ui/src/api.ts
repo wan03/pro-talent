@@ -142,6 +142,7 @@ export interface CancelPreview { refundCents: number; talentKeepsCents: number; 
 export const get = {
   feedback: () => api<FeedbackNote[]>('/admin/feedback'),
   health: () => api<Health>('/admin/health'),
+  audit: () => api<AuditEntry[]>('/admin/audit'),
   ref: async (): Promise<Ref> => {
     const [meta, categories, cities, areas, venues] = await Promise.all([
       api<Meta>('/meta'), api<Category[]>('/categories'), api<City[]>('/cities'), api<Area[]>('/areas'), api<Venue[]>('/venues'),
@@ -205,6 +206,7 @@ export interface ServiceEdit {
   kind?: 'gig' | 'lesson';
   lesson?: LessonInfo | null;
 }
+export interface AuditEntry { at: string; accountId: string; who: string; action: string; target: string; status: number }
 export interface ProfileEdit {
   name?: string; headline?: string; about?: string; areaSlug?: string | null; avatarUrl?: string | null; travel?: Partial<TravelPolicy>;
   cancelPolicy?: CancelPolicyCode;

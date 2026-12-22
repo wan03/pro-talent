@@ -42,7 +42,14 @@ export interface Tables {
     find(tokenHash: string, now: string): Promise<string | null>;
     remove(tokenHash: string): Promise<void>;
   };
+  /** What the team changed: who, what, on which thing, when. Append-only; kept through demo resets. */
+  audit: {
+    add(a: AuditRow): Promise<void>;
+    /** Newest first. */
+    recent(limit: number): Promise<AuditRow[]>;
+  };
 }
+export interface AuditRow { at: string; accountId: string; action: string; target: string; status: number; details: string | null }
 
 /** The store's own arrays: the fake server without a database, and tests. */
 export class MemoryTables implements Tables {
@@ -85,6 +92,11 @@ export class MemoryTables implements Tables {
     find: async (tokenHash: string, now: string) => { const x = this.live.get(tokenHash); return x && x.expiresAt > now ? x.accountId : null; },
     remove: async (tokenHash: string) => { this.live.delete(tokenHash); },
   };
+  private readonly log: AuditRow[] = [];
+  audit = {
+    add: async (a: AuditRow) => { this.log.push(a); },
+    recent: async (limit: number) => this.log.slice(-limit).reverse(),
+  };
 }
 
 export const TABLE_MIGRATIONS: Migration[] = [
@@ -103,6 +115,12 @@ export const TABLE_MIGRATIONS: Migration[] = [
   ] },
   { id: 3, name: 'sessions (team sign-in with a key, then everyone with email codes)', up: [
     'CREATE TABLE session (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL) WITHOUT ROWID',
+  ] },
+  { id: 4, name: 'audit log of team actions', up: [
+    'CREATE TABLE audit (n INTEGER PRIMARY KEY, at TEXT NOT NULL, account_id TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, status INTEGER NOT NULL, details TEXT)',
+    // Append-only: the database refuses changes and deletes, so not even a bug in the app can rewrite history.
+    "CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END",
+    "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END",
   ] },
 ];
 
@@ -177,6 +195,14 @@ export class SqlTables implements Tables {
     find: async (tokenHash: string, now: string) =>
       this.sql.exec<{ account_id: string }>('SELECT account_id FROM session WHERE token_hash = ? AND expires_at > ?', tokenHash, now).toArray()[0]?.account_id ?? null,
     remove: async (tokenHash: string) => { this.sql.exec('DELETE FROM session WHERE token_hash = ?', tokenHash); },
+  };
+  audit = {
+    add: async (a: AuditRow) => {
+      this.sql.exec('INSERT INTO audit (at, account_id, action, target, status, details) VALUES (?, ?, ?, ?, ?, ?)', a.at, a.accountId, a.action, a.target, a.status, a.details);
+    },
+    recent: async (limit: number) => this.sql.exec<{ at: string; account_id: string; action: string; target: string; status: number; details: string | null }>(
+      'SELECT at, account_id, action, target, status, details FROM audit ORDER BY n DESC LIMIT ?', limit).toArray()
+      .map((r) => ({ at: r.at, accountId: r.account_id, action: r.action, target: r.target, status: r.status, details: r.details })),
   };
   private unread(accountId: string) { return this.sql.exec<{ n: number }>('SELECT count(*) AS n FROM notification WHERE account_id = ? AND read = 0', accountId).toArray()[0]!.n; }
 

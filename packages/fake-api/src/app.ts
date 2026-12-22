@@ -101,6 +101,17 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
     await next();
   });
   const viewerAccount = (c: Context): Account | null => (viewers.has(c.req.raw) ? viewers.get(c.req.raw)! : namedAccount(c));
+  // Every team route: the team role comes from the account in the database, never from the request, and is checked
+  // here once for the whole /api/admin tree (each route checks again). Every change the team makes is logged.
+  app.use('/api/admin/*', async (c, next) => {
+    const a = viewerAccount(c);
+    if (!a) return c.json({ error: 'login_required' }, 401);
+    if (!a.isAdmin) return c.json({ error: 'admin_only' }, 403);
+    await next();
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+      await tables.audit.add({ at: new Date().toISOString(), accountId: a.id, action: `${c.req.method} ${c.req.routePath}`, target: new URL(c.req.url).pathname, status: c.res.status, details: null });
+    }
+  });
   const viewerPoint = (c: Context): { point: Point; source: ViewerSource } => {
     const o = parsePoint(c.req.query('near'));
     if (o) return { point: o, source: 'override' };
@@ -1739,6 +1750,11 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
     return new Response(bytes, { headers: { 'content-type': head!.slice(5).split(';')[0]!, 'cache-control': 'private, max-age=3600' } });
   });
 
+  app.get('/api/admin/audit', async (c) => {
+    const a = needAdmin(c); if (a instanceof Response) return a;
+    const rows = await tables.audit.recent(Math.min(500, Math.max(1, Number(c.req.query('limit')) || 100)));
+    return c.json(rows.map((r) => ({ ...r, who: s.accounts.get(r.accountId)?.displayName ?? r.accountId })));
+  });
   app.get('/api/admin/health', (c) => {
     const a = needAdmin(c); if (a instanceof Response) return a;
     if (!health) return c.json({ error: 'not_available' }, 404);
