@@ -1068,8 +1068,6 @@ export function createApp(store: Store = buildSeed(), opts: AppOptions | Feedbac
     return res;
   });
   app.post('/api/bookings/:id/accept-quote', transition(['quoted'], 'accepted', 'requester', 'Quote accepted'));
-  // Confirming is paying now: POST /pay.
-  app.post('/api/bookings/:id/confirm', (c) => c.json({ error: 'payment_required', message: 'Pay to confirm: POST /api/bookings/:id/pay' }, 402));
   const completeStep = transition(['confirmed'], 'completed', 'provider', `Marked as done. The talent is paid in ${RELEASE_HOURS} hours unless the client reports a problem.`);
   app.post('/api/bookings/:id/complete', async (c) => {
     const m = myBooking(c, c.req.param('id') ?? '');

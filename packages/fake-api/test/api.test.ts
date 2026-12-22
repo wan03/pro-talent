@@ -119,7 +119,6 @@ describe('API', () => {
     expect((await call(`/api/bookings/${b.id}/accept`, { method: 'POST', as: hirer })).status).toBe(403);
     expect((await call(`/api/bookings/${b.id}/accept`, { method: 'POST', as: owner })).status).toBe(200);
     expect((await call(`/api/bookings/${b.id}/review`, { method: 'POST', as: hirer, body: JSON.stringify({ stars: 5, body: 'x' }) })).status).toBe(409);
-    expect((await call(`/api/bookings/${b.id}/confirm`, { method: 'POST', as: hirer })).status).toBe(402);
     expect((await call(`/api/bookings/${b.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ card: '4242424242424242' }) })).status).toBe(200);
     expect((await call(`/api/bookings/${b.id}/complete`, { method: 'POST', as: owner })).status).toBe(200);
     expect((await call(`/api/bookings/${b.id}/review`, { method: 'POST', as: hirer, body: JSON.stringify({ stars: 5, body: 'Packed floor.' }) })).status).toBe(201);
@@ -1050,5 +1049,139 @@ describe('deals count only while they run', () => {
     expect(all.some((x) => x.deal.id === deal.id)).toBe(false);
     deal.endsOn = null; deal.startsOn = '2099-01-01'; // not started yet
     expect((await req(deal.id)).status).toBe(400);
+  });
+});
+
+describe("ownership: nobody can act on another person's things", () => {
+  // Everything a request could change, as text, to prove a refused request changed nothing.
+  const fingerprint = (s: ReturnType<typeof setup>['store']) => JSON.stringify(s, (k, v) => {
+    if (k === 'events' || k === 'money' || k === 'fake') return undefined;
+    if (v instanceof Map) return [...v.entries()];
+    if (v instanceof Set) return [...v];
+    if (v instanceof Uint8Array) return v.length;
+    return v;
+  });
+
+  it('every owner-only route refuses an unrelated signed-in person (403/404) and changes nothing', async () => {
+    const { call, store, demo } = setup();
+    const hirer = demo('hiring in Tampa');
+    // The victim: a talent with services, portfolio, rentals and a class. The attacker: a different talent owner.
+    const victim = [...store.profiles.values()].find((p) => store.classes.some((c) => c.profileId === p.id) && store.rentals.some((r) => r.profileId === p.id))
+      ?? [...store.profiles.values()].find((p) => store.classes.some((c) => c.profileId === p.id))!;
+    const V = victim.ownerAccountId;
+    const attacker = [...store.profiles.values()].find((p) => p.ownerAccountId !== V && p.ownerAccountId !== hirer && !store.accounts.get(p.ownerAccountId)!.isAdmin)!.ownerAccountId;
+    const notMine = <T extends { profileId: string }>(xs: T[]) => xs.find((x) => store.profiles.get(x.profileId)!.ownerAccountId !== attacker)!;
+    const svc = store.services.find((x) => x.profileId === victim.id)!;
+    const pf = notMine(store.portfolio);
+    const deal = notMine(store.deals);
+    const rental = notMine(store.rentals);
+    const cls = store.classes.find((c) => c.profileId === victim.id)!;
+    const cmt = store.comments.find((c) => c.authorAccountId !== attacker && store.profiles.get(store.portfolio.find((i) => i.id === c.itemId)!.profileId)!.ownerAccountId !== attacker)!;
+    const booking = [...store.bookings.values()].find((b) => b.requesterAccountId !== attacker && store.profiles.get(b.providerProfileId)!.ownerAccountId !== attacker)!;
+    const thread = [...store.threads.values()].find((t) => !t.participantIds.includes(attacker))!;
+    const app = store.applications.find((a) => store.posts.find((p) => p.id === a.postId)!.authorAccountId !== attacker)!;
+    // A real payment waiting for the bank check, made by the hirer.
+    const dj = victim.handle;
+    const pkgSvc = store.services.find((x) => x.profileId === victim.id && x.packages.length && x.kind !== 'lesson')!;
+    const bk = await (await call(`/api/bookings?${near(TAMPA)}`, { method: 'POST', as: hirer, body: JSON.stringify({ providerHandle: dj, serviceId: pkgSvc.id, packageId: pkgSvc.packages[0]!.id, eventDate: '2027-05-12', venueId: 'v-ritz' }) })).json() as { id: string };
+    await call(`/api/bookings/${bk.id}/accept`, { method: 'POST', as: V });
+    const pay = await (await call(`/api/bookings/${bk.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ card: '4000002500003155' }) })).json() as { payment: { id: string; status: string } };
+    expect(pay.payment.status).toBe('needs_bank_check');
+
+    const B = booking.id;
+    const attacks: [string, string, unknown?][] = [
+      ['PATCH', `/api/me/profiles/${dj}`, { name: 'Hacked' }],
+      ['POST', `/api/me/profiles/${dj}/services`, {}],
+      ['PUT', `/api/me/profiles/${dj}/services/${svc.id}`, {}],
+      ['DELETE', `/api/me/profiles/${dj}/services/${svc.id}`],
+      ['POST', `/api/me/profiles/${dj}/portfolio`, { mediaUrl: '/photos/x.jpg', caption: 'x' }],
+      ['PATCH', `/api/me/portfolio/${pf.id}`, { caption: 'Hacked' }],
+      ['DELETE', `/api/me/portfolio/${pf.id}`],
+      ['POST', `/api/me/profiles/${dj}/deals`, { kind: 'percent_off', serviceId: null, pct: 90, endsOn: null }],
+      ['DELETE', `/api/me/deals/${deal.id}`],
+      ['POST', `/api/me/profiles/${dj}/rentals`, {}],
+      ['PUT', `/api/me/rentals/${rental.id}`, {}],
+      ['DELETE', `/api/me/rentals/${rental.id}`],
+      ['POST', `/api/me/profiles/${dj}/featured`, {}],
+      ['DELETE', `/api/me/profiles/${dj}/featured/cat-club-dj`],
+      ['PUT', `/api/me/profiles/${dj}/availability`, { busy: ['2027-01-01'] }],
+      ['POST', `/api/me/profiles/${dj}/classes`, {}],
+      ['GET', `/api/me/profiles/${dj}/classes`],
+      ['POST', `/api/me/classes/${cls.id}/done`],
+      ['POST', `/api/me/classes/${cls.id}/cancel`],
+      ['POST', `/api/me/profiles/${dj}/payouts/bank`, { routing: '110000000', account: '000123456789' }],
+      ['GET', `/api/me/profiles/${dj}/payouts`],
+      ['DELETE', `/api/comments/${cmt.id}`],
+      ...(['accept', 'decline', 'accept-quote', 'confirm', 'complete', 'cancel', 'pay', 'quote', 'review', 'next-lesson', 'problem'] as const)
+        .map((s): [string, string, unknown] => ['POST', `/api/bookings/${B}/${s}`, {}]),
+      ['GET', `/api/bookings/${B}`],
+      ['GET', `/api/bookings/${B}/cancel-preview`],
+      ['POST', `/api/payments/${pay.payment.id}/bank-check`, { approve: true }],
+      ['POST', `/api/threads/${thread.id}/messages`, { body: 'hi' }],
+      ['GET', `/api/threads/${thread.id}/messages`],
+      ['POST', `/api/applications/${app.id}/status`, { status: 'declined' }],
+      ['GET', `/api/me/profiles/${dj}/verification`],
+      ['GET', `/api/me/profiles/${dj}/featured`],
+      ['GET', `/api/feed/${app.postId}/applications`],
+      ...(['phone', 'phone/confirm', 'id', 'business', 'submit'] as const).map((x): [string, string, unknown] => ['POST', `/api/me/profiles/${dj}/verification/${x}`, {}]),
+    ];
+    // Coverage: every route that changes data is attacked above or is open to any signed-in person on purpose.
+    const openByDesign = new Set([
+      'POST /api/demo/login/:id', 'POST /api/demo/logout', 'POST /api/signup', // sessions
+      'POST /api/me/profiles', 'POST /api/uploads', 'POST /api/notifications/read', // act on your own account
+      'POST /api/subscriptions', 'DELETE /api/subscriptions/:plan',
+      'POST /api/shortlists/:name/:handle', 'PUT /api/shortlists/:name/:handle', 'DELETE /api/shortlists/:name/:handle', 'DELETE /api/shortlists/:name', // keyed by your account
+      'POST /api/ai-search', 'POST /api/bookings/preview', 'POST /api/events', 'POST /api/feedback', // read-only or anonymous logging
+      'POST /api/bookings', 'POST /api/profiles/:handle/threads', 'POST /api/profiles/:handle/recommendations', 'POST /api/profiles/:handle/report',
+      'POST /api/portfolio/:id/comments', 'POST /api/feed', 'POST /api/feed/:id/apply', 'POST /api/feed/:id/replies', // reaching out to someone is the point
+    ]);
+    const covered = (method: string, route: string) => {
+      const re = new RegExp(`^${route.replace(/:\w+(\{[^}]*\})?/g, '[^/]+')}$`);
+      return attacks.some(([m, path]) => m === method && re.test(path));
+    };
+    const missing = createApp(store).routes
+      .filter((r) => r.method !== 'GET' && r.method !== 'ALL' && r.path.startsWith('/api/') && !r.path.startsWith('/api/admin'))
+      .filter((r) => !openByDesign.has(`${r.method} ${r.path}`) && !covered(r.method, r.path))
+      .map((r) => `${r.method} ${r.path}`);
+    expect(missing, 'routes that change data but are neither attacked nor open by design').toEqual([]);
+    const before = fingerprint(store);
+    const leaks: string[] = [];
+    for (const [method, path, body] of attacks) {
+      const r = await call(path, { method, as: attacker, ...(body !== undefined ? { body: JSON.stringify(body) } : method === 'GET' ? {} : { body: '{}' }) });
+      if (r.status !== 403 && r.status !== 404) leaks.push(`${method} ${path} → ${r.status}`);
+    }
+    // Signed out: refused too.
+    for (const [method, path, body] of attacks) {
+      const r = await call(path, { method, ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }) });
+      if (![401, 403, 404].includes(r.status)) leaks.push(`signed out: ${method} ${path} → ${r.status}`);
+    }
+    expect(leaks).toEqual([]);
+    expect(fingerprint(store) === before, 'a refused request changed data').toBe(true);
+    // Lists keyed to the viewer hold only their own things.
+    const myBookings = await (await call('/api/bookings', { as: attacker })).json() as { id: string }[];
+    expect(Array.isArray(myBookings) && myBookings.length > 0).toBe(true);
+    for (const b of myBookings) {
+      const rec = store.bookings.get(b.id)!;
+      expect(rec.requesterAccountId === attacker || store.profiles.get(rec.providerProfileId)!.ownerAccountId === attacker).toBe(true);
+    }
+    const myThreads = await (await call('/api/threads', { as: attacker })).json() as { id: string }[];
+    expect(Array.isArray(myThreads)).toBe(true);
+    for (const t of myThreads) expect(store.threads.get(t.id)!.participantIds).toContain(attacker);
+    // And the payment still waits for its owner's bank check.
+    const mine = await (await call(`/api/bookings/${bk.id}`, { as: hirer })).json() as { status: string };
+    expect(mine.status).toBe('accepted');
+  });
+
+  it('each side of a booking can only take its own steps', async () => {
+    const { call, store, demo } = setup();
+    const hirer = demo('hiring in Tampa');
+    const p = [...store.profiles.values()].find((x) => store.services.some((s) => s.profileId === x.id && s.packages.length && s.kind !== 'lesson') && x.ownerAccountId !== hirer)!;
+    const svc = store.services.find((s) => s.profileId === p.id && s.packages.length && s.kind !== 'lesson')!;
+    const bk = await (await call(`/api/bookings?${near(TAMPA)}`, { method: 'POST', as: hirer, body: JSON.stringify({ providerHandle: p.handle, serviceId: svc.id, packageId: svc.packages[0]!.id, eventDate: '2027-05-13', venueId: 'v-ritz' }) })).json() as { id: string };
+    const step = (s: string, as: string, body: unknown = {}) => call(`/api/bookings/${bk.id}/${s}`, { method: 'POST', as, body: JSON.stringify(body) });
+    expect((await step('accept', hirer)).status).toBe(403); // the client can't accept their own request
+    expect((await step('pay', p.ownerAccountId, { card: '4242424242424242' })).status).toBe(403); // the talent can't pay
+    expect((await step('accept', p.ownerAccountId)).status).toBe(200);
+    expect((await step('complete', hirer)).status).toBe(403); // only the talent marks the job done
   });
 });

@@ -28,7 +28,7 @@ Front ends send device location as `x-viewer-point`; `?near=tampa|ybor|stpete|mi
 | GET | /api/featured?category · /api/deals · /api/rentals | Money features |
 | POST | /api/bookings/preview | Price breakdown, no login needed |
 | POST | /api/bookings · GET /api/bookings · GET /api/bookings/:id | Request and list bookings |
-| POST | /api/bookings/:id/(accept\|decline\|quote\|accept-quote\|confirm\|complete\|cancel\|review) | Booking flow |
+| POST | /api/bookings/:id/(accept\|decline\|quote\|accept-quote\|complete\|cancel\|review) | Booking flow (confirming is paying: /pay) |
 | GET/POST | /api/threads · /api/threads/:id/messages | Messages |
 | GET/POST | /api/feed?category&kind · /api/feed/:id/apply · /api/feed/:id/applications | Community, gig calls; posts carry `mine`. Applications: the post's author only, with Business |
 | POST | /api/applications/:id/status {status: sent\|shortlisted\|declined} | Sort applicants (author, Business) |
