@@ -19,9 +19,10 @@ in its own store. Card and bank numbers never reach us: the payment processor ho
 | Photo metadata (camera, GPS, text) | Talent | Not kept | — | Removed before storing: the browser redraws each photo, and the server strips EXIF, XMP, IPTC and text chunks from any upload (`packages/api/src/images.ts`) |
 | Verification: phone, ID check result, business number | Talent | Store: `verifications` | The person; the team | *Proposed:* phone and business number while verified; the ID check keeps only the result |
 | Bookings: date, place or venue, notes, price | Client and talent | `booking` table | The two people on the booking; the team | 7 years (money records: tax and disputes), *proposed* |
-| Messages | Participants | `message` table | The people in the conversation. No team screen reads them today; one for reports and disputes would be logged in `audit` | *Proposed:* while either account exists, then 2 years for disputes |
+| Messages | Participants | `message` table (`hidden` marks one the team removed after a report: its words stay for disputes but are no longer shown) | The people in the conversation. The team sees a reported message's words (up to 500 characters) in the report queue, and nothing else of the conversation | *Proposed:* while either account exists, then 2 years for disputes |
 | Reviews, recommendations, comments, gig posts and replies | Their authors | `review` table; the rest in the store | Public | While the author's account exists; anonymised after deletion |
-| Reports about a profile | The reporter | Store: `reports` | The team | *Proposed:* 2 years after closed |
+| Reports (about a profile, a message, a review or a photo) | The reporter | `report` table: what was reported, whose it is, who reported it, the reason and note | The team. The reported person is never told who reported them | *Proposed:* 2 years after closed |
+| Blocks | The person who blocked | `block` table: who blocked whom, and when | The person who blocked (Settings, and their data download). The blocked person isn't told; they only find they can't message or send requests | Until undone, or either account is deleted |
 | Notifications | Every account | `notification` table | The person | *Proposed:* 90 days |
 | Shortlists and their notes | Business accounts | Store: `shortlists` | The person | While the account exists |
 | Payments: amount, status, card brand and last 4, processor ids | Clients | Money ledger and payment records | The payer; the team | 7 years (tax), required |

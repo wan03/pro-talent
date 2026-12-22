@@ -1,7 +1,7 @@
 // The one way front ends talk to the backend. Same calls against the fake server and the real one.
 import * as trail from './trail.ts';
 import type {
-  FeedbackNote, FeedbackStatus, CancelPolicyCode,
+  FeedbackNote, FeedbackStatus, CancelPolicyCode, Blocked, ReportKind,
   PortfolioComment, FeaturedOption, Notification, Results, Invite, Availability, Report, Verification, VerificationQueueItem,
   Area, Booking, BookingRequest, Category, City, Frontend, FunnelEvent, GigApplication, Meta, Point, Post, PriceBreakdown, Shortlist, TravelPolicy,
   PortfolioItem, ProfileCard, ProfileFull, ProfilePreview, Recommendation, Review, SearchResult, TravelOffer, Venue, ViewerSource,
@@ -119,7 +119,9 @@ function sayText(e: unknown): string {
     not_a_class: 'Pick a group class option from a lesson service.',
     past_date: 'Pick a day from tomorrow on.',
     not_waiting: 'Pay for this lesson is on hold while the team looks at a problem.',
-    already_reported: 'You already reported this profile. The team will look at it.',
+    already_reported: 'You already reported this. The team will look at it.',
+    blocked: "You can't message or book this person.",
+    yours: 'That is yours.',
     already_exists: 'That category already exists.',
     wrong_code: 'That code is not right. Check the text and try again.',
     steps_missing: 'Finish the steps above first.',
@@ -137,8 +139,10 @@ export interface Me {
 }
 export interface Ref { meta: Meta; categories: Category[]; allCategories: Category[]; cities: City[]; areas: Area[]; venues: Venue[] }
 export interface DemoAccount { id: string; displayName: string; plans: string[]; profiles: string[] }
-export interface Thread { id: string; profileId: string; participantIds: string[]; bookingId: string | null; profile: ProfileCard; other: { name: string; handle: string | null; avatarUrl: string | null }; last: Msg | null }
-export interface Msg { id: string; threadId: string; authorAccountId: string | null; body: string; kind: 'text' | 'system'; at: string }
+export interface Thread { id: string; profileId: string; participantIds: string[]; bookingId: string | null; profile: ProfileCard; other: { name: string; handle: string | null; avatarUrl: string | null }; last: Msg | null;
+  /** False once either side blocked the other. */ canSend: boolean;
+  /** Your block on the other person, if you blocked them (to undo it). */ blockId: string | null }
+export interface Msg { id: string; threadId: string; authorAccountId: string | null; body: string; kind: 'text' | 'system'; at: string; /** Removed by the team after a report. */ hidden?: boolean }
 /** What a payment call answers: paid, waiting for the bank's check, or (as an error, 402) failed. */
 export interface PayResponse { payment: PaymentView; booking?: Booking; options?: FeaturedOption[]; plans?: string[] }
 let modeOnce: Promise<PaymentsMode> | null = null;
@@ -183,6 +187,7 @@ export const get = {
   adminMoney: () => api<AdminMoney>('/admin/money'),
   threads: () => api<Thread[]>('/threads'),
   messages: (id: string) => api<Msg[]>(`/threads/${id}/messages`),
+  blocks: () => api<Blocked[]>('/me/blocks'),
   shortlists: () => api<Shortlist[]>('/shortlists'),
   applications: (postId: string) => api<GigApplication[]>(`/feed/${postId}/applications`),
   work: (q: { category?: string; limit?: number } = {}) => api<WorkPiece[]>(`/work?${qs(q)}`),
@@ -310,6 +315,11 @@ export const act = {
   verifyBusiness: (h: string, number: string) => api<Verification>(`${me(h)}/verification/business`, { method: 'POST', json: { number } }),
   submitVerification: (h: string) => api<Verification>(`${me(h)}/verification/submit`, { method: 'POST' }),
   decideVerification: (h: string, action: 'approve' | 'reject', note?: string) => api<Verification>(`/admin/verifications/${encodeURIComponent(h)}`, { method: 'POST', json: { action, note } }),
+  reportThing: (kind: ReportKind, id: string, reason: string, note: string) => kind === 'profile'
+    ? api<{ ok: true }>(`/profiles/${encodeURIComponent(id)}/report`, { method: 'POST', json: { reason, note } })
+    : api<{ ok: true }>('/reports', { method: 'POST', json: { kind, id, reason, note } }),
+  block: (b: { threadId: string } | { handle: string }) => api<{ ok: true }>('/me/blocks', { method: 'POST', json: b }),
+  unblock: (id: string) => api<{ ok: true }>(`/me/blocks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   report: (h: string, reason: string, note: string) => api<{ ok: true }>(`/profiles/${encodeURIComponent(h)}/report`, { method: 'POST', json: { reason, note } }),
   settleReport: (id: string, action: 'hide' | 'dismiss') => api<Report>(`/admin/reports/${id}`, { method: 'POST', json: { action } }),
   addCategory: (b: { parentId: string | null; name: string; group?: string }) => api<Category>('/admin/categories', { method: 'POST', json: b }),

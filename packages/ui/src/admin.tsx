@@ -101,6 +101,9 @@ export function TeamTabs({ on }: { on: 'results' | 'reports' | 'verify' | 'categ
   );
 }
 
+const KIND_WORD = { profile: 'Profile', message: 'Message', review: 'Review', photo: 'Photo' } as const;
+const HIDE_WORD = { profile: 'Hide the profile', message: 'Remove the message', review: 'Remove the review', photo: 'Take the photo down' } as const;
+
 export function ReportsScreen() {
   const s = useSession();
   const r = useLoad(() => get.reports(), [s.me.account?.id]);
@@ -113,21 +116,22 @@ export function ReportsScreen() {
     <div>
       <TeamTabs on="reports" />
       <h1>Reports</h1>
-      <p class="muted">Anyone signed in can report a profile. Three different people reporting the same profile hide it until you look. Hiding or clearing settles every open report on that profile, and the owner is told.</p>
+      <p class="muted">People report profiles, reviews, photos and messages sent to them. Three different people reporting the same thing hide it until you look. Your decision settles every open report on that thing, and its owner is told.</p>
       {err && <p class="problem">{err}</p>}
       {r.loading && !r.data && <Loading />}
       {r.data && open.length === 0 && <Empty title="Nothing to look at">New reports show up here.</Empty>}
       <div class="list">
         {open.map((x) => (
           <div class="card report">
-            <div><a href={`#/p/${x.profileHandle}`}><b>{x.profileName}</b></a> {x.profileHidden && <Badge tone="warn">Hidden until you decide</Badge>} <span class="muted sm">· {x.openOnProfile} {x.openOnProfile === 1 ? 'person' : 'people'} reported</span></div>
+            <div><Badge>{KIND_WORD[x.kind]}</Badge> {x.profileHandle ? <a href={`#/p/${x.profileHandle}`}><b>{x.what}</b></a> : <b>{x.what}</b>} {x.targetHidden && <Badge tone="warn">Hidden until you decide</Badge>} <span class="muted sm">· {x.openOnTarget} {x.openOnTarget === 1 ? 'person' : 'people'}</span></div>
+            {(x.excerpt || x.mediaUrl) && <blockquote class="report-excerpt" data-private>{x.mediaUrl && <img src={x.mediaUrl} alt="The reported photo" />}{x.excerpt}</blockquote>}
             <div>{REPORT_REASONS[x.reason]}{x.note && <span class="muted"> · “{x.note}”</span>}</div>
             <div class="muted sm">{x.reporterName} · {date(x.at)}</div>
-            <div class="row"><button class="btn" onClick={() => settle(x.id, 'hide')}>Hide the profile</button><button class="btn ghost" onClick={() => settle(x.id, 'dismiss')}>{x.profileHidden ? 'It\'s fine, show it again' : 'It\'s fine'}</button></div>
+            <div class="row"><button class="btn" onClick={() => settle(x.id, 'hide')}>{HIDE_WORD[x.kind]}</button><button class="btn ghost" onClick={() => settle(x.id, 'dismiss')}>{x.targetHidden ? "It's fine: put it back" : "It's fine"}</button></div>
           </div>
         ))}
       </div>
-      {done.length > 0 && <><h2>Settled</h2><div class="list">{done.map((x) => <div class="card report done"><div><b>{x.profileName}</b> · {REPORT_REASONS[x.reason]}</div><div class="muted sm">{x.status === 'hidden' ? 'Hidden' : 'Cleared'} · reported by {x.reporterName}, {date(x.at)}</div></div>)}</div></>}
+      {done.length > 0 && <><h2>Settled</h2><div class="list">{done.map((x) => <div class="card report done"><div><Badge>{KIND_WORD[x.kind]}</Badge> <b>{x.what}</b> · {REPORT_REASONS[x.reason]}</div><div class="muted sm">{x.status === 'hidden' ? 'Taken down' : 'Cleared'} · reported by {x.reporterName}, {date(x.at)}</div></div>)}</div></>}
     </div>
   );
 }

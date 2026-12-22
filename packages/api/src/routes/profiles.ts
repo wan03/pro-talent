@@ -150,14 +150,14 @@ export function register(app: App, ctx: Ctx) {
     const base = card(c, p);
     // Owners always see their own profile in full, wherever they are.
     if (base.access === 'preview' && p.ownerAccountId !== viewerAccount(c)?.id) {
-      return c.json({ ...base, access: 'preview', portfolio: s.portfolio.filter((x) => x.profileId === p.id).slice(0, 3), lockedReason: 'outside_radius' } satisfies ProfilePreview);
+      return c.json({ ...base, access: 'preview', portfolio: s.portfolio.filter((x) => x.profileId === p.id && !x.hidden).slice(0, 3), lockedReason: 'outside_radius' } satisfies ProfilePreview);
     }
     return c.json(fullOf(c, p));
   });
   app.get('/api/profiles/:handle/reviews', (c) => {
     const p = byHandle(c.req.param('handle')); if (!p) return c.json({ error: 'not_found' }, 404);
     return c.json({
-      reviews: s.reviews.where('profile_id', p.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      reviews: s.reviews.where('profile_id', p.id).filter((r) => !r.hidden).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(({ hidden: _, ...r }) => r),
       recommendations: s.recommendations.filter((r) => r.profileId === p.id).map(({ authorAccountId: _, ...r }) => r),
     });
   });
@@ -179,12 +179,12 @@ export function register(app: App, ctx: Ctx) {
     return { id: x.id, itemId: x.itemId, body: x.body, at: x.at, authorName: prof?.name ?? who?.displayName ?? 'Someone', authorHandle: prof?.handle ?? null, mine: x.authorAccountId === viewerAccount(c)?.id };
   };
   app.get('/api/portfolio/:id/comments', (c) => {
-    const it = s.portfolio.find((x) => x.id === c.req.param('id')); if (!it) return c.json({ error: 'not_found' }, 404);
+    const it = s.portfolio.find((x) => x.id === c.req.param('id')); if (!it || it.hidden) return c.json({ error: 'not_found' }, 404);
     return c.json(s.comments.filter((x) => x.itemId === it.id).sort((a, b) => a.at.localeCompare(b.at)).map((x) => commentOut(c, x)));
   });
   app.post('/api/portfolio/:id/comments', async (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
-    const it = s.portfolio.find((x) => x.id === c.req.param('id')); if (!it) return c.json({ error: 'not_found' }, 404);
+    const it = s.portfolio.find((x) => x.id === c.req.param('id')); if (!it || it.hidden) return c.json({ error: 'not_found' }, 404);
     const b = await body(c, MessageSchema); if (b instanceof Response) return b;
     if (b.body.length > 600) return bad(c, [{ path: ['body'], message: 'Keep comments under 600 characters.' }]);
     const x = { id: nextId(s, 'cmt'), itemId: it.id, authorAccountId: a.id, body: b.body.trim(), at: new Date().toISOString() };

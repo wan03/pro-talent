@@ -1,7 +1,7 @@
 // A profile: who, what they offer (packages or quote), work, verified reviews, recommendations, travel, rentals.
 import { moment, useWhere } from './feedback.tsx';
 import { useEffect, useState } from 'preact/hooks';
-import { REPORT_REASONS, cancelPolicy, cancelTermsText, type PortfolioItem, type ProfileFull, type ProfilePreview, type Service } from '@tt/contract/core';
+import { cancelPolicy, cancelTermsText, type PortfolioItem, type ProfileFull, type ProfilePreview, type Service } from '@tt/contract/core';
 import { act, get, say, track } from './api.ts';
 import { SaveToList } from './business.tsx';
 import { editHref } from './edit.tsx';
@@ -9,6 +9,7 @@ import { go, href, useRoute, useSession } from './app.tsx';
 import { Avatar, Badge, Distance, Loading, Modal, PortfolioTile, Problem, Stars, date, money, shareUrl, useLoad } from './parts.tsx';
 import { Calendar } from './calendar.tsx';
 import { ClassList, LessonFacts, clockTime, isLesson, optionLine } from './lessons.tsx';
+import { ReportButton } from './report.tsx';
 
 export function ProfileScreen({ handle }: { handle: string }) {
   const s = useSession();
@@ -138,7 +139,7 @@ function Full({ p, reviews, reloadReviews }: { p: ProfileFull; reviews?: Awaited
             <h2>Reviews <span class="muted">· from verified bookings only</span></h2>
             {!reviews ? <Loading /> : reviews.reviews.length === 0
               ? <p class="muted">No reviews yet. Reviews appear after a booking made here is done.</p>
-              : <ReviewList reviews={reviews.reviews} />}
+              : <ReviewList reviews={reviews.reviews} next={`/p/${p.handle}`} />}
           </section>
 
           <section>
@@ -202,7 +203,8 @@ function Full({ p, reviews, reloadReviews }: { p: ProfileFull; reviews?: Awaited
       {open && (
         <Modal title={open.caption} onClose={() => setOpen(null)}>
           <div class="pf-big"><PortfolioTile item={open} /></div>
-          <p class="muted sm">{open.takenOn && date(open.takenOn)}</p>
+          <p class="muted sm row between"><span>{open.takenOn && date(open.takenOn)}</span>{!mine && <ReportButton kind="photo" id={open.id} title="Report this photo" label="Report photo" next={`/p/${p.handle}`} />}</p>
+          {open.hidden && <p class="note warn sm">The team took this down after a report. Only you see it. Delete it, or reply to the team if you think it's fine.</p>}
           <WorkComments item={open} ownsWork={!!mine} back={`/p/${p.handle}`} />
         </Modal>
       )}
@@ -247,7 +249,7 @@ function ServiceBox({ p, svc, mine }: { p: ProfileFull; svc: Service; mine: bool
   );
 }
 
-function ReviewList({ reviews }: { reviews: { id: string; authorName: string; stars: number; body: string; createdAt: string; serviceTitle: string }[] }) {
+function ReviewList({ reviews, next }: { reviews: { id: string; authorName: string; stars: number; body: string; createdAt: string; serviceTitle: string }[]; next: string }) {
   const [all, setAll] = useState(false);
   const shown = all ? reviews : reviews.slice(0, 4);
   return (
@@ -256,6 +258,7 @@ function ReviewList({ reviews }: { reviews: { id: string; authorName: string; st
         <div class="review">
           <div class="review-top"><span class="star-row" aria-label={`${r.stars} stars`}>{'★'.repeat(r.stars)}<span class="dim">{'★'.repeat(5 - r.stars)}</span></span><b>{r.authorName}</b><span class="muted sm">{date(r.createdAt)} · {r.serviceTitle}</span></div>
           <p>{r.body}</p>
+          <ReportButton kind="review" id={r.id} title="Report this review" next={next} />
         </div>
       ))}
       {reviews.length > 4 && !all && <button class="link" onClick={() => setAll(true)}>Show all {reviews.length}</button>}
@@ -329,29 +332,7 @@ function Availability({ p, mine }: { p: ProfileFull; mine: boolean }) {
 }
 
 function ReportLink({ p }: { p: ProfileFull }) {
-  const s = useSession();
-  const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ reason: '', note: '' });
-  const [st, setSt] = useState<'' | 'sent' | 'busy'>('');
-  const [err, setErr] = useState('');
-  return (
-    <>
-      <p class="report-link"><button class="link sm muted" onClick={() => (s.me.account ? setOpen(true) : go('/join', { next: `/p/${p.handle}` }))}>Report this profile</button></p>
-      {open && (
-        <Modal title={`Report ${p.name}`} onClose={() => setOpen(false)}>
-          {st === 'sent'
-            ? <><p>Thanks. The team looks at every report. {p.name} won't be told who reported them.</p><button class="btn" onClick={() => setOpen(false)}>Close</button></>
-            : <form class="form" onSubmit={async (e) => { e.preventDefault(); setSt('busy'); setErr(''); try { await act.report(p.handle, f.reason, f.note); setSt('sent'); } catch (x) { setErr(say(x)); setSt(''); } }}>
-                <p class="muted sm">Profiles here are professional: real people and businesses showing their work and prices. What's wrong with this one?</p>
-                {Object.entries(REPORT_REASONS).map(([k, l]) => <label class="check"><input type="radio" name="reason" required checked={f.reason === k} onChange={() => setF({ ...f, reason: k })} /> {l}</label>)}
-                <label class="field"><span>Anything the team should know (optional)</span><textarea class="input" rows={3} maxLength={1000} value={f.note} onInput={(e) => setF({ ...f, note: e.currentTarget.value })} /></label>
-                {err && <p class="problem sm">{err}</p>}
-                <button class="btn" disabled={st === 'busy' || !f.reason}>Send report</button>
-              </form>}
-        </Modal>
-      )}
-    </>
-  );
+  return <p class="report-link"><ReportButton kind="profile" id={p.handle} title={`Report ${p.name}`} label="Report this profile" next={`/p/${p.handle}`} /></p>;
 }
 
 /** What a new profile still needs, in the order that gets bookings, with progress and links straight to each step. */

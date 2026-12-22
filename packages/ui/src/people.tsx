@@ -7,6 +7,7 @@ import { act, get, say, track } from './api.ts';
 import { CodeStep } from './signin.tsx';
 import { ChangeEmail, YourData } from './yourdata.tsx';
 import { Applicants } from './business.tsx';
+import { BlockedList } from './report.tsx';
 import { go, href, useRoute, useSession } from './app.tsx';
 import { Badge, Empty, Loading, Modal, Problem, TalentRow, TalentTile, date, money, useLoad } from './parts.tsx';
 
@@ -125,6 +126,7 @@ export function MeScreen() {
       </div>
       {adding && <AddProfile onClose={() => setAdding(false)} />}
       <EmailSettings />
+      <BlockedList />
       <SignOutEverywhere />
       <YourData />
     </div>

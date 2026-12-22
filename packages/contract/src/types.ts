@@ -105,6 +105,8 @@ export interface Service {
 export type MediaKind = 'photo' | 'video' | 'audio';
 export interface PortfolioItem {
   id: Id; profileId: Id; serviceId: Id | null; mediaKind: MediaKind;
+  /** Taken down by the team after a report: never sent out. */
+  hidden?: boolean;
   /** null until real media exists; front ends draw a placeholder. */
   mediaUrl: string | null; caption: string; venueId: Id | null; takenOn: string | null;
   commentCount: number;
@@ -353,19 +355,40 @@ export interface Availability { busy: string[]; manual?: string[]; booked?: stri
 
 /** Profile guidelines: what a report can be about. */
 export const REPORT_REASONS = {
-  fake: 'Fake or not who they say they are',
-  not_professional: 'Not a professional profile (dating, personal, off-topic)',
+  fake: 'Fake, or not who they say they are',
+  not_professional: 'Not professional (dating, personal, off-topic)',
   inappropriate: 'Inappropriate photos or words',
   spam: 'Spam or selling something else',
   safety: 'Safety concern or scam',
 } as const;
 export type ReportReason = keyof typeof REPORT_REASONS;
+/** What can be reported. */
+export const REPORT_KINDS = ['profile', 'message', 'review', 'photo'] as const;
+export type ReportKind = (typeof REPORT_KINDS)[number];
+/** The reasons that make sense for each kind, in the order the form lists them. */
+export const REPORT_REASONS_FOR: Record<ReportKind, readonly ReportReason[]> = {
+  profile: ['fake', 'not_professional', 'inappropriate', 'spam', 'safety'],
+  message: ['inappropriate', 'spam', 'safety'],
+  review: ['fake', 'inappropriate', 'spam'],
+  photo: ['inappropriate', 'not_professional', 'spam'],
+};
 export interface Report {
-  id: Id; profileHandle: string; profileName: string; reason: ReportReason; note: string;
+  id: Id; kind: ReportKind;
+  /** Plain words for the reported thing: "Message from Ana", "Review of DJ Mango". */
+  what: string;
+  /** The words or caption reported, for the team to judge without opening it. */
+  excerpt: string | null;
+  /** The photo itself, when a photo was reported. */
+  mediaUrl: string | null;
+  /** Where to look: the profile page, for every kind but messages (which only the two people see). */
+  profileHandle: string | null;
+  reason: ReportReason; note: string;
   reporterName: string; at: string; status: 'open' | 'hidden' | 'dismissed';
-  /** Open reports on the same profile from different people. */
-  openOnProfile: number; profileHidden: boolean;
+  /** Open reports on the same thing from different people. */
+  openOnTarget: number; targetHidden: boolean;
 }
+/** Someone you blocked. */
+export interface Blocked { id: Id; name: string; at: string }
 
 /**
  * How a profile earns the Verified badge: phone confirmed, then identity (ID + selfie through Stripe Identity, ~$1.50

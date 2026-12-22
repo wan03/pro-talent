@@ -179,7 +179,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   /** Work that runs on each request, before it is handled (time-based steps: no cron on the free plan). */
   const ticks: (() => Promise<void> | void)[] = [];
   const fullOf = (c: Context<{ Bindings: Env }>, p: ProfileRec): ProfileFull => ({
-    ...card(c, p), about: p.about, services: servicesOf(p.id), travel: p.travel, portfolio: s.portfolio.filter((x) => x.profileId === p.id),
+    ...card(c, p), about: p.about, services: servicesOf(p.id), travel: p.travel, portfolio: s.portfolio.filter((x) => x.profileId === p.id && (!x.hidden || viewerAccount(c)?.id === p.ownerAccountId)),
     // Owners see their ended and future deals too (to manage them); everyone else only the live ones.
     deals: viewerAccount(c)?.id === p.ownerAccountId ? s.deals.filter((x) => x.profileId === p.id) : liveDealsOf(p.id), rentals: s.rentals.filter((x) => x.profileId === p.id),
     hasPassport: ownerHasPassport(p), cancelPolicy: cancelPolicy(p.cancelPolicy).code, proCancels: proCancels(p.id),

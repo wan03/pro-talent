@@ -191,6 +191,9 @@ export const NotificationsReadSchema = z.object({ ids: z.array(z.string()).max(2
 export const InviteSchema = z.object({ frontend: z.enum(FRONTENDS), label: z.string().trim().min(2).max(60) });
 export const AvailabilitySchema = z.object({ busy: z.array(date).max(400) });
 export const ReportSchema = z.object({ reason: z.enum(Object.keys(REPORT_REASONS) as [keyof typeof REPORT_REASONS]), note: z.string().max(1000).default('') });
+export const ContentReportSchema = ReportSchema.extend({ kind: z.enum(['message', 'review', 'photo']), id: z.string().min(1).max(64) });
+/** Block the other person in a conversation, or a profile's owner. */
+export const BlockSchema = z.union([z.object({ threadId: z.string().min(1).max(64) }), z.object({ handle: z.string().min(1).max(80) })]);
 export const ReportActionSchema = z.object({ action: z.enum(['hide', 'dismiss']) });
 export const CategoryNewSchema = z.object({ parentId: z.string().nullable(), name: z.string().trim().min(2).max(60), group: z.enum(['creative', 'nightlife', 'vendor']).optional() });
 export const CategoryEditSchema = z.object({ name: z.string().trim().min(2).max(60).optional(), active: z.boolean().optional(), sort: z.number().int().min(0).max(999).optional() });

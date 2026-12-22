@@ -7,7 +7,7 @@ import {
 } from '@tt/contract';
 import { MoneyError, RELEASE_HOURS, type CancelRule, type PaymentRec, type Split } from '@tt/payments';
 import type { z } from 'zod';
-import { addReview, busyId, nextId, type Account, type BookingRec, type ClassRec, type ProfileRec } from '../store.ts';
+import { addReview, blockedBetween, busyId, nextId, type Account, type BookingRec, type ClassRec, type ProfileRec } from '../store.ts';
 import { type App, type Ctx, type Env } from '../context.ts';
 
 export function register(app: App, ctx: Ctx) {
@@ -73,6 +73,7 @@ export function register(app: App, ctx: Ctx) {
     const r = priceFor(c, b, a);
     if ('error' in r) return c.json({ error: r.error }, r.error === 'outside_radius' ? 403 : r.error === 'class_required' || r.error === 'deal_unavailable' ? 400 : 404);
     if (r.p.ownerAccountId === a.id) return c.json({ error: 'own_profile' }, 400);
+    if (blockedBetween(s, a.id, r.p.ownerAccountId)) return c.json({ error: 'blocked' }, 403);
     if (r.cls) {
       if (activeSeat(r.cls.id, a.id)) return c.json({ error: 'already_in_class' }, 409);
       if (seatsLeft(r.cls) < r.quantity) return c.json({ error: 'class_full' }, 409);

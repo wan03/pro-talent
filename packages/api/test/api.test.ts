@@ -547,11 +547,11 @@ describe('the team: reports and categories', () => {
     await report(others[2]!);
     expect(p.status).toBe('hidden');
     expect((await call('/api/profiles/dj-juno')).status).toBe(404);
-    const list = await (await call('/api/admin/reports', { as: admin })).json() as { id: string; openOnProfile: number; profileHidden: boolean }[];
-    expect(list[0]).toMatchObject({ openOnProfile: 3, profileHidden: true });
+    const list = await (await call('/api/admin/reports', { as: admin })).json() as { id: string; kind: string; openOnTarget: number; targetHidden: boolean }[];
+    expect(list[0]).toMatchObject({ kind: 'profile', openOnTarget: 3, targetHidden: true });
     await call(`/api/admin/reports/${list[0]!.id}`, { method: 'POST', as: admin, body: JSON.stringify({ action: 'dismiss' }) });
     expect(p.status).toBe('active');
-    expect(store.reports.every((r) => r.status === 'dismissed')).toBe(true);
+    expect(store.reports.all().every((r) => r.status === 'dismissed')).toBe(true);
   });
   it('categories: the team adds one and turns a branch off; other stores are untouched', async () => {
     const { store, call } = setup();
@@ -1118,7 +1118,12 @@ describe("ownership: nobody can act on another person's things", () => {
     expect(pay.payment.status).toBe('needs_bank_check');
 
     const B = booking.id;
+    // A block the victim made, and a message in a conversation the attacker isn't in.
+    store.blocks.set('blk-v', { id: 'blk-v', blockerAccountId: victim.ownerAccountId, blockedAccountId: hirer, at: new Date().toISOString() });
+    const msg = store.messages.find((m) => m.threadId === thread.id && m.kind === 'text')!;
     const attacks: [string, string, unknown?][] = [
+      ['DELETE', '/api/me/blocks/blk-v'],
+      ['POST', '/api/reports', { kind: 'message', id: msg.id, reason: 'spam', note: '' }],
       ['PATCH', `/api/me/profiles/${dj}`, { name: 'Hacked' }],
       ['POST', `/api/me/profiles/${dj}/services`, {}],
       ['PUT', `/api/me/profiles/${dj}/services/${svc.id}`, {}],
@@ -1165,6 +1170,7 @@ describe("ownership: nobody can act on another person's things", () => {
       'POST /api/shortlists/:name/:handle', 'PUT /api/shortlists/:name/:handle', 'DELETE /api/shortlists/:name/:handle', 'DELETE /api/shortlists/:name', // keyed by your account
       'POST /api/ai-search', 'POST /api/bookings/preview', 'POST /api/events', 'POST /api/feedback', // read-only or anonymous logging
       'POST /api/bookings', 'POST /api/profiles/:handle/threads', 'POST /api/profiles/:handle/recommendations', 'POST /api/profiles/:handle/report',
+      'POST /api/me/blocks', // your own block list
       'POST /api/portfolio/:id/comments', 'POST /api/feed', 'POST /api/feed/:id/apply', 'POST /api/feed/:id/replies', // reaching out to someone is the point
     ]);
     const covered = (method: string, route: string) => {

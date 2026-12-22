@@ -3,6 +3,7 @@ import { type Context } from 'hono';
 import { AiSearchSchema, distanceMi, parsePoint, type Point, type ProfileCard, type SearchResult } from '@tt/contract';
 import { interpret } from '../ai.ts';
 import { type App, type Ctx, type Env } from '../context.ts';
+import { blockedWith } from '../store.ts';
 
 export function register(app: App, ctx: Ctx) {
   const { s, radius, viewerAccount, viewerPoint, hasPassport, ownerHasPassport, descendants, dealLive, liveDealsOf, liveSlot,
@@ -12,7 +13,11 @@ export function register(app: App, ctx: Ctx) {
     const catIds = q.category ? (() => { const cat = s.categories.find((x) => x.slug === q.category); return cat ? descendants(cat.id) : new Set<string>(['__none__']); })() : null;
     const text = q.text?.toLowerCase().trim();
     const busy = q.availableOn ? busyOn(q.availableOn) : null;
+    // Neither side of a block sees the other.
+    const viewer = viewerAccount(c);
+    const apart = viewer ? blockedWith(s, viewer.id) : null;
     let list = visible().filter((p) => {
+      if (apart?.has(p.ownerAccountId)) return false;
       // Looking for lessons: only their lesson services count (a DJ who teaches, in DJs, under the budget).
       const svcs = servicesOf(p.id).filter((x) => !q.lessons || x.kind === 'lesson');
       if (q.lessons && !svcs.length) return false;
@@ -95,7 +100,7 @@ export function register(app: App, ctx: Ctx) {
   app.get('/api/work', (c) => {
     const cat = c.req.query('category'); const ids = cat ? descendants(`cat-${cat}`) : null;
     const limit = Math.min(Number(c.req.query('limit')) || 48, 120);
-    const out = s.portfolio.filter((x) => x.mediaUrl).map((item) => ({ item, p: s.profiles.get(item.profileId)! }))
+    const out = s.portfolio.filter((x) => x.mediaUrl && !x.hidden).map((item) => ({ item, p: s.profiles.get(item.profileId)! }))
       .filter(({ p }) => p.status !== 'hidden' && (!ids || servicesOf(p.id).some((x) => ids.has(x.categoryId))))
       .map(({ item, p }) => ({ item, profile: card(c, p) })).filter((x) => x.profile.access === 'local');
     // Interleave profiles so one person doesn't fill the wall.
@@ -109,7 +114,7 @@ export function register(app: App, ctx: Ctx) {
   // A real venue: facts only (name, area, kind), plus the work talent here posted from it. Never invented claims about the place.
   app.get('/api/venues/:id', (c) => {
     const v = s.venues.find((x) => x.id === c.req.param('id')); if (!v) return c.json({ error: 'not_found' }, 404);
-    const work = s.portfolio.filter((x) => x.venueId === v.id).map((item) => ({ item, profile: card(c, s.profiles.get(item.profileId)!) }))
+    const work = s.portfolio.filter((x) => x.venueId === v.id && !x.hidden).map((item) => ({ item, profile: card(c, s.profiles.get(item.profileId)!) }))
       .filter((x) => s.profiles.get(x.profile.id)!.status !== 'hidden');
     // One recommendation per person and never the same words twice, newest first.
     const recs = s.recommendations.filter((r) => r.venueId === v.id && s.profiles.get(r.profileId)!.status !== 'hidden')

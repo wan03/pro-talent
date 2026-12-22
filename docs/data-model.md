@@ -77,6 +77,10 @@ services) stays in the saved store for now and loads at start (~55 rows).
   second account with the same email even if the code forgot to check. Older saved records move over once.
   Tested in `test/records.test.ts` (start rows the same with 15 more bookings; a restart sees the same bookings,
   conversations, reviews, rating and busy days; the duplicate email is refused; deleting an account clears its rows).
+- Reports and blocks, migration 10: `report` (looked up by `target` = kind:id, `reporter_account_id`, `status`) and
+  `block` (`blocker_account_id`, `blocked_account_id`), same record layout. Reports from before other kinds existed
+  move over once as profile reports. `message.hidden` marks a message the team removed; a hidden review (`hidden`
+  in its body) leaves its profile's star total. Tested in `test/moderation.test.ts`.
 
 **Money, as planned** (built: see Done above; one transaction per request; the ledger can't be changed, only added to)
 ```sql

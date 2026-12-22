@@ -67,7 +67,8 @@ export function register(app: App, ctx: Ctx) {
       uploads: (await tables.uploads.listFor(a.id)).map((u) => ({ ...u, url: `/api/uploads/${u.id}` })),
       payments,
       subscriptions: money.store.subscriptionsFor(a.id),
-      reportsYouMade: s.reports.filter((x) => x.reporterAccountId === a.id).map(({ reporterAccountId: _, ...r }) => r),
+      reportsYouMade: s.reports.where('reporter_account_id', a.id).map(({ reporterAccountId: _, accountId: _a, ...r }) => r),
+      peopleYouBlocked: s.blocks.where('blocker_account_id', a.id).map((x) => ({ name: s.accounts.get(x.blockedAccountId)?.displayName ?? 'Someone', at: x.at })),
     };
     c.header('content-disposition', `attachment; filename="tampatalent-data-${out.exportedAt.slice(0, 10)}.json"`);
     c.header('cache-control', 'no-store');
@@ -143,6 +144,7 @@ export function register(app: App, ctx: Ctx) {
 
     // Their own private things go.
     s.shortlists = s.shortlists.filter((x) => x.accountId !== a.id);
+    for (const x of [...s.blocks.where('blocker_account_id', a.id), ...s.blocks.where('blocked_account_id', a.id)]) s.blocks.delete(x.id);
     const uploads = await tables.uploads.removeFor(a.id);
     await tables.notes.removeFor(a.id);
     await tables.events.forget(a.id);

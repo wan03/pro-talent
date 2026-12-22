@@ -8,6 +8,7 @@ import { PriceLines } from './book.tsx';
 import { Avatar, Badge, Empty, Loading, Problem, date, money, useLoad } from './parts.tsx';
 import { PAYOUT_STATUS, PayDialog } from './pay.tsx';
 import { LessonProgressBox } from './lessons.tsx';
+import { BlockButton, ReportDialog } from './report.tsx';
 import type { CancelPreview } from './api.ts';
 
 /** Today: 3:40 PM · this year: Nov 12 · older: 11/12/25 */
@@ -279,7 +280,7 @@ export function InboxScreen({ id }: { id?: string }) {
             <div class="thread-text">
               <div class="thread-top"><b>{mine.has(t.profileId) ? t.other.name : t.profile.name}</b>{t.last && <span class="muted sm">{shortWhen(t.last.at)}</span>}</div>
               {mine.has(t.profileId) && s.me.account!.profiles.length > 1 && <div class="muted sm">to {t.profile.name}</div>}
-              <div class="muted sm clip">{t.last ? `${t.last.authorAccountId === s.me.account!.id ? 'You: ' : ''}${t.last.body}` : 'Say hello'}</div>
+              <div class="muted sm clip">{t.last ? `${t.last.authorAccountId === s.me.account!.id ? 'You: ' : ''}${t.last.hidden ? 'Removed by the team' : t.last.body}` : 'Say hello'}</div>
             </div>
           </a>
         ))}
@@ -293,8 +294,9 @@ export function InboxScreen({ id }: { id?: string }) {
                   ? (cur.other.handle ? <a href={href(`/p/${cur.other.handle}`)}><b>{cur.other.name}</b></a> : <b>{cur.other.name}</b>)
                   : <a href={href(`/p/${cur.profile.handle}`)}><b>{cur.profile.name}</b></a>}
                 {cur.bookingId && <a class="btn ghost sm" href={href(`/bookings/${cur.bookingId}`)}>See booking</a>}
+                <span class="thread-tools"><BlockButton threadId={cur.id} name={cur.other.name} blockId={cur.blockId} onChange={threads.reload} /></span>
               </div>
-              <ThreadView id={cur.id} onSent={threads.reload} />
+              <ThreadView id={cur.id} onSent={threads.reload} canSend={cur.canSend} youBlocked={!!cur.blockId} />
             </>
           : id ? <Loading /> : <Empty title="Pick a conversation" />}
       </div>
@@ -302,10 +304,12 @@ export function InboxScreen({ id }: { id?: string }) {
   );
 }
 
-export function ThreadView({ id, onSent }: { id: string; onSent?: () => void }) {
+export function ThreadView({ id, onSent, canSend = true, youBlocked = false }: { id: string; onSent?: () => void; canSend?: boolean; youBlocked?: boolean }) {
   const s = useSession();
   const msgs = useLoad(() => get.messages(id), [id]);
   const [text, setText] = useState('');
+  const [err, setErr] = useState('');
+  const [reporting, setReporting] = useState<string | null>(null);
   const [extra, setExtra] = useState<Msg[]>([]);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => setExtra([]), [id, msgs.data]);
@@ -315,18 +319,30 @@ export function ThreadView({ id, onSent }: { id: string; onSent?: () => void }) 
     <div class="thread">
       <div class="msgs">
         {msgs.loading && !msgs.data && <Loading />}
-        {all.map((m) => m.kind === 'system'
-          ? <div class="msg sys">{m.body}</div>
-          : <div class={`msg ${m.authorAccountId === s.me.account?.id ? 'me' : ''}`} data-private>{m.body}<span class="at">{new Date(m.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span></div>)}
+        {all.map((m) => {
+          if (m.kind === 'system') return <div class="msg sys">{m.body}</div>;
+          const mine = m.authorAccountId === s.me.account?.id;
+          const when = new Date(m.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+          if (m.hidden) return <div class={`msg removed ${mine ? 'me' : ''}`}>Removed by the team<span class="at">{when}</span></div>;
+          return (
+            <div class={`msg ${mine ? 'me' : ''}`} data-private>{m.body}
+              <span class="at">{when}{!mine && <> · <button type="button" class="link report-btn" onClick={() => setReporting(m.id)}>Report</button></>}</span>
+            </div>
+          );
+        })}
         <div ref={end} />
       </div>
-      <form class="composer" onSubmit={async (e) => {
-        e.preventDefault(); if (!text.trim()) return;
-        const m = await act.send(id, text.trim()); setExtra((x) => [...x, m]); setText(''); onSent?.();
-      }}>
-        <input class="input" value={text} onInput={(e) => setText(e.currentTarget.value)} placeholder="Write a message" aria-label="Message" />
-        <button class="btn">Send</button>
-      </form>
+      {reporting && <ReportDialog kind="message" id={reporting} title="Report this message" onClose={() => setReporting(null)} />}
+      {!canSend
+        ? <p class="composer-off muted sm">{youBlocked ? 'You blocked this person. Unblock them to write again.' : "You can't message this person."}</p>
+        : <form class="composer" onSubmit={async (e) => {
+            e.preventDefault(); if (!text.trim()) return; setErr('');
+            try { const m = await act.send(id, text.trim()); setExtra((x) => [...x, m]); setText(''); onSent?.(); } catch (x) { setErr(say(x)); }
+          }}>
+            <input class="input" value={text} onInput={(e) => setText(e.currentTarget.value)} placeholder="Write a message" aria-label="Message" />
+            <button class="btn">Send</button>
+            {err && <p class="problem sm" role="alert">{err}</p>}
+          </form>}
     </div>
   );
 }

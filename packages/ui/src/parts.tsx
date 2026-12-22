@@ -108,6 +108,7 @@ export function PortfolioTile({ item, onOpen }: { item: PortfolioItem; onOpen?: 
             <span class="pf-icon">{KIND_ICON[item.mediaKind]}</span>
           </span>}
       <span class="pf-cap">{item.caption}{venue && !item.caption.includes(venue) ? ` · ${venue}` : ''}</span>
+      {item.hidden && <span class="pf-down">Taken down</span>}
     </button>
   );
 }

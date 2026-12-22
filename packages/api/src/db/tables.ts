@@ -6,7 +6,7 @@ import type { EventRow, Message, NoteRec, Store, Upload } from '../store.ts';
 import { bytesOf, migrate, type Migration, type Sql } from './sql.ts';
 import { MONEY_MIGRATION } from './money-tables.ts';
 import { SqlRecords } from './records.ts';
-import { RECORD_KINDS, SPECS } from '../store.ts';
+import { FIRST_RECORD_KINDS, SPECS } from '../store.ts';
 
 export interface CodeRow {
   email: string; codeHash: string; expiresAt: string; tries: number;
@@ -38,6 +38,9 @@ export interface Tables {
     forThread(threadId: string): Promise<Message[]>;
     /** The newest message of each of these conversations. */
     lastOf(threadIds: string[]): Promise<Map<string, Message>>;
+    get(id: string): Promise<Message | null>;
+    /** The team removes a message after a report, or puts it back. */
+    setHidden(id: string, hidden: boolean): Promise<void>;
   };
   notes: {
     add(n: NoteRec): Promise<void>;
@@ -114,6 +117,8 @@ export class MemoryTables implements Tables {
       for (const m of this.s.messages) if (want.has(m.threadId)) out.set(m.threadId, m);
       return out;
     },
+    get: async (id: string) => this.s.messages.find((m) => m.id === id) ?? null,
+    setHidden: async (id: string, hidden: boolean) => { const m = this.s.messages.find((x) => x.id === id); if (!m) return; if (hidden) m.hidden = true; else delete m.hidden; },
   };
   notes = {
     add: async (n: NoteRec) => { this.s.notifications.push(n); },
@@ -202,14 +207,19 @@ export const TABLE_MIGRATIONS: Migration[] = [
   { id: 6, name: 'emails sent per service per day', up: [
     'CREATE TABLE mail_count (day TEXT NOT NULL, provider TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, provider)) WITHOUT ROWID',
   ] },  MONEY_MIGRATION,
-  { id: 8, name: 'bookings, conversations, reviews and busy days in their own tables', up: RECORD_KINDS.flatMap((k) => SqlRecords.ddl(SPECS[k] as never)) },
+  { id: 8, name: 'bookings, conversations, reviews and busy days in their own tables', up: FIRST_RECORD_KINDS.flatMap((k) => SqlRecords.ddl(SPECS[k] as never)) },
   { id: 9, name: 'counters for limits per network address', up: [
     'CREATE TABLE rate_limit (key TEXT NOT NULL, window TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (key, window)) WITHOUT ROWID',
   ] },
+  { id: 10, name: 'reports on anything, blocks, and messages the team removed', up: [
+    ...SqlRecords.ddl(SPECS.reports), ...SqlRecords.ddl(SPECS.blocks),
+    'ALTER TABLE message ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0',
+  ] },
 ];
 
-type MsgRow = { id: string; thread_id: string; author_account_id: string | null; body: string; kind: Message['kind']; at: string };
-const msgOf = (r: MsgRow): Message => ({ id: r.id, threadId: r.thread_id, authorAccountId: r.author_account_id, body: r.body, kind: r.kind, at: r.at });
+type MsgRow = { id: string; thread_id: string; author_account_id: string | null; body: string; kind: Message['kind']; at: string; hidden: number };
+const msgOf = (r: MsgRow): Message => ({ id: r.id, threadId: r.thread_id, authorAccountId: r.author_account_id, body: r.body, kind: r.kind, at: r.at, ...(r.hidden ? { hidden: true } : {}) });
+const MSG_COLS = 'id, thread_id, author_account_id, body, kind, at, hidden';
 type NoteRow = { id: string; account_id: string; kind: NoteRec['kind']; text: string; link: string; at: string; read: number };
 const noteOf = (r: NoteRow): NoteRec => ({ id: r.id, accountId: r.account_id, kind: r.kind, text: r.text, link: r.link, at: r.at, read: !!r.read });
 const NOTE_COLS = 'id, account_id, kind, text, link, at, read';
@@ -249,16 +259,18 @@ export class SqlTables implements Tables {
     add: async (m: Message) => {
       this.sql.exec('INSERT INTO message (id, thread_id, author_account_id, body, kind, at) VALUES (?, ?, ?, ?, ?, ?)', m.id, m.threadId, m.authorAccountId, m.body, m.kind, m.at);
     },
-    forThread: async (threadId: string) => this.sql.exec<MsgRow>('SELECT id, thread_id, author_account_id, body, kind, at FROM message WHERE thread_id = ? ORDER BY n', threadId).toArray().map(msgOf),
+    forThread: async (threadId: string) => this.sql.exec<MsgRow>(`SELECT ${MSG_COLS} FROM message WHERE thread_id = ? ORDER BY n`, threadId).toArray().map(msgOf),
     lastOf: async (threadIds: string[]) => {
       const out = new Map<string, Message>();
       // One indexed lookup per conversation: reads one row each.
       for (const id of threadIds) {
-        const r = this.sql.exec<MsgRow>('SELECT id, thread_id, author_account_id, body, kind, at FROM message WHERE thread_id = ? ORDER BY n DESC LIMIT 1', id).toArray()[0];
+        const r = this.sql.exec<MsgRow>(`SELECT ${MSG_COLS} FROM message WHERE thread_id = ? ORDER BY n DESC LIMIT 1`, id).toArray()[0];
         if (r) out.set(id, msgOf(r));
       }
       return out;
     },
+    get: async (id: string) => { const r = this.sql.exec<MsgRow>(`SELECT ${MSG_COLS} FROM message WHERE id = ?`, id).toArray()[0]; return r ? msgOf(r) : null; },
+    setHidden: async (id: string, hidden: boolean) => { this.sql.exec('UPDATE message SET hidden = ? WHERE id = ?', hidden ? 1 : 0, id); },
   };
   notes = {
     add: async (n: NoteRec) => {

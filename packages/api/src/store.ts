@@ -32,7 +32,7 @@ export interface ProfileRec {
   stars?: { n: number; sum: number };
 }
 
-export interface Message { id: Id; threadId: Id; authorAccountId: Id | null; body: string; kind: 'text' | 'system'; at: string }
+export interface Message { id: Id; threadId: Id; authorAccountId: Id | null; body: string; kind: 'text' | 'system'; at: string; /** Removed by the team after a report. */ hidden?: boolean }
 export interface Thread { id: Id; profileId: Id; participantIds: Id[]; bookingId: Id | null }
 export interface BookingRec extends Omit<Booking, 'requesterName' | 'providerName' | 'providerHandle' | 'serviceTitle' | 'packageName'> { requesterAccountId: Id; quantity: number; seed: boolean; trip: TravelOffer | null; /** When the day-before reminder went out. */ remindedAt?: string }
 export interface Application { id: Id; postId: Id; profileId: Id; message: string; status: 'sent' | 'shortlisted' | 'declined' | 'booked'; at: string }
@@ -60,7 +60,7 @@ export interface Store {
   deals: Deal[];
   rentals: RentalItem[];
   bookings: Records<BookingRec>;
-  reviews: Records<Review>;
+  reviews: Records<ReviewRec>;
   /** Who wrote it is kept here and never sent out; it lets deleting an account anonymise what they wrote. */
   recommendations: (Recommendation & { authorAccountId?: Id })[];
   posts: PostRec[];
@@ -82,7 +82,9 @@ export interface Store {
   /** Group classes talent scheduled. */
   classes: ClassRec[];
   verifications: Map<Id, { profileId: Id; phone: string | null; phoneCode: string | null; phoneConfirmed: boolean; idChecked: boolean; sunbiz: string | null; businessChecked: boolean; status: 'none' | 'pending' | 'verified' | 'rejected'; note: string | null; submittedAt: string | null }>;
-  reports: { id: Id; profileId: Id; reporterAccountId: Id; reason: import('@tt/contract').ReportReason; note: string; at: string; status: 'open' | 'hidden' | 'dismissed' }[];
+  reports: Records<ReportRec>;
+  /** Who blocked whom: neither can message the other or send requests, nor sees the other in search. */
+  blocks: Records<BlockRec>;
   startedAt: string;
   /** How far test mode's clock is ahead of real time (the team moves it to see payouts and chargebacks happen). */
   clockMs?: number;
@@ -102,6 +104,22 @@ export const packagesOf = (s: Store, serviceId: Id): Package[] => s.services.fin
 export interface BusyDay { profileId: Id; date: string }
 export interface EmailRow { email: string; accountId: Id }
 export const busyId = (profileId: Id, date: string) => `${profileId}|${date}`;
+/** A report about a profile, a message, a review or a photo. */
+export interface ReportRec {
+  id: Id; kind: import('@tt/contract').ReportKind; targetId: Id;
+  /** The profile it is on (none for a message outside a profile's conversation). */
+  profileId: Id | null;
+  /** Whose it is: the profile's owner, or who wrote it. */
+  accountId: Id | null;
+  reporterAccountId: Id; reason: import('@tt/contract').ReportReason; note: string; at: string; status: 'open' | 'hidden' | 'dismissed';
+}
+export interface BlockRec { id: Id; blockerAccountId: Id; blockedAccountId: Id; at: string }
+/** A review, and whether the team took it down after a report (it then counts for nothing). */
+export type ReviewRec = Review & { hidden?: boolean };
+/** A report saved before there were other kinds was always about a profile. */
+export const upgradeReport = (s: Pick<Store, 'profiles'>, r: ReportRec | (Omit<ReportRec, 'kind' | 'targetId' | 'accountId'> & { kind?: undefined })): ReportRec =>
+  r.kind ? r : { ...r, kind: 'profile', targetId: r.profileId!, accountId: s.profiles.get(r.profileId!)?.ownerAccountId ?? null };
+
 export const SPECS = {
   bookings: {
     table: 'booking', id: (b) => b.id,
@@ -128,12 +146,23 @@ export const SPECS = {
     table: 'account_email', id: (e) => e.email, strict: true,
     cols: { account_id: (e) => e.accountId },
   } satisfies RecordSpec<EmailRow>,
+  reports: {
+    table: 'report', id: (r) => r.id,
+    cols: { target: (r) => `${r.kind}:${r.targetId}`, reporter_account_id: (r) => r.reporterAccountId, status: (r) => r.status },
+  } satisfies RecordSpec<ReportRec>,
+  blocks: {
+    table: 'block', id: (b) => b.id,
+    cols: { blocker_account_id: (b) => b.blockerAccountId, blocked_account_id: (b) => b.blockedAccountId },
+  } satisfies RecordSpec<BlockRec>,
 };
+/** The record kinds migration 8 made; later kinds come with their own migration. */
+export const FIRST_RECORD_KINDS = ['bookings', 'threads', 'reviews', 'busy', 'emails'] as const;
 export type RecordKind = keyof typeof SPECS;
 export const RECORD_KINDS = Object.keys(SPECS) as RecordKind[];
 export const memoryRecords = () => ({
   bookings: new MemoryRecords(SPECS.bookings), threads: new MemoryRecords(SPECS.threads),
   reviews: new MemoryRecords(SPECS.reviews), busy: new MemoryRecords(SPECS.busy), emails: new MemoryRecords(SPECS.emails),
+  reports: new MemoryRecords(SPECS.reports), blocks: new MemoryRecords(SPECS.blocks),
 });
 /** Give an account an email, or take it away (undefined). */
 export const setEmail = (s: Pick<Store, 'emails'>, a: Account, email: string | undefined) => {
@@ -151,8 +180,18 @@ export const threadsOf = (s: Pick<Store, 'threads'>, accountId: Id) => {
   return [...out.values()];
 };
 /** Add a review and move its profile's star total. */
-export const addReview = (s: Pick<Store, 'reviews' | 'profiles'>, r: Review) => {
+export const addReview = (s: Pick<Store, 'reviews' | 'profiles'>, r: ReviewRec) => {
   s.reviews.set(r.id, r);
-  const p = s.profiles.get(r.profileId);
-  if (p) p.stars = { n: (p.stars?.n ?? 0) + 1, sum: (p.stars?.sum ?? 0) + r.stars };
+  if (!r.hidden) countStars(s, r, 1);
 };
+/** Add a review to its profile's totals (1) or take it out (-1). */
+export const countStars = (s: Pick<Store, 'profiles'>, r: Review, by: 1 | -1) => {
+  const p = s.profiles.get(r.profileId);
+  if (p) p.stars = { n: (p.stars?.n ?? 0) + by, sum: (p.stars?.sum ?? 0) + by * r.stars };
+};
+/** Whether either person blocked the other. */
+export const blockedBetween = (s: Pick<Store, 'blocks'>, a: Id, b: Id) =>
+  s.blocks.where('blocker_account_id', a).some((x) => x.blockedAccountId === b) || s.blocks.where('blocker_account_id', b).some((x) => x.blockedAccountId === a);
+/** Everyone on either side of a block with this person. */
+export const blockedWith = (s: Pick<Store, 'blocks'>, a: Id) =>
+  new Set([...s.blocks.where('blocker_account_id', a).map((x) => x.blockedAccountId), ...s.blocks.where('blocked_account_id', a).map((x) => x.blockerAccountId)]);

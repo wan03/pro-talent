@@ -8,7 +8,7 @@ export function buildBase(): Store {
   return {
     cities, areas, venues, categories: categories.map((c) => ({ ...c, active: true })),
     accounts: new Map(), profiles: new Map(), services: [], portfolio: [], deals: [], rentals: [],
-    ...memoryRecords(), recommendations: [], posts: [], replies: [], comments: [], notifications: [], invites: [], classes: [], reports: [], verifications: new Map(), startedAt: new Date().toISOString(), applications: [],
+    ...memoryRecords(), recommendations: [], posts: [], replies: [], comments: [], notifications: [], invites: [], classes: [], verifications: new Map(), startedAt: new Date().toISOString(), applications: [],
     messages: [], featured: [], shortlists: [], uploads: new Map(), events: [],
     plans: [
       { code: 'passport', name: 'Passport', priceCents: 3000, period: 'month', perks: ['Use other cities fully', 'Show up as local in cities you choose', 'Member deals'] },

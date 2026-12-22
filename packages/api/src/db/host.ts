@@ -4,7 +4,7 @@ import { createApp, type Env } from '../app.ts';
 import type { FeedbackStore } from '../feedback.ts';
 import { buildSeed } from '../seed/people.ts';
 import { buildBase } from '../seed/base.ts';
-import { RECORD_KINDS, SPECS, type RecordKind, type Store } from '../store.ts';
+import { RECORD_KINDS, SPECS, upgradeReport, type RecordKind, type Store } from '../store.ts';
 import { SqlRecords } from './records.ts';
 import { load, save, tables, wipe, type Roots, type SaveStats } from './persist.ts';
 import { legacyTables, loadLegacy } from './legacy.ts';
@@ -75,6 +75,8 @@ export class AppHost {
       }
       Object.assign(this.store, app);
       let recordsMoved = false;
+      // Reports from before other kinds existed were all about profiles.
+      if (oldRecords.has('reports')) oldRecords.set('reports', (oldRecords.get('reports') as never[]).map((r) => upgradeReport(this.store, r)));
       for (const [k, list] of oldRecords) if (this.records[k].empty()) { this.records[k].takeFrom(list as never[]); recordsMoved = true; }
       // Emails got their table later than the accounts: fill it once from them.
       if (this.records.emails.empty()) {
@@ -106,7 +108,7 @@ export class AppHost {
   /** What the first layout looked like, for reading it: the record kinds were Maps and lists then. */
   private shape(): Roots {
     const r = this.roots();
-    return { ...r, app: { ...r.app, bookings: new Map(), threads: new Map(), reviews: [], busy: [] } };
+    return { ...r, app: { ...r.app, bookings: new Map(), threads: new Map(), reviews: [], busy: [], reports: [] } };
   }
   /** The store reads and writes these kinds through their tables. */
   private useRecords() { for (const k of RECORD_KINDS) (this.store as unknown as Record<string, unknown>)[k] = this.records[k]; }
@@ -176,5 +178,5 @@ export class AppHost {
 /** Each profile's review count and star total, from its reviews (after moving reviews over). */
 function recountStars(s: Store) {
   for (const p of s.profiles.values()) delete p.stars;
-  for (const r of s.reviews.all()) { const p = s.profiles.get(r.profileId); if (p) p.stars = { n: (p.stars?.n ?? 0) + 1, sum: (p.stars?.sum ?? 0) + r.stars }; }
+  for (const r of s.reviews.all()) { if (r.hidden) continue; const p = s.profiles.get(r.profileId); if (p) p.stars = { n: (p.stars?.n ?? 0) + 1, sum: (p.stars?.sum ?? 0) + r.stars }; }
 }

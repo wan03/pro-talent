@@ -1,6 +1,9 @@
 // Notifications and message threads.
 import { MessageSchema, type Notification, NotificationsReadSchema } from '@tt/contract';
-import { nextId, threadsOf } from '../store.ts';
+import { blockedBetween, nextId, threadsOf, type Message } from '../store.ts';
+
+/** A message the team removed keeps its place in the conversation, without its words. */
+const msgOut = (m: Message): Message => (m.hidden ? { ...m, body: '' } : m);
 import { type App, type Ctx } from '../context.ts';
 
 export function register(app: App, ctx: Ctx) {
@@ -27,13 +30,17 @@ export function register(app: App, ctx: Ctx) {
       const otherId = t.participantIds.find((x) => x !== a.id) ?? a.id;
       const otherProfile = [...s.profiles.values()].find((p) => p.ownerAccountId === otherId && p.status !== 'hidden');
       const other = { name: otherProfile?.name ?? s.accounts.get(otherId)?.displayName ?? 'Someone', handle: otherProfile?.handle ?? null, avatarUrl: otherProfile?.avatarUrl ?? null };
-      return { ...t, profile: card(c, s.profiles.get(t.profileId)!), other, last: last.get(t.id) ?? null };
+      const l = last.get(t.id);
+      return { ...t, profile: card(c, s.profiles.get(t.profileId)!), other, last: l ? msgOut(l) : null,
+        // Either side blocking ends the conversation; only the one who blocked is told it was them.
+        canSend: !blockedBetween(s, a.id, otherId), blockId: s.blocks.where('blocker_account_id', a.id).find((x) => x.blockedAccountId === otherId)?.id ?? null };
     }));
   });
   app.post('/api/profiles/:handle/threads', (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const p = byHandle(c.req.param('handle')); if (!p) return c.json({ error: 'not_found' }, 404);
     if (accessOf(c, p).access !== 'local') return c.json({ error: 'outside_radius' }, 403);
+    if (blockedBetween(s, a.id, p.ownerAccountId)) return c.json({ error: 'blocked' }, 403);
     const t = s.threads.where('profile_id', p.id).find((x) => x.participantIds.includes(a.id))
       ?? { id: nextId(s, 'th'), profileId: p.id, participantIds: [a.id, p.ownerAccountId], bookingId: null };
     s.threads.set(t.id, t);
@@ -42,11 +49,12 @@ export function register(app: App, ctx: Ctx) {
   app.get('/api/threads/:id/messages', async (c) => {
     const a = needAccount(c); const t = s.threads.get(c.req.param('id'));
     if (!a || !t || !t.participantIds.includes(a.id)) return c.json({ error: 'not_found' }, 404);
-    return c.json(await tables.messages.forThread(t.id));
+    return c.json((await tables.messages.forThread(t.id)).map(msgOut));
   });
   app.post('/api/threads/:id/messages', async (c) => {
     const a = needAccount(c); const t = s.threads.get(c.req.param('id'));
     if (!a || !t || !t.participantIds.includes(a.id)) return c.json({ error: 'not_found' }, 404);
+    if (t.participantIds.some((x) => x !== a.id && blockedBetween(s, a.id, x))) return c.json({ error: 'blocked' }, 403);
     const b = await body(c, MessageSchema); if (b instanceof Response) return b;
     const m = { id: nextId(s, 'msg'), threadId: t.id, authorAccountId: a.id, body: b.body, kind: 'text' as const, at: new Date().toISOString() };
     await tables.messages.add(m);
