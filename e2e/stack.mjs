@@ -25,7 +25,15 @@ async function ready(url, procs, ms = 90_000) {
   throw new Error(`stack not ready at ${url}:\n${procs.map((p) => `--- ${p.name}\n${p.log().slice(-1500)}`).join('\n')}`);
 }
 
+/** Something already answering on a port means another stack is running: this run would test that one instead. */
+async function taken(port) {
+  try { await fetch(`http://localhost:${port}/`, { signal: AbortSignal.timeout(1000) }); return true; } catch (e) { return e.name === 'TimeoutError'; }
+}
+
 export async function startStack({ apiPort = 8787, gatePort = 8796 } = {}) {
+  for (const port of [apiPort, gatePort]) {
+    if (await taken(port)) throw new Error(`port ${port} is in use: stop the running stack (dev:api, the Pro gate) first, or set E2E_BASE to test it`);
+  }
   const state = mkdtempSync(join(tmpdir(), 'tt-e2e-'));
   const api = start('api', join(ROOT, 'packages/api'), ['--port', String(apiPort), '--inspector-port', String(apiPort + 1000), '--persist-to', state]);
   const gate = start('gate', join(ROOT, 'apps/pro'), ['--port', String(gatePort), '--inspector-port', String(gatePort + 1000)]);

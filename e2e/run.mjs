@@ -15,8 +15,11 @@ import * as onboard from './flows/onboard.mjs';
 import * as money from './flows/money.mjs';
 import * as cancel from './flows/cancel.mjs';
 import * as yourdata from './flows/yourdata.mjs';
+import * as lessons from './flows/lessons.mjs';
+import * as reports from './flows/reports.mjs';
+import * as teampeople from './flows/teampeople.mjs';
 
-const FLOWS = [money, cancel, onboard, yourdata, signin];
+const FLOWS = [money, cancel, lessons, onboard, yourdata, reports, teampeople, signin];
 const pick = process.argv.slice(2);
 const flows = pick.length ? FLOWS.filter((f) => pick.includes(f.name)) : FLOWS;
 if (pick.length && flows.length !== pick.length) { console.error(`unknown flow; flows are: ${FLOWS.map((f) => f.name).join(', ')}`); process.exit(2); }
