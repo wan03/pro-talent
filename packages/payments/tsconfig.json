@@ -1,1 +1,1 @@
-{ "extends": "../../tsconfig.base.json", "compilerOptions": { "composite": true, "emitDeclarationOnly": true, "noEmit": false, "outDir": "../../.tsbuild/payments", "lib": ["ES2022", "WebWorker"] }, "include": ["src", "test"] }
+{"extends": "../../tsconfig.base.json", "compilerOptions": {"composite": true, "emitDeclarationOnly": true, "noEmit": false, "outDir": "../../.tsbuild/payments", "lib": ["ES2022", "WebWorker"]}, "include": ["src", "test"], "references": [{"path": "../contract"}]}

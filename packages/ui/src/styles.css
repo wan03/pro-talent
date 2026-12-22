@@ -621,3 +621,16 @@ a.pay-row:hover { border-color: var(--brand); text-decoration: none; }
 .fb-trail .bad { color: var(--bad); }
 .fb-pre { font-size: 12px; background: var(--bg); padding: 10px; border-radius: var(--radius-sm); overflow-x: auto; max-height: 300px; }
 @media (max-width: 640px) { .fb-note-body { padding-left: 16px; } }
+
+/* Legal pages */
+.foot-links { display: flex; flex-wrap: wrap; gap: 6px 18px; padding-bottom: 20px; }
+.foot-links a { color: var(--muted); }
+.legal { max-width: 68ch; margin: 0 auto; line-height: 1.6; }
+.legal h1 { font-family: var(--display); margin: 8px 0 4px; }
+.legal h2 { font-size: 1.1rem; margin: 28px 0 6px; }
+.legal ul { padding-left: 1.2em; }
+.legal li { margin: 4px 0; }
+.legal-nav { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.legal-nav a[aria-current="page"] { font-weight: 600; text-decoration: none; color: var(--ink); }
+.legal mark.unset { background: var(--warn-soft); color: inherit; padding: 0 3px; border-radius: 3px; outline: 1px dashed var(--warn); }
+.legal p a, .legal li a { text-decoration: underline; text-underline-offset: 2px; }

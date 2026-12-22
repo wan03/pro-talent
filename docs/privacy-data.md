@@ -30,7 +30,7 @@ in its own store. Card and bank numbers never reach us: the payment processor ho
 | Visits and funnel events: random visit id, screen names, invite code, account id when signed in | Visitors | `event` table | The team, as counts | *Proposed:* 13 months, then counts only |
 | Team actions | Team | `audit` table (append-only) | The team | Kept for the life of the service |
 | Tester feedback: text, voice note, screenshot, device, recent steps, a copy of the screen's data | Testers | Feedback store | The team | *Proposed:* 90 days after it's closed. Screenshots and copies can show other people's data: team-only, never exported |
-| Server logs | Visitors | Cloudflare Workers logs | The team | 3 days on the free plan (Cloudflare's limit) |
+| Server logs | Visitors | Cloudflare Workers logs | The team | 7 days on the free plan (Cloudflare's limit since Dec 1, 2026) |
 
 ## Rules that follow
 

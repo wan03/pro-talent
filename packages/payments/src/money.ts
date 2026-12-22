@@ -1,10 +1,10 @@
 // The money service: takes payments, holds a booking's money until the job is done, pays the talent, refunds and
 // handles chargebacks. It writes every movement to the ledger and talks to a processor only through the ports.
+import { LESSON_CANCEL_HOURS, RELEASE_HOURS } from '@tt/contract/core';
 import { Ledger, type Cents, type Entry } from './ledger.ts';
 import type { CardSummary, MethodInput, PaymentsPort, PayoutsPort, ProviderEvent, ProviderPayment } from './provider.ts';
 
-/** After the talent marks a job done, the client has this long to report a problem before the talent is paid. */
-export const RELEASE_HOURS = 72;
+export { LESSON_CANCEL_HOURS, RELEASE_HOURS };
 const HOUR = 3600 * 1000;
 
 /**
@@ -17,7 +17,6 @@ export interface CancelRule { fullRefundDays: number; lateKeepPct: number; refun
  * Lessons: lessons not yet given always come back (our fee on them only if `refundFee`); a student cancelling within
  * 24 hours of the next lesson pays for that one lesson. The teacher cancels → all of what's left back.
  */
-export const LESSON_CANCEL_HOURS = 24;
 
 export type Purpose = 'booking' | 'subscription' | 'featured';
 export type RevenueAccount = 'revenue:service_fee' | 'revenue:subscriptions' | 'revenue:featured';

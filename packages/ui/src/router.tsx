@@ -13,6 +13,7 @@ import { CategoriesScreen, MoneyScreen, ReportsScreen, ResultsScreen, TeamLogScr
 import { PaymentsScreen } from './pay.tsx';
 import { FeedbackScreen } from './feedback-team.tsx';
 import { HealthScreen } from './health.tsx';
+import { LegalScreen } from './legal.tsx';
 
 function Screens() {
   const { path: [a, b] } = useRoute();
@@ -42,6 +43,7 @@ function Screens() {
     case 'feedback': return <FeedbackScreen />;
     case 'health': return <HealthScreen />;
     case 'log': return <TeamLogScreen />;
+    case 'legal': return <LegalScreen page={b} />;
     default: return <Empty title="Page not found"><a href="#/">Go home</a></Empty>;
   }
 }

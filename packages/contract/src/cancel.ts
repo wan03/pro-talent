@@ -19,6 +19,11 @@ export const CANCEL_POLICIES: Record<CancelPolicyCode, CancelPolicy> = {
   moderate: { code: 'moderate', name: 'Moderate', fullRefundDays: 7, lateKeepPct: 50 },
   strict: { code: 'strict', name: 'Strict', fullRefundDays: 14, lateKeepPct: 100 },
 };
+/** After the pro marks a job done, the client has this long to report a problem before the pro is paid. */
+export const RELEASE_HOURS = 72;
+/** Lessons: a student cancelling within this many hours of the next lesson pays for that lesson. */
+export const LESSON_CANCEL_HOURS = 24;
+
 export const CANCEL_POLICY_CODES = Object.keys(CANCEL_POLICIES) as CancelPolicyCode[];
 export const DEFAULT_CANCEL_POLICY: CancelPolicyCode = 'moderate';
 

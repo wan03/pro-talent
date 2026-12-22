@@ -1,5 +1,6 @@
 // Header, location, prototype persona switcher, footer.
 import { FeedbackRoot, openFeedback } from './feedback.tsx';
+import { LEGAL_PAGES } from './legal.tsx';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { distanceMi, type Point } from '@tt/contract/core';
@@ -57,6 +58,9 @@ export function Shell({ children }: { children: ComponentChildren }) {
           <span>{s.brand.name} · prototype · fictional people in real Tampa places</span>
           <span class="muted">Star reviews come only from bookings made here. Payments are in test mode: no real money moves.</span>
         </div>
+        <nav class="wrap foot-links" aria-label="Policies">
+          {LEGAL_PAGES.map((x) => <a href={`#/legal/${x.slug}`}>{x.title}</a>)}
+        </nav>
       </footer>
     </>
   );
