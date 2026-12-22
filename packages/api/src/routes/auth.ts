@@ -3,10 +3,10 @@
 // for 30 days. Asking for a code never says whether an account exists.
 import type { Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
-import { CodeRequestSchema, CodeVerifySchema, EmailOffSchema, EmailPrefsSchema } from '@tt/contract';
+import { CodeRequestSchema, CodeVerifySchema, EmailChangeSchema, EmailChangeVerifySchema, EmailOffSchema, EmailPrefsSchema } from '@tt/contract';
 import { nextId, type Account } from '../store.ts';
 import { type App, type Ctx, type Env, randomToken, sameText, sha256Hex } from '../context.ts';
-import { DAILY_LIMIT, MailError, WARN_AT, mailerFor, signInCodeMail } from '../mail.ts';
+import { DAILY_LIMIT, MailError, WARN_AT, emailChangeCodeMail, mailerFor, simpleMail, signInCodeMail, type Mail } from '../mail.ts';
 
 export const CODE_MINUTES = 10;
 export const CODE_TRIES = 5;
@@ -26,7 +26,7 @@ export function newCode(): string {
 const codeHash = (email: string, code: string) => sha256Hex(`${email}:${code}`);
 
 export function register(app: App, ctx: Ctx) {
-  const { s, tables, body, viewerAccount, viewerPoint, createProfile, nearestCity, TOPIC_WORDS } = ctx;
+  const { s, tables, body, viewerAccount, viewerPoint, createProfile, nearestCity, TOPIC_WORDS, mailTo, siteUrl } = ctx;
   const byEmail = (email: string) => [...s.accounts.values()].find((a) => a.email?.toLowerCase() === email) ?? null;
   const teamEmails = (env: Env | undefined) => new Set((env?.TEAM_EMAILS ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
 
@@ -39,10 +39,10 @@ export function register(app: App, ctx: Ctx) {
     setCookie(c, 'tt_s', token, { path: '/', sameSite: 'Lax', httpOnly: true, secure: true, maxAge: SESSION_DAYS * 86400 });
   };
 
-  app.post('/api/auth/code', async (c) => {
-    const b = await body(c, CodeRequestSchema); if (b instanceof Response) return b;
+  /** Send a fresh code for `key` (an email, or an email change) to `to`, with the resend limits. */
+  const sendCode = async (c: Context<{ Bindings: Env }>, key: string, mail: (code: string) => Mail): Promise<Response | null> => {
     const now = Date.now();
-    const prev = await tables.codes.get(b.email);
+    const prev = await tables.codes.get(key);
     if (prev && now - Date.parse(prev.sentAt) < RESEND_SECONDS * 1000) {
       return c.json({ error: 'too_soon', message: 'A code was just sent. Wait a minute before asking for another.', retryAfterSeconds: RESEND_SECONDS - Math.floor((now - Date.parse(prev.sentAt)) / 1000) }, 429);
     }
@@ -51,30 +51,42 @@ export function register(app: App, ctx: Ctx) {
     if (sentCount > CODES_PER_HOUR) return c.json({ error: 'too_many', message: 'Too many codes for this email. Try again in an hour.' }, 429);
     const code = newCode();
     await tables.codes.put({
-      email: b.email, codeHash: await codeHash(b.email, code), expiresAt: new Date(now + CODE_MINUTES * 60e3).toISOString(), tries: 0,
+      email: key, codeHash: await codeHash(key, code), expiresAt: new Date(now + CODE_MINUTES * 60e3).toISOString(), tries: 0,
       sentAt: new Date(now).toISOString(), sentCount, windowStart: inWindow ? prev.windowStart : new Date(now).toISOString(),
     });
-    try { await mailerFor(c.env, tables).send(signInCodeMail(b.email, code, 'TampaTalent', CODE_MINUTES)); }
+    try { await mailerFor(c.env, tables).send(mail(code)); }
     catch (e) {
       // Nothing went out: put back what was there, so the person isn't made to wait for a code they never got.
-      if (prev) await tables.codes.put(prev); else await tables.codes.remove(b.email);
+      if (prev) await tables.codes.put(prev); else await tables.codes.remove(key);
       if (!(e instanceof MailError)) throw e;
-      console.error('sign-in email failed:', e.message);
+      console.error('code email failed:', e.message);
       return c.json({ error: 'mail_failed', message: "We couldn't send the email just now. Try again in a minute." }, 503);
     }
-    // The same answer whether or not an account exists; `known` only shapes the next screen for someone who has the inbox.
+    return null;
+  };
+  /** Check a code for `key`: null when right (and used up), else the answer to send. */
+  const checkCode = async (c: Context<{ Bindings: Env }>, key: string, code: string): Promise<Response | null> => {
+    const row = await tables.codes.get(key);
+    const wrong = { error: 'wrong_code', message: "That code isn't right, or it has expired. Check the newest email, or ask for a new code." };
+    if (!row || row.tries >= CODE_TRIES || Date.parse(row.expiresAt) <= Date.now()) return c.json(wrong, 400);
+    if (!sameText(await codeHash(key, code), row.codeHash)) {
+      await tables.codes.put({ ...row, tries: row.tries + 1 });
+      return c.json(row.tries + 1 >= CODE_TRIES ? { error: 'code_locked', message: 'Too many wrong tries. Ask for a new code.' } : wrong, 400);
+    }
+    return null;
+  };
+
+  app.post('/api/auth/code', async (c) => {
+    const b = await body(c, CodeRequestSchema); if (b instanceof Response) return b;
+    const refused = await sendCode(c, b.email, (code) => signInCodeMail(b.email, code, 'TampaTalent', CODE_MINUTES));
+    if (refused) return refused;
+    // The same answer whether or not an account exists.
     return c.json({ sent: true, minutes: CODE_MINUTES });
   });
 
   app.post('/api/auth/verify', async (c) => {
     const b = await body(c, CodeVerifySchema); if (b instanceof Response) return b;
-    const row = await tables.codes.get(b.email);
-    const wrong = { error: 'wrong_code', message: "That code isn't right, or it has expired. Check the newest email, or ask for a new code." };
-    if (!row || row.tries >= CODE_TRIES || Date.parse(row.expiresAt) <= Date.now()) return c.json(wrong, 400);
-    if (!sameText(await codeHash(b.email, b.code), row.codeHash)) {
-      await tables.codes.put({ ...row, tries: row.tries + 1 });
-      return c.json(row.tries + 1 >= CODE_TRIES ? { error: 'code_locked', message: 'Too many wrong tries. Ask for a new code.' } : wrong, 400);
-    }
+    const bad = await checkCode(c, b.email, b.code); if (bad) return bad;
     let a = byEmail(b.email);
     let profile: unknown = null;
     const created = !a;
@@ -110,6 +122,32 @@ export function register(app: App, ctx: Ctx) {
     setCookie(c, 'tt_s', '', { path: '/', maxAge: 0 });
     setCookie(c, 'tt_demo', '', { path: '/', maxAge: 0 });
     return c.json({ ok: true, ended });
+  });
+
+  // ---------- changing your email ----------
+  // The code goes to the new address; whether it's taken is only said once the code proves the inbox is theirs.
+  const changeKey = (accountId: string, email: string) => `change:${accountId}:${email}`;
+  app.post('/api/me/email/change', async (c) => {
+    const a = viewerAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
+    const b = await body(c, EmailChangeSchema); if (b instanceof Response) return b;
+    if (a.email === b.email) return c.json({ error: 'same_email', message: 'That is already your email.' }, 400);
+    const refused = await sendCode(c, changeKey(a.id, b.email), (code) => emailChangeCodeMail(b.email, code, 'TampaTalent', CODE_MINUTES));
+    return refused ?? c.json({ sent: true, minutes: CODE_MINUTES });
+  });
+  app.post('/api/me/email/verify', async (c) => {
+    const a = viewerAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
+    const b = await body(c, EmailChangeVerifySchema); if (b instanceof Response) return b;
+    const key = changeKey(a.id, b.email);
+    const bad = await checkCode(c, key, b.code); if (bad) return bad;
+    await tables.codes.remove(key);
+    if (byEmail(b.email)) return c.json({ error: 'email_taken', message: 'Another account uses that email. Sign in to that one, or delete it first.' }, 409);
+    // Tell the old address, so a stolen session can't quietly take the account over.
+    mailTo(a.id, (to) => simpleMail(to, 'notice', 'Your TampaTalent email was changed', [
+      `Your account now uses ${b.email}. Sign-in codes and booking emails go there from now on.`,
+      "If you didn't do this, reply to this email straight away.",
+    ], { label: 'Open TampaTalent', url: siteUrl('/me') }));
+    a.email = b.email;
+    return c.json({ email: a.email });
   });
 
   // ---------- which emails you get ----------

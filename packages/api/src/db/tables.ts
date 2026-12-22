@@ -17,11 +17,16 @@ export interface Tables {
     add(e: EventRow): Promise<void>;
     /** Every event (the team's results screen). Reads one row per event: team-only. */
     all(): Promise<EventRow[]>;
+    /** Drop the account id from its events (account deleted): the counts stay, the person doesn't. */
+    forget(accountId: string): Promise<void>;
   };
   uploads: {
     put(u: Upload): Promise<void>;
     get(id: string): Promise<Upload | null>;
     countFor(accountId: string): Promise<number>;
+    /** What an account uploaded, without the bytes. */
+    listFor(accountId: string): Promise<{ id: string; mime: string; size: number; at: string }[]>;
+    removeFor(accountId: string): Promise<number>;
   };
   /** Writes run straight away (callers may not wait); reads are awaited. */
   messages: {
@@ -41,6 +46,7 @@ export interface Tables {
     openFor(accountId: string, kind: NoteRec['kind'], link: string): Promise<NoteRec | null>;
     /** Bring a note back to the top. */
     touch(id: string, at: string): Promise<void>;
+    removeFor(accountId: string): Promise<number>;
   };
   /** Signed-in sessions. Only a hash of each token is kept, so a copy of the database can't be used to sign in. */
   sessions: {
@@ -83,11 +89,14 @@ export class MemoryTables implements Tables {
   events = {
     add: async (e: EventRow) => { this.s.events.push(e); },
     all: async () => this.s.events,
+    forget: async (accountId: string) => { for (const e of this.s.events) if (e.accountId === accountId) delete e.accountId; },
   };
   uploads = {
     put: async (u: Upload) => { this.s.uploads.set(u.id, u); },
     get: async (id: string) => this.s.uploads.get(id) ?? null,
     countFor: async (accountId: string) => [...this.s.uploads.values()].filter((x) => x.accountId === accountId).length,
+    listFor: async (accountId: string) => [...this.s.uploads.values()].filter((x) => x.accountId === accountId).map((u) => ({ id: u.id, mime: u.mime, size: u.bytes.byteLength, at: u.at })),
+    removeFor: async (accountId: string) => { let n = 0; for (const [k, u] of this.s.uploads) if (u.accountId === accountId) { this.s.uploads.delete(k); n++; } return n; },
   };
   messages = {
     add: async (m: Message) => { this.s.messages.push(m); },
@@ -111,6 +120,7 @@ export class MemoryTables implements Tables {
     },
     openFor: async (accountId: string, kind: NoteRec['kind'], link: string) => this.s.notifications.find((n) => n.accountId === accountId && n.kind === kind && n.link === link && !n.read) ?? null,
     touch: async (id: string, at: string) => { const n = this.s.notifications.find((x) => x.id === id); if (n) n.at = at; },
+    removeFor: async (accountId: string) => { const before = this.s.notifications.length; this.s.notifications = this.s.notifications.filter((n) => n.accountId !== accountId); return before - this.s.notifications.length; },
   };
   private readonly live = new Map<string, { accountId: string; expiresAt: string }>();
   sessions = {
@@ -198,6 +208,7 @@ export class SqlTables implements Tables {
     },
     all: async () => this.sql.exec<{ at: string; frontend: string; session_id: string; name: string; invite: string | null; account_id: string | null; props: string | null }>('SELECT at, frontend, session_id, name, invite, account_id, props FROM event ORDER BY id').toArray()
       .map((r) => ({ at: r.at, frontend: r.frontend, sessionId: r.session_id, name: r.name, ...(r.invite ? { invite: r.invite } : {}), ...(r.account_id ? { accountId: r.account_id } : {}), ...(r.props ? { props: JSON.parse(r.props) as Record<string, unknown> } : {}) })),
+    forget: async (accountId: string) => { this.sql.exec('UPDATE event SET account_id = NULL WHERE account_id = ?', accountId); },
   };
   uploads = {
     put: async (u: Upload) => { this.sql.exec('INSERT INTO upload (id, account_id, mime, bytes, at) VALUES (?, ?, ?, ?, ?)', u.id, u.accountId, u.mime, u.bytes, u.at); },
@@ -206,6 +217,12 @@ export class SqlTables implements Tables {
       return r ? { id: r.id, accountId: r.account_id, mime: r.mime, bytes: bytesOf(r.bytes), at: r.at } : null;
     },
     countFor: async (accountId: string) => this.sql.exec<{ n: number }>('SELECT count(*) AS n FROM upload WHERE account_id = ?', accountId).toArray()[0]!.n,
+    listFor: async (accountId: string) => this.sql.exec<{ id: string; mime: string; size: number; at: string }>('SELECT id, mime, length(bytes) AS size, at FROM upload WHERE account_id = ? ORDER BY at', accountId).toArray().map((r) => ({ ...r })),
+    removeFor: async (accountId: string) => {
+      const n = this.sql.exec<{ n: number }>('SELECT count(*) AS n FROM upload WHERE account_id = ?', accountId).toArray()[0]!.n;
+      this.sql.exec('DELETE FROM upload WHERE account_id = ?', accountId);
+      return n;
+    },
   };
 
   messages = {
@@ -241,6 +258,11 @@ export class SqlTables implements Tables {
       return r ? noteOf(r) : null;
     },
     touch: async (id: string, at: string) => { this.sql.exec('UPDATE notification SET at = ? WHERE id = ?', at, id); },
+    removeFor: async (accountId: string) => {
+      const n = this.sql.exec<{ n: number }>('SELECT count(*) AS n FROM notification WHERE account_id = ?', accountId).toArray()[0]!.n;
+      this.sql.exec('DELETE FROM notification WHERE account_id = ?', accountId);
+      return n;
+    },
   };
   sessions = {
     create: async (tokenHash: string, accountId: string, expiresAt: string) => {

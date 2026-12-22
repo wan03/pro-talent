@@ -79,7 +79,8 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   const viewers = new WeakMap<Request, Account | null>();
   const namedAccount = (c: Context): Account | null => {
     const id = c.req.header('x-demo-account') ?? getCookie(c, 'tt_demo');
-    return (id && s.accounts.get(id)) || null;
+    const a = id ? s.accounts.get(id) : undefined;
+    return a && !a.deletedAt ? a : null;
   };
   const viewerAccount = (c: Context): Account | null => (viewers.has(c.req.raw) ? viewers.get(c.req.raw)! : namedAccount(c));
   const viewerPoint = (c: Context): { point: Point; source: ViewerSource } => {
@@ -411,7 +412,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   };
 
   return {
-    nearestCity, createProfile, envNow, TOPIC_WORDS, flushMail, sendReminders, mailTo,
+    nearestCity, createProfile, envNow, TOPIC_WORDS, flushMail, sendReminders, mailTo, siteUrl,
     feedbackStore, onReset, given, health, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
     fmtDay, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,

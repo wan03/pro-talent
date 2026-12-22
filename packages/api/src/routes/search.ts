@@ -112,7 +112,7 @@ export function register(app: App, ctx: Ctx) {
       .filter((x) => s.profiles.get(x.profile.id)!.status !== 'hidden');
     // One recommendation per person and never the same words twice, newest first.
     const recs = s.recommendations.filter((r) => r.venueId === v.id && s.profiles.get(r.profileId)!.status !== 'hidden')
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => ({ rec: r, profile: card(c, s.profiles.get(r.profileId)!) }))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(({ authorAccountId: _, ...r }) => ({ rec: r, profile: card(c, s.profiles.get(r.profileId)!) }))
       .filter((x, i, all) => all.findIndex((y) => y.profile.id === x.profile.id || y.rec.body === x.rec.body) === i);
     const seen = new Set<string>();
     const profiles = [...work.map((x) => x.profile), ...recs.map((x) => x.profile)].filter((p) => !seen.has(p.id) && !!seen.add(p.id));

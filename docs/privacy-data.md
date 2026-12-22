@@ -36,8 +36,18 @@ in its own store. Card and bank numbers never reach us: the payment processor ho
 
 ## Rules that follow
 
-- **Delete my account** (ID-5) removes the rows marked "while the account exists" and anonymises authored public
-  content; money records stay for the period the law requires, with the name replaced.
-- **Download my data** (ID-5) exports every row above that the person can see.
+- **Delete my account** (`POST /api/me/delete`, `packages/api/src/routes/account.ts`) waits while a paid booking is
+  open, a payout is on its way, or a chargeback is open, and says which. Then it: cancels unpaid requests (the other
+  side is told); ends plans; takes profiles down (name, handle, headline, about, photo, exact point, verification,
+  portfolio and the comments on it, deals, rentals, unavailable days, gig applications, spots in others' shortlists);
+  deletes uploads, notifications, shortlists and sessions; drops the account id from visit events; and leaves a
+  nameless placeholder account (no email, no home point) that bookings, messages and money records point at. Reviews,
+  recommendations and gig posts they wrote stay as "Deleted account". The email can join again as a new account.
+  Team accounts are removed by the team.
+- **Download my data** (`GET /api/me/export`) is one JSON file: account, profiles with everything on them, bookings
+  on both sides, conversations, what they wrote, notifications, uploads (links), payments, payouts and plans. Other
+  people's emails, internal ids for authors, and token or code hashes are never in it.
+- **Change email** sends a code to the new address; it changes only when the code comes back, and the old address is
+  told. Whether another account uses the new email is only said after the code proves the inbox is theirs.
 - **Never in logs:** message bodies, emails, card or bank details, tokens. Errors sent to error tracking strip them.
 - **Minors:** sign-up is 18+; lessons for under-18s are booked by a parent or guardian (decision pending).

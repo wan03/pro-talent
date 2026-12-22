@@ -76,7 +76,7 @@ function sayText(e: unknown): string {
   if (paused) return `The site is paused for today and back at ${backAt(paused)}. Nothing you did is lost.`;
   const told = (e.data as { message?: string } | undefined)?.message;
   // Sign-in: the server's own words (they carry how long to wait).
-  if (told && ['wrong_code', 'code_locked', 'too_soon', 'needs_signup', 'bad_image', 'mail_failed', 'bad_link'].includes(e.code)) return told;
+  if (told && ['wrong_code', 'code_locked', 'too_soon', 'needs_signup', 'bad_image', 'mail_failed', 'bad_link', 'same_email', 'email_taken', 'cannot_delete_yet', 'team_account'].includes(e.code)) return told;
   if (told && e.code === 'too_many' && e.status === 429) return told;
   if (e.code === 'payment_failed') return `${told ?? 'The payment did not go through.'} Nothing was charged. Try another card.`;
   return ({
@@ -148,6 +148,7 @@ export const get = {
   health: () => api<Health>('/admin/health'),
   audit: () => api<AuditEntry[]>('/admin/audit'),
   emailPrefs: () => api<EmailPrefs>('/me/email'),
+  deleteCheck: () => api<{ blockers: string[]; profiles: string[]; unpaidRequestsToCancel: number }>('/me/delete'),
   mail: () => api<{ mode: 'live' | 'outbox'; day: string; services: { name: string; sent: number; limit: number; warn: boolean }[] }>('/admin/mail'),
   outbox: () => api<{ at: string; to: string; kind: string; subject: string; body: string }[]>('/admin/outbox'),
   ref: async (): Promise<Ref> => {
@@ -243,6 +244,9 @@ export const act = {
     api<{ id: string; displayName: string; created: boolean; profile: ProfileCard | null }>('/auth/verify', { method: 'POST', json: { email, code, ...(signup ? { signup } : {}) } }),
   signout: () => api<{ ok: true }>('/auth/signout', { method: 'POST' }),
   setEmailPrefs: (b: { messages: boolean; activity: boolean }) => api<EmailPrefs>('/me/email', { method: 'PUT', json: b }),
+  changeEmail: (email: string) => api<{ sent: true }>('/me/email/change', { method: 'POST', json: { email } }),
+  verifyEmailChange: (email: string, code: string) => api<{ email: string }>('/me/email/verify', { method: 'POST', json: { email, code } }),
+  deleteAccount: () => api<{ deleted: true }>('/me/delete', { method: 'POST', json: { confirm: 'DELETE' } }),
   /** From the link in an email: no sign-in needed. */
   emailOff: (b: { a: string; t: string; topic: string }) => api<{ ok: true; what: string }>('/email/off', { method: 'POST', json: b }),
   signoutEverywhere: () => api<{ ok: true; ended: number }>('/auth/signout-everywhere', { method: 'POST' }),

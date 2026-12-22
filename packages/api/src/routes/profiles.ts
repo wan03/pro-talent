@@ -158,17 +158,17 @@ export function register(app: App, ctx: Ctx) {
     const p = byHandle(c.req.param('handle')); if (!p) return c.json({ error: 'not_found' }, 404);
     return c.json({
       reviews: s.reviews.filter((r) => r.profileId === p.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-      recommendations: s.recommendations.filter((r) => r.profileId === p.id),
+      recommendations: s.recommendations.filter((r) => r.profileId === p.id).map(({ authorAccountId: _, ...r }) => r),
     });
   });
   app.post('/api/profiles/:handle/recommendations', async (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const p = byHandle(c.req.param('handle')); if (!p) return c.json({ error: 'not_found' }, 404);
     if (p.ownerAccountId === a.id) return c.json({ error: 'own_profile' }, 400);
-    if (s.recommendations.some((r) => r.profileId === p.id && r.authorName === a.displayName)) return c.json({ error: 'already_recommended' }, 409);
+    if (s.recommendations.some((r) => r.profileId === p.id && (r.authorAccountId ? r.authorAccountId === a.id : r.authorName === a.displayName))) return c.json({ error: 'already_recommended' }, 409);
     const b = await body(c, RecommendationSchema); if (b instanceof Response) return b;
     const rec = { id: nextId(s, 'rec'), profileId: p.id, authorName: a.displayName, authorHandle: null, body: b.body, venueId: b.venueId ?? null, createdAt: new Date().toISOString() };
-    s.recommendations.push(rec);
+    s.recommendations.push({ ...rec, authorAccountId: a.id });
     notify(p.ownerAccountId, a.id, 'recommendation', `${a.displayName} recommended ${p.name}`, `/p/${p.handle}`);
     return c.json(rec, 201);
   });

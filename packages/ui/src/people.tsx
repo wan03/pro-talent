@@ -5,6 +5,7 @@ import { useState } from 'preact/hooks';
 import type { Post, ProfileCard } from '@tt/contract/core';
 import { act, get, say, track } from './api.ts';
 import { CodeStep } from './signin.tsx';
+import { ChangeEmail, YourData } from './yourdata.tsx';
 import { Applicants } from './business.tsx';
 import { go, href, useRoute, useSession } from './app.tsx';
 import { Badge, Empty, Loading, Modal, Problem, TalentRow, TalentTile, date, money, useLoad } from './parts.tsx';
@@ -125,6 +126,7 @@ export function MeScreen() {
       {adding && <AddProfile onClose={() => setAdding(false)} />}
       <EmailSettings />
       <SignOutEverywhere />
+      <YourData />
     </div>
   );
 }
@@ -143,6 +145,7 @@ function EmailSettings() {
     <section class="email-settings">
       <h2>Emails</h2>
       <p class="muted sm">{p.email ? <>We email {p.email}. Bookings, payments and sign-in codes always come by email.</> : 'Add an email to get booking news by email.'}</p>
+      <ChangeEmail current={p.email} done={r.reload} />
       <label class="check"><input type="checkbox" checked={p.messages} onChange={(e) => set({ messages: e.currentTarget.checked })} /> <span>New messages (one email per conversation until you read it)</span></label>
       <label class="check"><input type="checkbox" checked={p.activity} onChange={(e) => set({ activity: e.currentTarget.checked })} /> <span>Reviews, comments, recommendations and gig replies</span></label>
       {err && <p class="problem" role="alert">{err}</p>}

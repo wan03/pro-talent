@@ -77,6 +77,10 @@ export const CodeVerifySchema = z.object({
   }).optional(),
 });
 
+export const AccountDeleteSchema = z.object({ confirm: z.literal('DELETE') });
+/** A new email for the account: a code goes to it, and the change happens when the code comes back. */
+export const EmailChangeSchema = z.object({ email: CodeRequestSchema.shape.email });
+export const EmailChangeVerifySchema = z.object({ email: CodeRequestSchema.shape.email, code: z.string().regex(/^\d{6}$/) });
 export const EmailPrefsSchema = z.object({ messages: z.boolean(), activity: z.boolean() });
 export const EmailOffSchema = z.object({ a: z.string().max(100), t: z.string().regex(/^[0-9a-f]{32}$/), topic: z.enum(['messages', 'activity']) });
 

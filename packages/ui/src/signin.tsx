@@ -5,7 +5,7 @@ import { go, href, useRoute, useSession } from './app.tsx';
 import { Loading, useLoad } from './parts.tsx';
 
 /** The code step. `use` signs in with the code and throws (an API error) when it's refused. */
-export function CodeStep({ email, use, back }: { email: string; use: (code: string) => Promise<void>; back: () => void }) {
+export function CodeStep({ email, use, back, resend: again }: { email: string; use: (code: string) => Promise<void>; back: () => void; resend?: () => Promise<unknown> }) {
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
@@ -21,7 +21,7 @@ export function CodeStep({ email, use, back }: { email: string; use: (code: stri
   };
   const resend = async () => {
     setErr(''); setNote('');
-    try { await act.requestCode(email); setNote('A new code is on its way. Only the newest code works.'); setWait(60); } catch (x) { setErr(say(x)); }
+    try { await (again ? again() : act.requestCode(email)); setNote('A new code is on its way. Only the newest code works.'); setWait(60); } catch (x) { setErr(say(x)); }
   };
   return (
     <form class="code-step" onSubmit={submit}>

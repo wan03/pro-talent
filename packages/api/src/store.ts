@@ -11,6 +11,8 @@ export interface Account {
   emailOff?: EmailTopic[];
   /** Random, for the turn-off link in emails (works without signing in). */
   unsubToken?: string;
+  /** Set when the person deleted their account: what's left is a nameless placeholder that money records point at. */
+  deletedAt?: string;
 }
 /** Emails a person can turn off. */
 export type EmailTopic = 'messages' | 'activity';
@@ -23,6 +25,8 @@ export interface ProfileRec {
   cancelPolicy?: CancelPolicyCode;
   /** Served by the front end from /photos; null draws initials. */
   avatarUrl: string | null;
+  /** Set when its owner deleted their account. */
+  deletedAt?: string;
 }
 
 export interface Message { id: Id; threadId: Id; authorAccountId: Id | null; body: string; kind: 'text' | 'system'; at: string }
@@ -54,7 +58,8 @@ export interface Store {
   rentals: RentalItem[];
   bookings: Map<Id, BookingRec>;
   reviews: Review[];
-  recommendations: Recommendation[];
+  /** Who wrote it is kept here and never sent out; it lets deleting an account anonymise what they wrote. */
+  recommendations: (Recommendation & { authorAccountId?: Id })[];
   posts: PostRec[];
   replies: Reply[];
   comments: CommentRec[];

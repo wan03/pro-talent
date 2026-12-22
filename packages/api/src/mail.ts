@@ -89,6 +89,15 @@ export function signInCodeMail(to: string, code: string, site: string, minutes: 
   };
 }
 
+/** The code that proves a new email is theirs before the account moves to it. */
+export function emailChangeCodeMail(to: string, code: string, site: string, minutes: number): Mail {
+  return {
+    to, kind: 'sign_in_code',
+    subject: `${code} is your ${site} code`,
+    text: `Someone asked to use this email for their ${site} account. If that was you, the code is ${code}. It works for ${minutes} minutes.\n\nIf it wasn't you, ignore this email: nothing changes without the code.\n`,
+  };
+}
+
 const esc = (t: string) => t.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 const FOOT = 'You get this email about your bookings, payments and messages on TampaTalent.';
 

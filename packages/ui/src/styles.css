@@ -643,3 +643,9 @@ a.pay-row:hover { border-color: var(--brand); text-decoration: none; }
 .demo-people summary { cursor: pointer; color: var(--muted); }
 .signout-all { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 8px; }
 .email-settings { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 8px; }
+.your-data { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 8px; }
+.row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn.danger-ghost { background: transparent; border-color: var(--bad); color: var(--bad); }
+.delete-box { border: 1px solid var(--bad); border-radius: 12px; padding: 16px; margin-top: 8px; }
+.delete-box h3 { margin-top: 0; }
+.change-email { margin: 8px 0 16px; max-width: 420px; }

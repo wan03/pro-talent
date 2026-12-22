@@ -381,6 +381,12 @@ export class Money {
     if (sub) sub.cancelAtPeriodEnd = true;
     return sub;
   }
+  /** Account deleted: every plan stops now, with no more charges. The records stay (tax). */
+  endSubscriptions(accountId: string): number {
+    let n = 0;
+    for (const sub of this.subscriptions.values()) if (sub.accountId === accountId && sub.status !== 'ended') { sub.status = 'ended'; sub.cancelAtPeriodEnd = true; n++; }
+    return n;
+  }
   private async renew(sub: SubscriptionRec) {
     if (sub.cancelAtPeriodEnd) { sub.status = 'ended'; this.d.onPlan?.(sub.accountId, sub.plan, false); return; }
     const n = [...this.payments.values()].filter((p) => p.refId === sub.id).length;
