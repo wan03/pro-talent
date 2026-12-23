@@ -1,5 +1,6 @@
+// i18n: done
 // The one way front ends talk to the backend. Same calls against the fake server and the real one.
-import { lang } from './i18n.tsx';
+import { LOCALE, lang, t } from './i18n.tsx';
 import * as trail from './trail.ts';
 import type {
   FeedbackNote, FeedbackStatus, CancelPolicyCode, Blocked, ReportKind, BackupPointView, AdminAccount,
@@ -21,8 +22,8 @@ let chosen: ChosenPlace | null = read(POINT_KEY);
 // Demo links: ?near=tampa (a known place) or ?near=27.95,-82.45 sets where the viewer is, for sharing a view.
 const NAMED: Record<string, ChosenPlace> = {
   tampa: { point: { lat: 27.9506, lng: -82.4572 }, label: 'Tampa', how: 'picked' },
-  ybor: { point: { lat: 27.9605, lng: -82.4369 }, label: 'Ybor City', how: 'picked' },
-  stpete: { point: { lat: 27.7731, lng: -82.6400 }, label: 'St. Pete', how: 'picked' },
+  ybor: { point: { lat: 27.9605, lng: -82.4369 }, label: 'Ybor City', how: 'picked' }, // i18n-ok: a place name
+  stpete: { point: { lat: 27.7731, lng: -82.6400 }, label: 'St. Pete', how: 'picked' }, // i18n-ok: a place name
   miami: { point: { lat: 25.8005, lng: -80.1994 }, label: 'Miami', how: 'picked' },
   orlando: { point: { lat: 28.5384, lng: -81.3789 }, label: 'Orlando', how: 'picked' },
 };
@@ -71,67 +72,67 @@ export function pausedUntil(e: unknown): Date | null {
   const u = (e.data as { until?: string } | undefined)?.until;
   return u ? new Date(u) : null;
 }
-const backAt = (d: Date) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const backAt = (d: Date) => d.toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' });
 function sayText(e: unknown): string {
-  if (!(e instanceof ApiError)) return 'Could not reach the server. Check your connection and try again.';
+  if (!(e instanceof ApiError)) return t('Could not reach the server. Check your connection and try again.');
   const paused = pausedUntil(e);
-  if (paused) return `The site is paused for today and back at ${backAt(paused)}. Nothing you did is lost.`;
+  if (paused) return t('The site is paused for today and back at {time}. Nothing you did is lost.', { time: backAt(paused) });
   const told = (e.data as { message?: string } | undefined)?.message;
   // Sign-in: the server's own words (they carry how long to wait).
   if (told && ['wrong_code', 'code_locked', 'too_soon', 'needs_signup', 'bad_image', 'mail_failed', 'bad_link', 'same_email', 'email_taken', 'cannot_delete_yet', 'team_account', 'terms_not_agreed', 'too_much', 'request_open'].includes(e.code)) return told;
   if (told && e.code === 'too_many' && e.status === 429) return told;
-  if (e.code === 'payment_failed') return `${told ?? 'The payment did not go through.'} Nothing was charged. Try another card.`;
+  if (e.code === 'payment_failed') return `${told ?? t('The payment did not go through.')} ${t('Nothing was charged. Try another card.')}`;
   return ({
-    not_a_test_card: 'Test mode takes only the test cards shown.',
-    test_mode: 'Test mode takes only the test cards shown.',
-    not_test_bank: 'Test mode takes only the test bank details shown.',
-    payment_required: 'Pay to confirm the booking.',
-    too_late: 'The talent has already been paid for this booking. Message the team instead.',
-    not_on_hold: 'That payout is not on hold any more.',
-    dispute_open: 'A chargeback is open on this payment: wait for the bank to decide.',
-    not_allowed: 'That is not something you can do here.',
-    login_required: 'Sign in first.',
-    outside_radius: 'This person is outside your area. Passport lets you book in other cities.',
-    own_profile: 'That is your own profile.',
-    package_required: 'Pick a package first.',
-    quote_only: 'This service is quote only. Ask for a quote instead.',
-    business_required: 'This needs the Business plan.',
-    already_recommended: 'You already recommended them.',
-    already_reviewed: 'You already reviewed this booking.',
-    not_completed: 'You can review once the booking is done.',
-    bad_state: 'That step is not available any more. Refresh to see where it stands.',
-    invalid: 'Some details are missing or not valid.',
-    not_found: 'Not found. It may have been removed.',
-    not_your_profile: 'Only the owner can change this profile.',
-    not_your_post: 'Only the person who posted it can see this.',
-    bad_media: 'That picture could not be used. Upload it again.',
-    too_many: 'That is the limit for now.',
-    last_service: 'A profile needs at least one service.',
-    open_bookings: 'This service has open bookings. Finish or cancel them first.',
-    deal_unavailable: "That deal has ended or doesn't apply to this service. Pick another or book without it.",
-    already_applied: 'You already applied with this profile.',
-    own_post: 'That is your own gig call.',
-    featured_full: 'All featured spots in this category are taken right now. Try again when one ends.',
-    date_busy: 'They are not available that day. Pick another date.',
-    class_full: 'That class is full. Pick another date, or ask them for a lesson.',
-    class_closed: 'That class is no longer taking seats.',
-    class_not_found: 'That class is no longer on the calendar.',
-    class_required: 'Pick a class date to take a seat.',
-    already_in_class: 'You already have a seat in this class. It is in your Bookings.',
-    not_a_class: 'Pick a group class option from a lesson service.',
-    past_date: 'Pick a day from tomorrow on.',
-    not_waiting: 'Pay for this lesson is on hold while the team looks at a problem.',
-    account_paused: 'This account is paused while the team checks it. Write to support and we will help you get back in.',
-    email_taken: 'Another account uses that email.',
-    already_reported: 'You already reported this. The team will look at it.',
-    blocked: "You can't message or book this person.",
-    yours: 'That is yours.',
-    already_exists: 'That category already exists.',
-    wrong_code: 'That code is not right. Check the text and try again.',
-    steps_missing: 'Finish the steps above first.',
-    admin_only: 'Only the team can see this.',
-    forbidden: 'Only the person who wrote it, or the owner of the work, can remove it.',
-  } as Record<string, string>)[e.code] ?? `Something went wrong (${e.code}).`;
+    not_a_test_card: t('Test mode takes only the test cards shown.'),
+    test_mode: t('Test mode takes only the test cards shown.'),
+    not_test_bank: t('Test mode takes only the test bank details shown.'),
+    payment_required: t('Pay to confirm the booking.'),
+    too_late: t('The talent has already been paid for this booking. Message the team instead.'),
+    not_on_hold: t('That payout is not on hold any more.'),
+    dispute_open: t('A chargeback is open on this payment: wait for the bank to decide.'),
+    not_allowed: t('That is not something you can do here.'),
+    login_required: t('Sign in first.'),
+    outside_radius: t('This person is outside your area. Passport lets you book in other cities.'),
+    own_profile: t('That is your own profile.'),
+    package_required: t('Pick a package first.'),
+    quote_only: t('This service is quote only. Ask for a quote instead.'),
+    business_required: t('This needs the Business plan.'),
+    already_recommended: t('You already recommended them.'),
+    already_reviewed: t('You already reviewed this booking.'),
+    not_completed: t('You can review once the booking is done.'),
+    bad_state: t('That step is not available any more. Refresh to see where it stands.'),
+    invalid: t('Some details are missing or not valid.'),
+    not_found: t('Not found. It may have been removed.'),
+    not_your_profile: t('Only the owner can change this profile.'),
+    not_your_post: t('Only the person who posted it can see this.'),
+    bad_media: t('That picture could not be used. Upload it again.'),
+    too_many: t('That is the limit for now.'),
+    last_service: t('A profile needs at least one service.'),
+    open_bookings: t('This service has open bookings. Finish or cancel them first.'),
+    deal_unavailable: t("That deal has ended or doesn't apply to this service. Pick another or book without it."),
+    already_applied: t('You already applied with this profile.'),
+    own_post: t('That is your own gig call.'),
+    featured_full: t('All featured spots in this category are taken right now. Try again when one ends.'),
+    date_busy: t('They are not available that day. Pick another date.'),
+    class_full: t('That class is full. Pick another date, or ask them for a lesson.'),
+    class_closed: t('That class is no longer taking seats.'),
+    class_not_found: t('That class is no longer on the calendar.'),
+    class_required: t('Pick a class date to take a seat.'),
+    already_in_class: t('You already have a seat in this class. It is in your Bookings.'),
+    not_a_class: t('Pick a group class option from a lesson service.'),
+    past_date: t('Pick a day from tomorrow on.'),
+    not_waiting: t('Pay for this lesson is on hold while the team looks at a problem.'),
+    account_paused: t('This account is paused while the team checks it. Write to support and we will help you get back in.'),
+    email_taken: t('Another account uses that email.'),
+    already_reported: t('You already reported this. The team will look at it.'),
+    blocked: t("You can't message or book this person."),
+    yours: t('That is yours.'),
+    already_exists: t('That category already exists.'),
+    wrong_code: t('That code is not right. Check the text and try again.'),
+    steps_missing: t('Finish the steps above first.'),
+    admin_only: t('Only the team can see this.'),
+    forbidden: t('Only the person who wrote it, or the owner of the work, can remove it.'),
+  } as Record<string, string>)[e.code] ?? t('Something went wrong ({code}).', { code: e.code });
 }
 
 // ---------- typed endpoints ----------
