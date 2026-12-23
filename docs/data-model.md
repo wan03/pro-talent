@@ -241,7 +241,7 @@ Times are `timestamptz`; event dates are local Tampa dates plus times. Every row
 | Table | Key fields | Notes |
 | --- | --- | --- |
 | `account` | email, phone, display_name, avatar_key, home_point, home_city_id, is_admin | A person who logs in. Offers and hires with the same account. Owns any number of profiles. |
-| `profile` | owner_account_id, kind (`person` \| `business`), handle, name, headline, about, home_city_id, area_id, point, status (`seed` \| `claimed` \| `active` \| `hidden`), verified_at | What people search and book. A business is a venue, agency, caterer or rental shop. One account can own several profiles (decided 2026-11-21). |
+| `profile` | owner_account_id, kind (`person` \| `business`), handle, name, headline, about, languages (codes, at least one), home_city_id, area_id, point, status (`seed` \| `claimed` \| `active` \| `hidden`), verified_at | What people search and book. A business is a venue, agency, caterer or rental shop. One account can own several profiles (decided 2026-11-21). |
 | `profile_member` | profile_id, account_id, role (`owner` \| `manager`) | Managers acting for talent or a venue. |
 | `city` | name, slug, state, center (point), launched | For labels, browsing and seed data. Local vs Passport is decided by distance, not by city (see "Local radius and Passport"). |
 | `area` | city_id, name, slug, center (point) | Ybor, South Tampa, Channelside, Seminole Heights, St. Pete. |

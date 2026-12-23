@@ -3,7 +3,7 @@
 import type { Deal, LessonInfo, LessonOption, PortfolioItem, Post, Recommendation, RentalItem, Review, Service, TravelPolicy } from '@tt/contract';
 import { PHOTOS } from './photos.ts';
 import { priceBooking } from '@tt/contract';
-import { addReview, busyId, type Account, type BookingRec, type FeaturedSlot, type ProfileRec, type Store, type Thread } from '../store.ts';
+import { addReview, busyId, upgradeLanguages, type Account, type BookingRec, type FeaturedSlot, type ProfileRec, type Store, type Thread } from '../store.ts';
 import { areas, cities, venues } from './places.ts';
 import { categories, categoryBySlug, descendants as descendantsOf } from './categories.ts';
 import { buildBase } from './base.ts';
@@ -291,7 +291,7 @@ export function buildSeed(): Store {
     const p: ProfileRec = {
       id: `p-${s.profiles.size + 1}`, handle: slug(name), ownerAccountId: owner.id, kind: a.kind, name,
       headline: localHeadline(R.pick(a.headline), area.cityId), about: a.about, cityId: area.cityId, areaId, point,
-      status: 'seed', verified: R.chance(0.5), travel, seed: true, avatarUrl: PHOTOS[slug(name)]?.avatar ?? null,
+      status: 'seed', verified: R.chance(0.5), travel, seed: true, avatarUrl: PHOTOS[slug(name)]?.avatar ?? null, languages: ['en'],
     };
     s.profiles.set(p.id, p);
 
@@ -572,6 +572,8 @@ export function buildSeed(): Store {
   // One open invite link per front end; more are made from the results screen.
   for (const fe of ['pro', 'artist', 'nightlife', 'local', 'linked'] as const) s.invites.push({ code: `${fe}-open`, frontend: fe, label: 'Open link', createdAt: '2026-11-23T12:00:00Z' });
   addLessons(s, inCat);
+  // Their "Speaks Spanish" details become the profile's languages, as for a stored database.
+  upgradeLanguages(s);
   return s;
 }
 

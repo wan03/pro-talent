@@ -1,6 +1,6 @@
 // Runtime checks for request bodies. Both the fake server and the real backend validate with these.
 import { z } from 'zod';
-import { FEEDBACK_KINDS, FEEDBACK_STATUSES, FRONTENDS, FUNNEL, LESSON_AGES, LESSON_LEVELS, LESSON_WHERE, REPORT_REASONS, type FeedbackKind, type FeedbackStatus } from './types.ts';
+import { FEEDBACK_KINDS, FEEDBACK_STATUSES, FRONTENDS, FUNNEL, LANGUAGE_CODES, LESSON_AGES, LESSON_LEVELS, LESSON_WHERE, REPORT_REASONS, type FeedbackKind, type FeedbackStatus } from './types.ts';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const point = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
@@ -49,6 +49,9 @@ export const TrackSchema = z.object({
 export const AiSearchSchema = z.object({ query: z.string().min(1).max(500), near: point.optional() });
 
 /** Sign up. One account can both hire and offer; `offer` also creates its first profile. */
+/** One to all of the listed languages, each once. */
+export const LanguagesSchema = z.array(z.enum(LANGUAGE_CODES as [string, ...string[]])).min(1, 'Pick at least one language').max(LANGUAGE_CODES.length)
+  .transform((x) => [...new Set(x)] as (typeof LANGUAGE_CODES)[number][]);
 export const ProfileDraftSchema = z.object({
   kind: z.enum(['person', 'business']).default('person'),
   name: z.string().min(2).max(80),
@@ -56,6 +59,7 @@ export const ProfileDraftSchema = z.object({
   headline: z.string().min(2).max(120),
   areaSlug: z.string().optional(),
   fromCents: z.number().int().positive().max(10_000_000).optional(),
+  languages: LanguagesSchema.optional(),
 });
 export const SignupSchema = z.object({
   displayName: z.string().min(2).max(80),
@@ -106,6 +110,7 @@ export const ProfileEditSchema = z.object({
   avatarUrl: z.string().max(300).nullable(),
   travel: TravelEditSchema,
   cancelPolicy: z.enum(['flexible', 'moderate', 'strict']),
+  languages: LanguagesSchema,
 }).partial();
 export const PackageEditSchema = z.object({
   name: z.string().trim().min(1).max(80),

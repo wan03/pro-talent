@@ -1,6 +1,6 @@
 // In-memory store. Internal records carry what the API hides (exact points, Passport, owner).
 import type {
-  Area, Booking, CancelPolicyCode, NotificationKind, Category, City, Deal, Id, Package, Plan, Point, PortfolioItem, Post, ProfileKind,
+  Area, Booking, CancelPolicyCode, LanguageCode, NotificationKind, Category, City, Deal, Id, Package, Plan, Point, PortfolioItem, Post, ProfileKind,
   ProfileStatus, Recommendation, RentalItem, Review, Service, TravelOffer, TravelPolicy, Venue,
 } from '@tt/contract';
 import { MemoryRecords, type Records, type RecordSpec } from './db/records.ts';
@@ -35,6 +35,8 @@ export interface ProfileRec {
   bookableAt?: string;
   /** Their reviews' count and star total, kept as reviews arrive so search cards don't read every review. */
   stars?: { n: number; sum: number };
+  /** Languages they work in. Profiles from before 2026-12-23 get theirs once, at load (upgradeLanguages). */
+  languages?: LanguageCode[];
 }
 
 export interface Message { id: Id; threadId: Id; authorAccountId: Id | null; body: string; kind: 'text' | 'system'; at: string; /** Removed by the team after a report. */ hidden?: boolean }
@@ -202,3 +204,28 @@ export const blockedBetween = (s: Pick<Store, 'blocks'>, a: Id, b: Id) =>
 /** Everyone on either side of a block with this person. */
 export const blockedWith = (s: Pick<Store, 'blocks'>, a: Id) =>
   new Set([...s.blocks.where('blocker_account_id', a).map((x) => x.blockedAccountId), ...s.blocks.where('blocked_account_id', a).map((x) => x.blockerAccountId)]);
+
+/**
+ * Languages moved from a service detail ("Speaks Spanish", on some categories) to the profile, where search can use
+ * them for every kind of talent (2026-12-23). Once per store: a profile without languages gets English, and Spanish
+ * is added if any of its services said so; the detail leaves the categories and services. Says whether anything changed.
+ */
+export function upgradeLanguages(s: Store): boolean {
+  let changed = false;
+  for (const c of s.categories) {
+    const kept = c.attributes.filter((a) => a.key !== 'spanish');
+    if (kept.length !== c.attributes.length) { c.attributes = kept; changed = true; }
+  }
+  const spanish = new Set<string>();
+  for (const x of s.services) {
+    if ('spanish' in x.attributes) {
+      if (x.attributes.spanish === true || x.attributes.spanish === 'true') spanish.add(x.profileId);
+      delete x.attributes.spanish; changed = true;
+    }
+  }
+  for (const p of s.profiles.values()) {
+    if (!p.languages?.length) { p.languages = spanish.has(p.id) ? ['en', 'es'] : ['en']; changed = true; }
+    else if (spanish.has(p.id) && !p.languages.includes('es')) { p.languages.push('es'); changed = true; }
+  }
+  return changed;
+}

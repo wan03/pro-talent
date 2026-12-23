@@ -5,7 +5,7 @@ import type { FeedbackStore } from '../feedback.ts';
 import { buildSeed } from '../seed/people.ts';
 import { buildBase } from '../seed/base.ts';
 import { backupPoints, restoreTo, type Recovery } from './backup.ts';
-import { RECORD_KINDS, SPECS, upgradeReport, type RecordKind, type Store } from '../store.ts';
+import { RECORD_KINDS, SPECS, upgradeLanguages, upgradeReport, type RecordKind, type Store } from '../store.ts';
 import { SqlRecords } from './records.ts';
 import { load, save, tables, wipe, type Roots, type SaveStats } from './persist.ts';
 import { legacyTables, loadLegacy } from './legacy.ts';
@@ -97,6 +97,8 @@ export class AppHost {
       if (moneyMoved || recordsMoved || oldRecords.size) this.saved = save(this.sql, this.roots(), this.saved).saved;
       // Events and uploads an older start kept in the store move to their tables, once.
       if (this.tables.takeFrom(this.store)) this.saved = save(this.sql, this.roots(), this.saved).saved;
+      // Languages moved from a service detail to the profile (2026-12-23), once.
+      if (upgradeLanguages(this.store)) this.saved = save(this.sql, this.roots(), this.saved).saved;
       this.loaded = true;
     });
   }

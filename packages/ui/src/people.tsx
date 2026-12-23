@@ -2,7 +2,8 @@
 import { moment, useWhere } from './feedback.tsx';
 import { PayDialog } from './pay.tsx';
 import { useState } from 'preact/hooks';
-import type { Post, ProfileCard } from '@tt/contract/core';
+import type { LanguageCode, Post, ProfileCard } from '@tt/contract/core';
+import { LanguagePicker } from './languages.tsx';
 import { act, get, say, track } from './api.ts';
 import { CodeStep } from './signin.tsx';
 import { ChangeEmail, YourData } from './yourdata.tsx';
@@ -19,7 +20,7 @@ export function JoinScreen() {
   const [offer, setOffer] = useState(query.get('as') !== 'hire');
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [adult, setAdult] = useState(false);
-  const [f, setF] = useState({ displayName: '', email: query.get('email') ?? '', name: '', categorySlug: '', headline: '', areaSlug: '', from: '', kind: 'person' as 'person' | 'business' });
+  const [f, setF] = useState({ displayName: '', email: query.get('email') ?? '', name: '', categorySlug: '', headline: '', areaSlug: '', from: '', kind: 'person' as 'person' | 'business', languages: ['en'] as LanguageCode[] });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const upd = (x: Partial<typeof f>) => setF((o) => ({ ...o, ...x }));
@@ -36,7 +37,7 @@ export function JoinScreen() {
   const use = async (code: string) => {
     const r = await act.verifyCode(sentTo!, code, {
       displayName: f.displayName.trim(), frontend: s.brand.frontend, adult: true,
-      offer: offer ? { kind: f.kind, name: (f.name || f.displayName).trim(), categorySlug: f.categorySlug, headline: f.headline.trim(), areaSlug: f.areaSlug || undefined, fromCents: f.from ? Number(f.from) * 100 : undefined } : undefined,
+      offer: offer ? { kind: f.kind, name: (f.name || f.displayName).trim(), categorySlug: f.categorySlug, headline: f.headline.trim(), areaSlug: f.areaSlug || undefined, fromCents: f.from ? Number(f.from) * 100 : undefined, languages: f.languages } : undefined,
     });
     if (r.created) track(s.brand.frontend, 'signup', { talent: offer, category: f.categorySlug || undefined });
     await s.refresh();
@@ -95,6 +96,7 @@ export function JoinScreen() {
               </label>
               <label class="field"><span>Usually from ($)</span><input class="input sm" inputMode="numeric" value={f.from} onInput={(e) => upd({ from: e.currentTarget.value.replace(/\D/g, '') })} placeholder="optional" /></label>
             </div>
+            <LanguagePicker value={f.languages} onChange={(languages) => upd({ languages })} />
             <p class="muted sm">You can add packages, photos and more profiles after.</p>
           </>
         )}
@@ -449,7 +451,7 @@ function Apply({ post, onClose, done }: { post: Post; onClose: () => void; done:
 }
 
 /** How their card will look in search, filled in as they type. */
-function JoinPreview({ f }: { f: { displayName: string; name: string; categorySlug: string; headline: string; areaSlug: string; from: string; kind: 'person' | 'business' } }) {
+function JoinPreview({ f }: { f: { displayName: string; name: string; categorySlug: string; headline: string; areaSlug: string; from: string; kind: 'person' | 'business'; languages: LanguageCode[] } }) {
   const s = useSession();
   const cat = f.categorySlug ? s.cat(f.categorySlug) : undefined;
   const area = s.ref.areas.find((a) => a.slug === f.areaSlug);
@@ -458,7 +460,7 @@ function JoinPreview({ f }: { f: { displayName: string; name: string; categorySl
     headline: f.headline.trim() || (cat ? `${cat.name}, Tampa Bay` : 'One line about your work'),
     cityId: area?.cityId ?? 'c-tpa', areaId: area?.id ?? null, categoryIds: cat ? [cat.id] : [],
     fromCents: f.from ? Number(f.from) * 100 : null, rating: null, reviewCount: 0, recommendationCount: 0, distanceMi: 0,
-    access: 'local', featured: false, hasDeal: false, verified: false, avatarUrl: null, seed: false,
+    access: 'local', featured: false, hasDeal: false, verified: false, avatarUrl: null, seed: false, languages: f.languages,
   };
   return (
     <div class="join-preview" aria-label="Preview of your card in search">

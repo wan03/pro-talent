@@ -1,9 +1,12 @@
 // Scripted "AI search": reads a plain-English request into filters with keyword rules.
 // The real version sends the query to a model that returns the same shape.
 import type { Store } from './store.ts';
+import { LANGUAGES, type LanguageCode } from '@tt/contract';
 
 export interface Interpretation {
   category?: string; maxPriceCents?: number; attrs: Record<string, string>; area?: string;
+  /** They want someone who works in this language. */
+  lang?: LanguageCode;
   /** The day they need someone (YYYY-MM-DD); busy talent drop out. */
   date?: string;
   sort?: 'price' | 'rating' | 'nearest';
@@ -79,9 +82,18 @@ const CATEGORY_WORDS: [RegExp, string][] = [
   [/decor|balloon/, 'decor'],
 ];
 
+// "bilingual", "que hable español", "speaks Portuguese": the language filter (PRD-4). Each whole phrase leaves the query.
+const lang = (words: string) => new RegExp(`\\b(?:que hable |who speaks |speaks |speaking |in |en )?(?:${words})\\b`, 'g');
+const LANG_WORDS: [RegExp, LanguageCode][] = [
+  [lang('spanish|espa[nñ]ol|biling[uü]al|biling[uü]e'), 'es'], [lang('portuguese|portugu[eê]s'), 'pt'],
+  [lang('haitian creole|creole|krey[oò]l|cr[eé]ole'), 'ht'], [lang('french|fran[cç]ais|franc[eé]s'), 'fr'],
+  [lang('italian|italiano'), 'it'], [lang('arabic|[aá]rabe'), 'ar'], [lang('chinese|mandarin|cantonese|chino'), 'zh'],
+  [lang('vietnamese|vietnamita'), 'vi'], [lang('russian|ruso'), 'ru'], [lang('tagalog|filipino'), 'tl'],
+  [lang('german|alem[aá]n'), 'de'], [lang('english|ingl[eé]s'), 'en'],
+];
+
 const ATTR_WORDS: [RegExp, string, string][] = [
   [/drone/, 'drone', 'true'],
-  [/spanish|bilingual|espa[nñ]ol|que hable/, 'spanish', 'true'],
   [/own (gear|equipment|sound)/, 'own_gear', 'true'],
   [/reggaet[oó]n|latin|salsa/, 'genre', 'Latin'],
   [/hip ?hop|\brap\b/, 'genre', 'Hip hop'],
@@ -125,6 +137,8 @@ export function interpret(query: string, s: Store, now = new Date()): Interpreta
     maxPriceCents = Number(money[3]!.replace(/,/g, '')) * (money[4] ? 1000 : 1) * 100;
     q = q.replace(money[0], ' ');
   }
+  let lang: LanguageCode | undefined;
+  for (const [re, code] of LANG_WORDS) { re.lastIndex = 0; if (re.test(q)) { lang ??= code; q = q.replace(re, ' '); } }
   for (const [re, k, v] of ATTR_WORDS) if (re.test(q)) { attrs[k] = v; q = q.replace(re, ' '); }
   let area: string | undefined;
   // "Ybor City", "ybor", "st pete", "hyde park": the name, the slug as words, or the name without "City".
@@ -140,7 +154,8 @@ export function interpret(query: string, s: Store, now = new Date()): Interpreta
   if (cat) said.push(cat.parentId ? `${s.categories.find((c) => c.id === cat.parentId)!.name}: ${cat.name}` : cat.name);
   if (area) said.push(`in ${s.areas.find((a) => a.slug === area)!.name}`);
   if (maxPriceCents) said.push(`up to $${(maxPriceCents / 100).toLocaleString('en-US')}`);
-  for (const [k, v] of Object.entries(attrs)) said.push(k === 'genre' || k === 'style' ? v : k === 'spanish' ? 'speaks Spanish' : k === 'own_gear' ? 'brings own gear' : 'drone');
+  for (const [k, v] of Object.entries(attrs)) said.push(k === 'genre' || k === 'style' ? v : k === 'own_gear' ? 'brings own gear' : 'drone');
+  if (lang) said.push(`speaks ${LANGUAGES[lang].name}`);
   if (cityId) said.push(`based in ${s.cities.find((c) => c.id === cityId)!.name}`);
   if (when) said.push(`free on ${new Date(`${when.date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}`);
   if (verified) said.push('verified');
@@ -149,5 +164,5 @@ export function interpret(query: string, s: Store, now = new Date()): Interpreta
 
   const STOP = /\b(i|need|a|an|the|for|my|me|in|near|who|does|do|with|and|or|looking|find|someone|tampa|some|good|best|this|that|on|at|to|of|can|is|are|want|please|saturday|sunday|friday|tonight|weekend|party|birthday|wedding|quincea[nñ]era|quince|quinces|boda|fiesta|cumplea[nñ]os|para|de|la|el|mi|un|una|busco|necesito|que|people|guests|personas|\d+)\b/g;
   const leftover = q.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(STOP, ' ').replace(/\s+/g, ' ').trim();
-  return { category, maxPriceCents, attrs, area, date: when?.date, sort, verified, hasDeal, lessons, cityId, leftover: '', summary: said.length ? said.join(', ') : `“${query}”`, ...(category ? {} : { leftover }) };
+  return { category, maxPriceCents, attrs, lang, area, date: when?.date, sort, verified, hasDeal, lessons, cityId, leftover: '', summary: said.length ? said.join(', ') : `“${query}”`, ...(category ? {} : { leftover }) };
 }

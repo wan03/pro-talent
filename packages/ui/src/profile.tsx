@@ -8,6 +8,7 @@ import { editHref } from './edit-links.ts';
 import { BookableSteps, isBookable } from './setup.tsx';
 import { go, href, useRoute, useSession, useTitle } from './app.tsx';
 import { Avatar, Badge, Distance, Loading, Modal, PortfolioTile, Problem, Stars, date, money, shareUrl, useLoad } from './parts.tsx';
+import { languageList } from './languages.tsx';
 import { Calendar } from './calendar.tsx';
 import { ClassList, LessonFacts, clockTime, isLesson, optionLine } from './lessons.tsx';
 import { ReportButton } from './report.tsx';
@@ -46,6 +47,7 @@ function Header({ p }: { p: ProfileFull | ProfilePreview }) {
           <Stars rating={p.rating} count={p.reviewCount} />
           {p.recommendationCount > 0 && <span>{p.recommendationCount} recommendation{p.recommendationCount === 1 ? '' : 's'}</span>}
           <Distance p={p} />
+          <span>Speaks {languageList(p.languages)}</span>
           {'proCancels' in p && (p.proCancels ?? 0) > 0 && <span class="warn-text">Cancelled {p.proCancels} paid {p.proCancels === 1 ? 'booking' : 'bookings'} in the last year</span>}
           {p.categoryIds.map((id) => <a class="chip" href={href('/search', { category: s.cat(id)?.slug })}>{s.cat(id)?.name}</a>)}
         </div>

@@ -30,6 +30,7 @@ export function register(app: App, ctx: Ctx) {
     if (b.about !== undefined) p.about = b.about;
     if (b.avatarUrl !== undefined) p.avatarUrl = b.avatarUrl;
     if (b.cancelPolicy !== undefined) p.cancelPolicy = b.cancelPolicy;
+    if (b.languages !== undefined) p.languages = b.languages;
     if (b.travel) {
       const cities = b.travel.willTravelCityIds?.filter((id) => id !== p.cityId && s.cities.some((x) => x.id === id));
       p.travel = { ...p.travel, ...b.travel, ...(cities ? { willTravelCityIds: [...new Set(cities)] } : {}) };

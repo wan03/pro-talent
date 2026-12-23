@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { PortfolioItem, ProfileCard } from '@tt/contract/core';
 import { href, useSession } from './app.tsx';
 import { say as sayErr } from './api.ts';
+import { languageList } from './languages.tsx';
 
 export const money = (cents: number | null | undefined, opts: { exact?: boolean } = {}) =>
   cents == null ? '' : `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: opts.exact && cents % 100 ? 2 : 0, maximumFractionDigits: opts.exact ? 2 : 0 })}`;
@@ -75,6 +76,8 @@ export function TalentRow({ p }: { p: ProfileCard }) {
           {p.recommendationCount > 0 && <span class="muted sm">{p.recommendationCount} {p.recommendationCount === 1 ? 'recommendation' : 'recommendations'}</span>}
           <span class="sm"><Distance p={p} /></span>
           <span class="muted sm">{cat}</span>
+          {/* English is the norm here: say the languages only when there's more to it. */}
+          {(p.languages.length > 1 || p.languages[0] !== 'en') && <span class="muted sm">Speaks {languageList(p.languages)}</span>}
         </div>
       </div>
       <div class="talent-price">

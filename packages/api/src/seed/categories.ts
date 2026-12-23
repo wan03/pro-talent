@@ -4,19 +4,19 @@ const genres: CategoryAttribute = { key: 'genre', label: 'Genre', type: 'enum', 
 const ownGear: CategoryAttribute = { key: 'own_gear', label: 'Brings own equipment', type: 'bool' };
 const photoStyle: CategoryAttribute = { key: 'style', label: 'Style', type: 'enum', options: ['Classic', 'Documentary', 'Editorial', 'Moody'] };
 const drone: CategoryAttribute = { key: 'drone', label: 'Drone shots', type: 'bool' };
-const bilingual: CategoryAttribute = { key: 'spanish', label: 'Speaks Spanish', type: 'bool' };
+// Languages are on the profile now (LANGUAGES), not a detail of some categories.
 const cuisine: CategoryAttribute = { key: 'cuisine', label: 'Cuisine', type: 'enum', options: ['Latin', 'Caribbean', 'BBQ', 'Mediterranean', 'Vegan', 'Southern'] };
 
 type Node = [slug: string, name: string, attrs?: CategoryAttribute[], children?: Node[]];
 
 const tree: [CategoryGroup, Node[]][] = [
   ['creative', [
-    ['photography', 'Photography', [photoStyle, drone, bilingual], [
+    ['photography', 'Photography', [photoStyle, drone], [
       ['wedding-photography', 'Wedding'], ['event-photography', 'Events and parties'],
       ['portrait-photography', 'Portraits and headshots'], ['nightlife-photography', 'Nightlife'],
       ['product-photography', 'Product and food'],
     ]],
-    ['videography', 'Videography', [drone, bilingual], [
+    ['videography', 'Videography', [drone], [
       ['wedding-video', 'Wedding films'], ['music-video', 'Music videos'],
       ['event-video', 'Event recaps'], ['social-video', 'Reels and social content'],
     ]],
@@ -24,14 +24,14 @@ const tree: [CategoryGroup, Node[]][] = [
       ['beats', 'Beats'], ['mixing-mastering', 'Mixing and mastering'], ['recording-studio', 'Studio time'],
     ]],
     ['design', 'Graphic design', [], [['flyers', 'Flyers and promo'], ['branding', 'Logos and branding']]],
-    ['beauty', 'Makeup and hair', [bilingual], [['bridal-makeup', 'Bridal'], ['editorial-makeup', 'Shoots and editorial']]],
+    ['beauty', 'Makeup and hair', [], [['bridal-makeup', 'Bridal'], ['editorial-makeup', 'Shoots and editorial']]],
   ]],
   ['nightlife', [
-    ['djs', 'DJs', [genres, ownGear, bilingual], [
+    ['djs', 'DJs', [genres, ownGear], [
       ['club-dj', 'Club'], ['wedding-dj', 'Weddings'], ['private-event-dj', 'Private events'],
     ]],
     ['promoters', 'Promoters', [], [['club-promoter', 'Club nights'], ['event-promoter', 'Concerts and events']]],
-    ['hosts', 'Hosts and MCs', [bilingual]],
+    ['hosts', 'Hosts and MCs', []],
     ['management', 'Artist management', []],
     ['live-music', 'Live music', [genres], [['bands', 'Bands'], ['solo-artists', 'Solo artists']]],
     ['venues', 'Venues', [], [['clubs', 'Clubs and lounges'], ['event-spaces', 'Event spaces']]],

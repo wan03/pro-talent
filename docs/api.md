@@ -60,3 +60,5 @@ Front ends send device location as `x-viewer-point`; `?near=tampa|ybor|stpete|mi
 | GET · POST | /api/admin/verifications · /api/admin/verifications/:handle {action: approve\|reject, note?} | Team: waiting requests; approve gives the badge |
 | GET | /api/search … &date=YYYY-MM-DD · &verified=1 · &deal=1 | Free that day (busy talent left out) · verified only · has a deal |
 | POST | /api/ai-search {query} | Now also reads a day, sort, verified, deal, another city, Spanish; `interpreted` carries date, sort, verified, hasDeal, cityId |
+| GET | /api/search … &lang=es | Works in that language (codes in `LANGUAGES`); an unknown code is 400 `bad_language`. Old `attr.spanish=true` links mean `lang=es`. Cards carry `languages`. AI search reads "speaks Spanish", "que hable español" and the like into `interpreted.lang` |
+| PATCH | /api/me/profiles/:handle {languages} | One or more language codes; sign-up's `offer.languages` the same (default English) |

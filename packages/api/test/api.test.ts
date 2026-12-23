@@ -160,8 +160,10 @@ describe('API', () => {
     expect(r.interpreted?.maxPriceCents).toBe(250000);
     expect(r.interpreted?.attrs?.drone).toBe('true');
     const r2 = await (await call(`/api/ai-search?${near(TAMPA)}`, { method: 'POST', body: JSON.stringify({ query: 'bilingual wedding photographer under $2500' }) })).json() as SearchResult;
-    expect(r2.interpreted?.attrs).toEqual({ spanish: 'true' });
+    expect(r2.interpreted?.attrs).toEqual({});
+    expect(r2.interpreted?.lang).toBe('es');
     expect(r2.results.length).toBeGreaterThan(0);
+    expect(r2.results.every((x) => x.languages.includes('es'))).toBe(true);
   });
 
   it('business tier gates applications and shortlists', async () => {
@@ -615,7 +617,8 @@ describe('AI search reads more', () => {
     expect(a.attrs.genre).toBe('Latin');
     const b = interpret('fotógrafo de bodas que hable español en Miami', s, now);
     expect(b).toMatchObject({ category: 'wedding-photography', cityId: 'c-mia' });
-    expect(b.attrs.spanish).toBe('true');
+    expect(b.lang).toBe('es');
+    expect(b.leftover).not.toMatch(/hable|espa/);
   });
   it('a date drops talent who are busy that day', async () => {
     const { store, call } = setup();

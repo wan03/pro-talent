@@ -1,7 +1,8 @@
 // Search: the AI box (plain English) and the filtered list. Results outside the radius show as previews.
 import { moment, useWhere } from './feedback.tsx';
 import { useEffect, useState } from 'preact/hooks';
-import type { Category, SearchResult } from '@tt/contract/core';
+import { LANGUAGES, LANGUAGE_CODES, isLanguage, type Category, type SearchResult } from '@tt/contract/core';
+import { languageLabel } from './languages.tsx';
 import { get, track } from './api.ts';
 import { go, useRoute, useSession, useTitle } from './app.tsx';
 import { Empty, Loading, Problem, TalentRow, date, money, useLoad } from './parts.tsx';
@@ -31,6 +32,7 @@ export function SearchScreen() {
   const category = query.get('category') ?? '';
   const sort = query.get('sort') ?? 'best';
   const maxPrice = query.get('maxPrice') ?? '';
+  const lang = query.get('lang') ?? '';
   const others = query.get('preview') === '1';
   const titleCat = s.ref.categories.find((c) => c.slug === category);
   const parent = titleCat?.parentId ? s.ref.categories.find((c) => c.id === titleCat.parentId) : undefined;
@@ -71,7 +73,7 @@ export function SearchScreen() {
           <span class="ai-spark" aria-hidden>✦</span> Looking for <b>{interp.text}</b>
           <button class="link" onClick={() => go('/search', {
             category: interp.category, maxPrice: interp.maxPriceCents ? String(interp.maxPriceCents / 100) : undefined,
-            ...Object.fromEntries(Object.entries(interp.attrs ?? {}).map(([k, v]) => [`attr.${k}`, v])), area: interp.area,
+            ...Object.fromEntries(Object.entries(interp.attrs ?? {}).map(([k, v]) => [`attr.${k}`, v])), lang: interp.lang, area: interp.area,
             date: interp.date, verified: interp.verified ? '1' : undefined, deal: interp.hasDeal ? '1' : undefined, sort: interp.sort, lessons: interp.lessons ? '1' : undefined,
             preview: interp.cityId ? '1' : undefined,
           })}>Adjust filters</button>
@@ -97,6 +99,14 @@ export function SearchScreen() {
               <span class="muted">Up to $</span>
               <input class="input sm" inputMode="numeric" value={maxPrice} placeholder="any" onChange={(e) => set('maxPrice', e.currentTarget.value.replace(/\D/g, '') || undefined)} />
             </div>
+          </div>
+          <div class="f-block">
+            <label class="field"><b>Speaks</b>
+              <select class="input sm" value={lang} onChange={(e) => set('lang', e.currentTarget.value || undefined)}>
+                <option value="">Any language</option>
+                {LANGUAGE_CODES.map((x) => <option value={x}>{languageLabel(x)}</option>)}
+              </select>
+            </label>
           </div>
           {cat && cat.attributes.length > 0 && (
             <div class="f-block">
@@ -132,13 +142,14 @@ export function SearchScreen() {
               {SORTS.map(([v, l]) => <option value={v}>{l}</option>)}
             </select>}
           </div>
-          {(attrs.length > 0 || maxPrice || query.get('date') || query.get('verified') || query.get('deal') || query.get('lessons')) && !ask && (
+          {(attrs.length > 0 || maxPrice || lang || query.get('date') || query.get('verified') || query.get('deal') || query.get('lessons')) && !ask && (
             <div class="active-filters">
               {query.get('lessons') && <button class="chip on" onClick={() => set('lessons', undefined)}>Lessons ×</button>}
               {query.get('date') && <button class="chip on" onClick={() => set('date', undefined)}>Free on {date(query.get('date')!)} ×</button>}
               {query.get('verified') && <button class="chip on" onClick={() => set('verified', undefined)}>Verified ×</button>}
               {query.get('deal') && <button class="chip on" onClick={() => set('deal', undefined)}>Has a deal ×</button>}
               {maxPrice && <button class="chip on" onClick={() => set('maxPrice', undefined)}>Up to {money(Number(maxPrice) * 100)} ×</button>}
+              {isLanguage(lang) && <button class="chip on" onClick={() => set('lang', undefined)}>Speaks {LANGUAGES[lang].name} ×</button>}
               {attrs.map(([k, v]) => <button class="chip on" onClick={() => set(k, undefined)}>{cat?.attributes.find((a) => `attr.${a.key}` === k)?.label}{v === 'true' ? '' : `: ${v}`} ×</button>)}
             </div>
           )}

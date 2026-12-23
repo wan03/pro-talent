@@ -5,7 +5,7 @@ import type {
   PortfolioComment, FeaturedOption, Notification, Results, Invite, Availability, Report, Verification, VerificationQueueItem,
   Area, Booking, BookingRequest, Category, City, Frontend, FunnelEvent, GigApplication, Meta, Point, Post, PriceBreakdown, Shortlist, TravelPolicy,
   PortfolioItem, ProfileCard, ProfileFull, ProfilePreview, Recommendation, Review, SearchResult, TravelOffer, Venue, ViewerSource,
-  AdminMoney, MoneyPage, PaymentView, PaymentsMode, PayoutsPage, LessonClass, LessonClassMine, LessonInfo, LessonOption, LessonProgress,
+  LanguageCode, AdminMoney, MoneyPage, PaymentView, PaymentsMode, PayoutsPage, LessonClass, LessonClassMine, LessonInfo, LessonOption, LessonProgress,
 } from '@tt/contract/core';
 
 export class ApiError extends Error {
@@ -230,7 +230,7 @@ export interface ServiceEdit {
 export interface AuditEntry { at: string; accountId: string; who: string; action: string; target: string; status: number }
 export interface ProfileEdit {
   name?: string; headline?: string; about?: string; areaSlug?: string | null; avatarUrl?: string | null; travel?: Partial<TravelPolicy>;
-  cancelPolicy?: CancelPolicyCode;
+  cancelPolicy?: CancelPolicyCode; languages?: LanguageCode[];
 }
 const me = (h: string) => `/me/profiles/${encodeURIComponent(h)}`;
 const sl = (name: string, h?: string) => `/shortlists/${encodeURIComponent(name)}${h ? `/${encodeURIComponent(h)}` : ''}`;
@@ -253,7 +253,7 @@ export const act = {
   /** Email a sign-in code. The answer is the same whether or not an account exists. */
   requestCode: (email: string) => api<{ sent: true; minutes: number }>('/auth/code', { method: 'POST', json: { email } }),
   /** Use the code. New people also send who they are (and confirm they're 18+). */
-  verifyCode: (email: string, code: string, signup?: { displayName: string; frontend: Frontend; adult: true; offer?: { kind: 'person' | 'business'; name: string; categorySlug: string; headline: string; areaSlug?: string; fromCents?: number } }) =>
+  verifyCode: (email: string, code: string, signup?: { displayName: string; frontend: Frontend; adult: true; offer?: { kind: 'person' | 'business'; name: string; categorySlug: string; headline: string; areaSlug?: string; fromCents?: number; languages?: LanguageCode[] } }) =>
     api<{ id: string; displayName: string; created: boolean; profile: ProfileCard | null }>('/auth/verify', { method: 'POST', json: { email, code, ...(signup ? { signup } : {}) } }),
   signout: () => api<{ ok: true }>('/auth/signout', { method: 'POST' }),
   setEmailPrefs: (b: { messages: boolean; activity: boolean }) => api<EmailPrefs>('/me/email', { method: 'PUT', json: b }),

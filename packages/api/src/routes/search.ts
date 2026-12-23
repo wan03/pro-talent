@@ -1,15 +1,15 @@
 // Finding talent: search, AI search, and the browse lists (work, venues, recommendations, rentals, featured, deals).
 import { type Context } from 'hono';
-import { AiSearchSchema, distanceMi, parsePoint, type Point, type ProfileCard, type SearchResult } from '@tt/contract';
+import { AiSearchSchema, distanceMi, isLanguage, parsePoint, type LanguageCode, type Point, type ProfileCard, type SearchResult } from '@tt/contract';
 import { interpret } from '../ai.ts';
 import { type App, type Ctx, type Env } from '../context.ts';
 import { blockedWith } from '../store.ts';
 
 export function register(app: App, ctx: Ctx) {
   const { s, radius, viewerAccount, viewerPoint, hasPassport, ownerHasPassport, descendants, dealLive, liveDealsOf, liveSlot,
-    servicesOf, card, visible, body, busyOn } = ctx;
+    servicesOf, card, visible, body, busyOn, languagesOf } = ctx;
   // ---------- search ----------
-  const runSearch = (c: Context<{ Bindings: Env }>, q: { text?: string; category?: string; maxPriceCents?: number; attrs?: Record<string, string>; areaSlug?: string; sort?: string; includePreview?: boolean; limit?: number; travelsTo?: string; around?: Point; availableOn?: string; verified?: boolean; hasDeal?: boolean; lessons?: boolean }) => {
+  const runSearch = (c: Context<{ Bindings: Env }>, q: { text?: string; category?: string; maxPriceCents?: number; attrs?: Record<string, string>; lang?: LanguageCode; areaSlug?: string; sort?: string; includePreview?: boolean; limit?: number; travelsTo?: string; around?: Point; availableOn?: string; verified?: boolean; hasDeal?: boolean; lessons?: boolean }) => {
     const catIds = q.category ? (() => { const cat = s.categories.find((x) => x.slug === q.category); return cat ? descendants(cat.id) : new Set<string>(['__none__']); })() : null;
     const text = q.text?.toLowerCase().trim();
     const busy = q.availableOn ? busyOn(q.availableOn) : null;
@@ -24,6 +24,8 @@ export function register(app: App, ctx: Ctx) {
       if (catIds && !svcs.some((x) => catIds.has(x.categoryId))) return false;
       if (busy?.has(p.id)) return false;
       if (q.verified && !p.verified) return false;
+      // Works in that language (PRD-4): a Spanish search never shows English-only talent.
+      if (q.lang && !languagesOf(p).includes(q.lang)) return false;
       if (q.hasDeal && !liveDealsOf(p.id).length) return false;
       // A budget is for what you came for: lessons only when looking for lessons.
       if (q.maxPriceCents && !svcs.some((x) => (q.lessons || x.kind !== 'lesson') && x.fromCents <= q.maxPriceCents!)) return false;
@@ -62,9 +64,13 @@ export function register(app: App, ctx: Ctx) {
   app.get('/api/search', (c) => {
     const attrs: Record<string, string> = {};
     for (const [k, v] of Object.entries(c.req.queries())) if (k.startsWith('attr.') && v[0]) attrs[k.slice(5)] = v[0];
+    // Links from before languages moved to the profile asked for attr.spanish=true.
+    let lang = c.req.query('lang') || undefined;
+    if (attrs.spanish !== undefined) { if (attrs.spanish === 'true') lang ??= 'es'; delete attrs.spanish; }
+    if (lang !== undefined && !isLanguage(lang)) return c.json({ error: 'bad_language' }, 400);
     const max = Number(c.req.query('maxPrice'));
     return c.json(runSearch(c, {
-      text: c.req.query('q'), category: c.req.query('category'), maxPriceCents: max > 0 ? max * 100 : undefined, attrs,
+      text: c.req.query('q'), category: c.req.query('category'), maxPriceCents: max > 0 ? max * 100 : undefined, attrs, lang,
       areaSlug: c.req.query('area'), sort: c.req.query('sort'), includePreview: c.req.query('preview') === '1',
       limit: Number(c.req.query('limit')) || undefined, travelsTo: c.req.query('travelsTo'), around: parsePoint(c.req.query('around')) ?? undefined,
       availableOn: /^\d{4}-\d{2}-\d{2}$/.test(c.req.query('date') ?? '') ? c.req.query('date') : undefined,
@@ -78,13 +84,13 @@ export function register(app: App, ctx: Ctx) {
     const b = await body(c, AiSearchSchema); if (b instanceof Response) return b;
     const i = interpret(b.query, s);
     const around = i.cityId ? s.cities.find((x) => x.id === i.cityId)!.center : undefined;
-    const must = { category: i.category, maxPriceCents: i.maxPriceCents, availableOn: i.date, verified: i.verified, hasDeal: i.hasDeal, sort: i.sort, around, includePreview: true, lessons: i.lessons };
+    const must = { category: i.category, maxPriceCents: i.maxPriceCents, lang: i.lang, availableOn: i.date, verified: i.verified, hasDeal: i.hasDeal, sort: i.sort, around, includePreview: true, lessons: i.lessons };
     const r = runSearch(c, { ...must, text: i.leftover || undefined, attrs: i.attrs, areaSlug: i.area });
     // Nothing matched: drop the area and leftover words, then the details, so the person still sees something close.
     // The day, budget, category and city stay: showing busy or out-of-budget people would be wrong.
     const relaxed = r.results.length ? r
       : [runSearch(c, { ...must, attrs: i.attrs }), runSearch(c, must)].find((x) => x.results.length) ?? r;
-    return c.json({ ...relaxed, interpreted: { category: i.category, maxPriceCents: i.maxPriceCents, attrs: i.attrs, area: i.area, date: i.date, sort: i.sort, verified: i.verified, hasDeal: i.hasDeal, cityId: i.cityId, lessons: i.lessons, text: i.summary } } satisfies SearchResult);
+    return c.json({ ...relaxed, interpreted: { category: i.category, maxPriceCents: i.maxPriceCents, attrs: i.attrs, lang: i.lang, area: i.area, date: i.date, sort: i.sort, verified: i.verified, hasDeal: i.hasDeal, cityId: i.cityId, lessons: i.lessons, text: i.summary } } satisfies SearchResult);
   });
 
   app.get('/api/featured', (c) => {

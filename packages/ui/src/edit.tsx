@@ -13,6 +13,7 @@ import { ClassesPanel, optionLine } from './lessons.tsx';
 
 import { EDIT_TABS as TABS, type EditTab as Tab } from './edit-links.ts';
 import { NextStep } from './setup.tsx';
+import { LanguagePicker } from './languages.tsx';
 
 const dollars = (c: number | null | undefined) => (c ? String(c / 100) : '');
 const cents = (d: string) => Math.round(Number(d.replace(/[^\d.]/g, '') || 0) * 100);
@@ -75,7 +76,7 @@ export function EditScreen({ handle }: { handle: string }) {
 function Basics({ p, done }: { p: ProfileFull; done: (p: ProfileFull) => void }) {
   const s = useSession();
   const area = s.ref.areas.find((a) => a.id === p.areaId);
-  const [f, setF] = useState({ name: p.name, headline: p.headline, about: p.about, areaSlug: area?.slug ?? '' });
+  const [f, setF] = useState({ name: p.name, headline: p.headline, about: p.about, areaSlug: area?.slug ?? '', languages: p.languages });
   const save = useSave();
   const byCity = s.ref.cities.map((c) => [c, s.ref.areas.filter((a) => a.cityId === c.id)] as const).filter(([, as]) => as.length);
   return (
@@ -90,6 +91,7 @@ function Basics({ p, done }: { p: ProfileFull; done: (p: ProfileFull) => void })
           {byCity.map(([c, as]) => <optgroup label={c.name}>{as.map((a) => <option value={a.slug}>{a.name}</option>)}</optgroup>)}
         </select>
         <span class="muted sm">Distance and the {s.ref.meta.radiusMi}-mile local area are measured from here.</span></label>
+      <LanguagePicker value={f.languages} onChange={(languages) => setF({ ...f, languages })} />
       <label class="field"><span>About</span>
         <textarea class="input" rows={6} maxLength={3000} value={f.about} onInput={(e) => setF({ ...f, about: e.currentTarget.value })}
           placeholder="Who you work with, what a day with you is like, how fast you deliver. A few lines is plenty." /></label>

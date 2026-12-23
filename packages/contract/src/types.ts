@@ -69,6 +69,19 @@ export interface LessonOption {
   /** Group class: the most students in one class. */
   seats?: number;
 }
+/** Languages a profile can list, with each one's own name. Search filters on them (PRD-4). */
+export const LANGUAGES = {
+  en: { name: 'English', own: 'English' }, es: { name: 'Spanish', own: 'Español' }, pt: { name: 'Portuguese', own: 'Português' },
+  fr: { name: 'French', own: 'Français' }, ht: { name: 'Haitian Creole', own: 'Kreyòl ayisyen' }, it: { name: 'Italian', own: 'Italiano' },
+  ar: { name: 'Arabic', own: 'العربية' }, zh: { name: 'Chinese', own: '中文' }, vi: { name: 'Vietnamese', own: 'Tiếng Việt' },
+  ru: { name: 'Russian', own: 'Русский' }, tl: { name: 'Tagalog', own: 'Tagalog' }, de: { name: 'German', own: 'Deutsch' },
+} as const;
+export type LanguageCode = keyof typeof LANGUAGES;
+export const LANGUAGE_CODES = Object.keys(LANGUAGES) as LanguageCode[];
+/** What a profile speaks when nobody said: English. */
+export const DEFAULT_LANGUAGES: LanguageCode[] = ['en'];
+export const isLanguage = (x: unknown): x is LanguageCode => typeof x === 'string' && x in LANGUAGES;
+
 export const LESSON_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'All levels'] as const;
 export const LESSON_AGES = ['Kids', 'Teens', 'Adults', 'All ages'] as const;
 export const LESSON_WHERE = { studio: 'At their place', student: 'At yours', online: 'Online' } as const;
@@ -143,6 +156,8 @@ export interface ProfileCard {
   avatarUrl: string | null; seed: boolean;
   /** Offers lessons. */
   teaches?: boolean;
+  /** Languages they work in, English first when listed. */
+  languages: LanguageCode[];
 }
 
 /** What a new profile needs before people can book it (launch plan PRD-1), in the order the owner is asked. */
@@ -316,7 +331,7 @@ export interface SearchResult {
   featured: ProfileCard[];
   viewer: { point: Point; source: ViewerSource; radiusMi: number; hasPassport: boolean };
   /** AI search: how the plain-English query was read. */
-  interpreted?: { category?: string; maxPriceCents?: Cents; attrs?: Record<string, string>; area?: string; date?: string; sort?: string; verified?: boolean; hasDeal?: boolean; cityId?: string; lessons?: boolean; text: string };
+  interpreted?: { category?: string; maxPriceCents?: Cents; attrs?: Record<string, string>; lang?: LanguageCode; area?: string; date?: string; sort?: string; verified?: boolean; hasDeal?: boolean; cityId?: string; lessons?: boolean; text: string };
 }
 export type ViewerSource = 'override' | 'device' | 'ip' | 'home' | 'default';
 

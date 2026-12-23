@@ -7,6 +7,7 @@ import {
   type ViewerSource, type FeaturedOption, type NotificationKind, type FunnelRow, FEATURED_SLOTS_PER_CATEGORY,
   FEATURED_WEEK_CENTS, dollars, type LessonClass, cancelPolicy, PRO_CANCEL_WINDOW_DAYS, type CancelTerms, type Deal, type BookingMoney, type PaymentView,
   type PayoutView, type Plan, distanceMi, ProfileDraftSchema, cancelTermsText, type BookableStep, type Id,
+  DEFAULT_LANGUAGES, LANGUAGE_CODES, type LanguageCode,
 } from '@tt/contract';
 import {
   FakeProcessor, Money, MoneyError, FakeError, RELEASE_HOURS, type MethodInput, type MoneyNotice, type PaymentRec,
@@ -144,6 +145,11 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   const fmtDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const liveSlot = (f: { endsOn?: string }) => !f.endsOn || f.endsOn >= today();
   const servicesOf = (pid: string) => s.services.filter((x) => x.profileId === pid);
+  /** English first, then the rest in the list's order; English alone when nobody said. */
+  const languagesOf = (p: ProfileRec): LanguageCode[] => {
+    const have = new Set(p.languages?.length ? p.languages : DEFAULT_LANGUAGES);
+    return LANGUAGE_CODES.filter((x) => have.has(x));
+  };
   const card = (c: Context<{ Bindings: Env }>, p: ProfileRec, opts: { lessons?: boolean } = {}): ProfileCard => {
     const svcs = servicesOf(p.id);
     const stars = p.stars ?? { n: 0, sum: 0 };
@@ -160,6 +166,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
       distanceMi: Math.round(d * 10) / 10, access, featured: s.featured.some((f) => f.profileId === p.id && liveSlot(f)),
       hasDeal: liveDealsOf(p.id).length > 0, verified: p.verified, avatarUrl: p.avatarUrl, seed: p.seed,
       teaches: svcs.some((x) => x.kind === 'lesson'),
+      languages: languagesOf(p),
     };
   };
   const byHandle = (h: string) => [...s.profiles.values()].find((p) => p.handle === h && p.status !== 'hidden');
@@ -459,7 +466,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
       id: nextId(s, 'p'), handle, ownerAccountId: a.id, kind: d.kind, name: d.name, headline: d.headline, about: '',
       cityId: area?.cityId ?? nearestCity(point).id, areaId: area?.id ?? null, point, status: 'active', verified: false,
       travel: { freeRadiusMi: 20, feePerMiCents: 150, flatFeeCents: 0, willTravelCityIds: [], travelMode: 'client_covers', selfCoveredUpliftPct: 20 },
-      seed: false, avatarUrl: null, createdAt: new Date().toISOString(),
+      seed: false, avatarUrl: null, createdAt: new Date().toISOString(), languages: d.languages ?? [...DEFAULT_LANGUAGES],
     };
     s.profiles.set(p.id, p);
     s.services.push({ id: nextId(s, 'svc'), profileId: p.id, categoryId: cat.id, title: cat.name, description: '', pricingMode: 'quote', fromCents: d.fromCents ?? 0, attributes: {}, packages: [] });
@@ -493,7 +500,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   return {
     setupOf, noteBookable,
     get noteServerError() { return noteServerError; }, set noteServerError(f: () => void) { noteServerError = f; },
-    demo, ipLimited, accountLimited, nearestCity, createProfile, envNow, TOPIC_WORDS, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
+    demo, ipLimited, accountLimited, nearestCity, createProfile, languagesOf, envNow, TOPIC_WORDS, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
     feedbackStore, onReset, given, health, backups, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
     fmtDay, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,
