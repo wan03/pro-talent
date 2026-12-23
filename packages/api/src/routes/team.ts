@@ -2,6 +2,7 @@
 import { BOOKABLE_STEPS, FRONTENDS, type BackupPointView, type Results, InviteSchema, CategoryNewSchema, CategoryEditSchema, RestoreSchema } from '@tt/contract';
 import { type EventRow } from '../store.ts';
 import { type App, type Ctx } from '../context.ts';
+import { reqLang, tr } from '../i18n.ts';
 
 export function register(app: App, ctx: Ctx) {
   const { onReset, health, backups, s, tables, descendants, bad, body, slugify, funnel, needAdmin, setupOf } = ctx;
@@ -10,7 +11,7 @@ export function register(app: App, ctx: Ctx) {
     const b = await body(c, CategoryNewSchema); if (b instanceof Response) return b;
     const parent = b.parentId ? s.categories.find((x) => x.id === b.parentId) : null;
     if (b.parentId && !parent) return c.json({ error: 'not_found' }, 404);
-    if (!parent && !b.group) return bad(c, [{ path: ['group'], message: 'A top category needs a group.' }]);
+    if (!parent && !b.group) return bad(c, [{ path: ['group'], message: tr(reqLang(c), 'A top category needs a group.') }]);
     let slug = slugify(b.name);
     if (parent && s.categories.some((x) => x.slug === slug)) slug = `${slugify(b.name)}-${parent.slug}`;
     if (!slug || s.categories.some((x) => x.slug === slug)) return c.json({ error: 'already_exists' }, 409);
@@ -82,11 +83,11 @@ export function register(app: App, ctx: Ctx) {
   app.post('/api/admin/backups/restore', async (c) => {
     const a = needAdmin(c); if (a instanceof Response) return a;
     const b = await body(c, RestoreSchema); if (b instanceof Response) return b;
-    if (!backups?.canRestore()) return c.json({ error: 'not_available', message: 'Only the database on Cloudflare can be restored.' }, 409);
-    if (b.at && Date.now() - Date.parse(b.at) > 30 * 864e5) return c.json({ error: 'too_old', message: 'Cloudflare keeps 30 days of history.' }, 400);
+    if (!backups?.canRestore()) return c.json({ error: 'not_available', message: tr(reqLang(c), 'Only the database on Cloudflare can be restored.') }, 409);
+    if (b.at && Date.now() - Date.parse(b.at) > 30 * 864e5) return c.json({ error: 'too_old', message: tr(reqLang(c), 'Cloudflare keeps 30 days of history.') }, 400);
     try { return c.json(await backups.restore({ bookmark: b.bookmark, at: b.at })); } catch (e) {
       console.error('restore failed', String((e as Error)?.message ?? e));
-      return c.json({ error: 'restore_failed', message: `Cloudflare refused the restore: ${String((e as Error)?.message ?? e).slice(0, 200)}. Nothing changed.` }, 502);
+      return c.json({ error: 'restore_failed', message: tr(reqLang(c), 'Cloudflare refused the restore: {why}. Nothing changed.', { why: String((e as Error)?.message ?? e).slice(0, 200) }) }, 502);
     }
   });
 

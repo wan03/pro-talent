@@ -22,12 +22,13 @@ export const ACCOUNT_LIMITS = {
   message: [60, 300], thread: [20, 60], booking: [20, 50], upload: [30, 100], report: [10, 30], post: [10, 30], reply: [30, 150],
 } as const satisfies Record<string, readonly [number, number]>;
 export type LimitedAction = keyof typeof ACCOUNT_LIMITS;
-const LIMIT_WORDS: Record<LimitedAction, string> = {
-  message: 'messages', thread: 'new conversations', booking: 'booking requests', upload: 'uploads', report: 'reports',
-  post: 'posts', reply: 'replies and comments',
-};
+const limitWords = (l: Lang, what: LimitedAction): string => ({
+  message: tr(l, 'messages'), thread: tr(l, 'new conversations'), booking: tr(l, 'booking requests'), upload: tr(l, 'uploads'),
+  report: tr(l, 'reports'), post: tr(l, 'posts'), reply: tr(l, 'replies and comments'),
+} satisfies Record<LimitedAction, string>)[what];
 import { MemoryFeedbackStore, type FeedbackStore } from './feedback.ts';
 import { mailerFor, noticeMail, simpleMail, type Mail } from './mail.ts';
+import { fmtDayIn, fmtTimeIn, reqLang, sayOf, tr, trText, type Lang, type Say } from './i18n.ts';
 
 export interface Env {
   LOCAL_RADIUS_MI?: string;
@@ -142,7 +143,8 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   /** A deal counts only between its start and end days (inclusive). */
   const dealLive = (d: Deal, day = today()) => d.startsOn <= day && (!d.endsOn || d.endsOn >= day);
   const liveDealsOf = (profileId: string) => s.deals.filter((x) => x.profileId === profileId && dealLive(x));
-  const fmtDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  /** "Dec 22", or in another language ("22 dic"). */
+  const fmtDay = (d: string, l: Lang = 'en') => fmtDayIn(l, d);
   const liveSlot = (f: { endsOn?: string }) => !f.endsOn || f.endsOn >= today();
   const servicesOf = (pid: string) => s.services.filter((x) => x.profileId === pid);
   /** English first, then the rest in the list's order; English alone when nobody said. */
@@ -304,11 +306,13 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   const envNow: { current: Env | undefined } = { current: undefined };
   const siteUrl = (link: string) => `${(envNow.current?.PUBLIC_URL ?? 'http://localhost:5174').replace(/\/$/, '')}/#${link}`;
   const pendingMail = new Set<Promise<void>>();
-  /** Send without making the caller wait; each request waits for its emails before answering (app.ts). */
-  const mailTo = (accountId: string | null | undefined, make: (email: string) => Mail) => {
-    const email = accountId ? s.accounts.get(accountId)?.email : undefined;
+  /** Send without making the caller wait; each request waits for its emails before answering (app.ts).
+   *  The email is written in the account's language. */
+  const mailTo = (accountId: string | null | undefined, make: (email: string, l: Lang) => Mail) => {
+    const acc = accountId ? s.accounts.get(accountId) : undefined;
+    const email = acc?.email;
     if (!email) return;
-    const p = (async () => { await mailerFor(envNow.current, tables).send(make(email)); })()
+    const p = (async () => { await mailerFor(envNow.current, tables).send(make(email, acc.lang ?? 'en')); })()
       .catch((e: Error) => { console.error('email failed:', e.message); })
       .finally(() => { pendingMail.delete(p); });
     pendingMail.add(p);
@@ -318,21 +322,29 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   const TOPIC: Record<NotificationKind, EmailTopic | null> = {
     booking: null, alert: null, message: 'messages', review: 'activity', application: 'activity', reply: 'activity', comment: 'activity', recommendation: 'activity',
   };
-  const TOPIC_WORDS: Record<EmailTopic, string> = { messages: 'new messages', activity: 'reviews, comments and gig replies' };
+  const topicWords = (l: Lang, topic: EmailTopic) => (topic === 'messages' ? tr(l, 'new messages') : tr(l, 'reviews, comments and gig replies'));
   const unsubUrl = (a: Account, topic: EmailTopic) => {
     a.unsubToken ??= randomToken().slice(0, 32);
     return siteUrl(`/email-off?a=${encodeURIComponent(a.id)}&t=${a.unsubToken}&topic=${topic}`);
   };
 
-  const notify = (accountId: string | null | undefined, actor: string | null, kind: NotificationKind, text: string, link: string) => {
+  /** The note is kept in both languages, so it reads in whichever the person uses when they look. */
+  const notify = (accountId: string | null | undefined, actor: string | null, kind: NotificationKind, text: string | Say, link: string) => {
     if (!accountId || accountId === actor) return;
-    void tables.notes.add({ id: nextId(s, 'nt'), accountId, kind, text, link, at: new Date().toISOString(), read: false });
+    const say = sayOf(text);
+    const en = say('en'); const es = say('es');
+    void tables.notes.add({ id: nextId(s, 'nt'), accountId, kind, text: en, ...(es !== en ? { textEs: es } : {}), link, at: new Date().toISOString(), read: false });
     // Messages: a new note only when the conversation has none unread, so a busy conversation sends one email.
     const topic = TOPIC[kind]; const acc = s.accounts.get(accountId);
     if (!acc || (topic && acc.emailOff?.includes(topic))) return;
-    mailTo(accountId, (to) => noticeMail(to, text, siteUrl(link), topic ? { what: TOPIC_WORDS[topic], url: unsubUrl(acc, topic) } : undefined));
+    mailTo(accountId, (to, l) => noticeMail(to, say(l), siteUrl(link), topic ? { what: topicWords(l, topic), url: unsubUrl(acc, topic) } : undefined, l));
   };
-  const sysMsg = (threadId: string, body: string) => void tables.messages.add({ id: nextId(s, 'msg'), threadId, authorAccountId: null, body, kind: 'system', at: new Date().toISOString() });
+  /** A line from TampaTalent in a conversation, kept in both languages. */
+  const sysMsg = (threadId: string, body: string | Say) => {
+    const say = sayOf(body);
+    const en = say('en'); const es = say('es');
+    void tables.messages.add({ id: nextId(s, 'msg'), threadId, authorAccountId: null, body: en, ...(es !== en ? { bodyEs: es } : {}), kind: 'system', at: new Date().toISOString() });
+  };
 
   const myBooking = (c: Context, id: string) => {
     const a = viewerAccount(c); const b = s.bookings.get(id);
@@ -343,29 +355,32 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   };
 
   // ---------- paying ----------
-  const methodOf = (b: { card?: string; token?: string }): MethodInput | Response => {
-    if (b.token) return new Response(JSON.stringify({ error: 'test_mode', message: 'This server takes only test cards.' }), { status: 400, headers: { 'content-type': 'application/json' } });
+  const methodOf = (b: { card?: string; token?: string }, l: Lang = 'en'): MethodInput | Response => {
+    if (b.token) return new Response(JSON.stringify({ error: 'test_mode', message: tr(l, 'This server takes only test cards.') }), { status: 400, headers: { 'content-type': 'application/json' } });
     return { kind: 'test_card', card: b.card as TestCardNumber };
   };
   const moneyFail = (c: Context, e: unknown) => {
-    if (e instanceof MoneyError || e instanceof FakeError) return c.json({ error: e.code, message: e.message }, 400);
+    if (e instanceof MoneyError || e instanceof FakeError) return c.json({ error: e.code, message: trText(reqLang(c), e.message) }, 400);
     throw e;
   };
-  const paymentResult = (c: Context, rec: PaymentRec, extra: Record<string, unknown> = {}) =>
-    rec.status === 'failed'
-      ? c.json({ error: 'payment_failed', message: rec.failure, payment: payView(rec), ...extra }, 402)
-      : c.json({ payment: payView(rec), ...extra });
-  /** 18:30 → 6:30 PM */
-  const fmtTime = (t: string) => { const [h, m] = t.split(':').map(Number); return `${((h! + 11) % 12) + 1}:${String(m ?? 0).padStart(2, '0')} ${h! < 12 ? 'AM' : 'PM'}`; };
-  const receiptMail = (to: string, b: BookingRec, proName: string) => {
+  const paymentResult = (c: Context, rec: PaymentRec, extra: Record<string, unknown> = {}) => {
+    if (rec.status !== 'failed') return c.json({ payment: payView(rec), ...extra });
+    const failure = rec.failure && trText(reqLang(c), rec.failure);
+    return c.json({ error: 'payment_failed', message: failure, payment: { ...payView(rec), failure }, ...extra }, 402);
+  };
+  /** 18:30 → 6:30 PM (or "6:30 p.m."). */
+  const fmtTime = (t: string, l: Lang = 'en') => fmtTimeIn(l, t);
+  const receiptMail = (to: string, b: BookingRec, proName: string, l: Lang) => {
     const p = b.price!;
+    const v = { amount: dollars(p.totalCents), pro: proName, day: fmtDay(b.eventDate, l), time: b.startTime ? fmtTime(b.startTime, l) : '', hours: RELEASE_HOURS };
     const lines = [
-      `You paid ${dollars(p.totalCents)} for ${proName} on ${fmtDay(b.eventDate)}${b.startTime ? ` at ${fmtTime(b.startTime)}` : ''}. The booking is confirmed.`,
-      p.lines.map((l) => `${l.label}: ${dollars(l.amountCents)}`).join('\n') + `\nTotal: ${dollars(p.totalCents)}`,
-      `The money is held until the job is done; ${proName} is paid ${RELEASE_HOURS} hours after marking it done, unless you report a problem first.`,
-      ...(b.cancelTerms ? [cancelTermsText(b.cancelTerms)] : []),
+      b.startTime ? tr(l, 'You paid {amount} for {pro} on {day} at {time}. The booking is confirmed.', v) : tr(l, 'You paid {amount} for {pro} on {day}. The booking is confirmed.', v),
+      // The price lines' labels come from the contract's pricing, in English.
+      p.lines.map((x) => `${x.label}: ${dollars(x.amountCents)}`).join('\n') + `\n${tr(l, 'Total')}: ${dollars(p.totalCents)}`,
+      tr(l, 'The money is held until the job is done; {pro} is paid {hours} hours after marking it done, unless you report a problem first.', v),
+      ...(b.cancelTerms ? [cancelTermsText(b.cancelTerms, l)] : []),
     ];
-    return simpleMail(to, 'notice', `Receipt: ${proName}, ${fmtDay(b.eventDate)}`, lines, { label: 'See the booking', url: siteUrl(`/bookings/${b.id}`) });
+    return simpleMail(to, 'notice', tr(l, 'Receipt: {pro}, {day}', v), lines, { label: tr(l, 'See the booking'), url: siteUrl(`/bookings/${b.id}`) }, undefined, l);
   };
   /** The day before a confirmed booking, both sides get a reminder. Runs at most every 15 minutes, on requests. */
   let remindersRan = 0;
@@ -377,25 +392,28 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
       if (b.status !== 'confirmed' || b.eventDate !== tomorrow || b.remindedAt || b.seed) continue;
       b.remindedAt = new Date().toISOString();
       const prov = s.profiles.get(b.providerProfileId)!;
-      const at = b.startTime ? ` at ${fmtTime(b.startTime)}` : '';
-      notify(b.requesterAccountId, null, 'booking', `Tomorrow${at}: ${prov.name}. Message them if anything changed.`, `/bookings/${b.id}`);
-      notify(prov.ownerAccountId, null, 'booking', `Tomorrow${at}: your booking with ${s.accounts.get(b.requesterAccountId)?.displayName ?? 'a client'}.`, `/bookings/${b.id}`);
+      const when = (l: Lang) => (b.startTime ? tr(l, 'Tomorrow at {time}', { time: fmtTime(b.startTime, l) }) : tr(l, 'Tomorrow'));
+      const client = s.accounts.get(b.requesterAccountId)?.displayName;
+      notify(b.requesterAccountId, null, 'booking', (l) => tr(l, '{when}: {pro}. Message them if anything changed.', { when: when(l), pro: prov.name }), `/bookings/${b.id}`);
+      notify(prov.ownerAccountId, null, 'booking', (l) => tr(l, '{when}: your booking with {client}.', { when: when(l), client: client ?? tr(l, 'a client') }), `/bookings/${b.id}`);
     }
   };
   const confirmPaid = (b: BookingRec, payer: Account) => {
     if (b.status !== 'accepted') return;
     b.status = 'confirmed';
     const prov = s.profiles.get(b.providerProfileId)!;
-    mailTo(payer.id, (to) => receiptMail(to, b, prov.name));
+    mailTo(payer.id, (to, l) => receiptMail(to, b, prov.name, l));
+    const v = (l: Lang) => ({ amount: dollars(b.price!.totalCents), pro: prov.name, who: payer.displayName, day: fmtDay(b.eventDate, l), hours: RELEASE_HOURS, n: b.quantity });
     if (b.classId) {
-      sysMsg(b.threadId, `Paid ${dollars(b.price!.totalCents)}. The seat is held; ${prov.name} is paid after the class.`);
-      notify(prov.ownerAccountId, payer.id, 'booking', `${payer.displayName} took ${b.quantity > 1 ? `${b.quantity} seats` : 'a seat'} in your class on ${fmtDay(b.eventDate)}`, `/bookings/${b.id}`);
+      sysMsg(b.threadId, (l) => tr(l, 'Paid {amount}. The seat is held; {pro} is paid after the class.', v(l)));
+      notify(prov.ownerAccountId, payer.id, 'booking', (l) => (b.quantity > 1 ? tr(l, '{who} took {n} seats in your class on {day}', v(l)) : tr(l, '{who} took a seat in your class on {day}', v(l))), `/bookings/${b.id}`);
     } else if (b.lessons && b.lessons.total > 1) {
-      sysMsg(b.threadId, `Paid ${dollars(b.price!.totalCents)} and confirmed. The money is held, and ${prov.name} is paid for each lesson after it's marked done.`);
-      notify(prov.ownerAccountId, payer.id, 'booking', `${payer.displayName} paid for ${b.lessons.total} lessons. You're paid for each one ${RELEASE_HOURS} hours after you mark it done.`, `/bookings/${b.id}`);
+      const total = b.lessons.total;
+      sysMsg(b.threadId, (l) => tr(l, "Paid {amount} and confirmed. The money is held, and {pro} is paid for each lesson after it's marked done.", v(l)));
+      notify(prov.ownerAccountId, payer.id, 'booking', (l) => tr(l, "{who} paid for {total} lessons. You're paid for each one {hours} hours after you mark it done.", { ...v(l), total }), `/bookings/${b.id}`);
     } else {
-      sysMsg(b.threadId, `Paid ${dollars(b.price!.totalCents)} and confirmed. The money is held until the job is done.`);
-      notify(prov.ownerAccountId, payer.id, 'booking', `${payer.displayName} paid and confirmed ${fmtDay(b.eventDate)}. You're paid ${RELEASE_HOURS} hours after you mark it done.`, `/bookings/${b.id}`);
+      sysMsg(b.threadId, (l) => tr(l, 'Paid {amount} and confirmed. The money is held until the job is done.', v(l)));
+      notify(prov.ownerAccountId, payer.id, 'booking', (l) => tr(l, "{who} paid and confirmed {day}. You're paid {hours} hours after you mark it done.", v(l)), `/bookings/${b.id}`);
     }
   };
   const seatHolders = (classId: string, st: BookingRec['status'][]) => s.bookings.where('class_id', classId).filter((b) => st.includes(b.status));
@@ -412,18 +430,29 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   function moneyNotice(n: MoneyNotice) {
     if (n.kind === 'payout_paid') {
       const b = s.bookings.get(n.payout.bookingId); const prov = s.profiles.get(n.payout.profileId);
-      const what = n.payout.label ? ` for ${n.payout.label.toLowerCase()}` : '';
-      if (b) sysMsg(b.threadId, `${prov?.name ?? 'The talent'} was paid ${dollars(n.payout.amountCents)}${what}.`);
-      notify(prov?.ownerAccountId, null, 'booking', `You were paid ${dollars(n.payout.amountCents)}${what || (b ? ` for ${fmtDay(b.eventDate)}` : '')}`, b ? `/bookings/${b.id}` : '/');
+      // A lesson's payout is labelled "Lesson 2 of 4" in the money records (English); it reads in either language here.
+      const label = n.payout.label;
+      const lesson = label && /^Lesson (\d+) of (\d+)$/.exec(label);
+      const what = (l: Lang) => (!label ? '' : lesson ? tr(l, ' for lesson {n} of {total}', { n: lesson[1]!, total: lesson[2]! }) : tr(l, ' for {what}', { what: label.toLowerCase() }));
+      const amount = dollars(n.payout.amountCents);
+      if (b) sysMsg(b.threadId, (l) => tr(l, '{pro} was paid {amount}{what}.', { pro: prov?.name ?? tr(l, 'The talent'), amount, what: what(l) }));
+      notify(prov?.ownerAccountId, null, 'booking', (l) => tr(l, 'You were paid {amount}{what}', { amount, what: what(l) || (b ? tr(l, ' for {day}', { day: fmtDay(b.eventDate, l) }) : '') }), b ? `/bookings/${b.id}` : '/');
     } else if (n.kind === 'renewal_failed') {
-      notify(n.sub.accountId, null, 'booking', `Your ${n.sub.plan} renewal didn't go through, so it's off. Start it again any time.`, '/plans');
+      const plan = n.sub.plan;
+      notify(n.sub.accountId, null, 'booking', (l) => tr(l, "Your {plan} renewal didn't go through, so it's off. Start it again any time.", { plan }), '/plans');
     } else {
       const b = bookingOfPayment(n.payment); const prov = b && s.profiles.get(b.providerProfileId);
-      const what = n.kind === 'dispute_opened'
-        ? `The client's bank reversed the payment${b ? ` for ${fmtDay(b.eventDate)}` : ''} (a chargeback). ${b ? 'Your pay is on hold while we answer it.' : ''}`
-        : `The chargeback${b ? ` for ${fmtDay(b.eventDate)}` : ''} was ${n.dispute.status}.`;
+      const forDay = (l: Lang) => (b ? tr(l, ' for {day}', { day: fmtDay(b.eventDate, l) }) : '');
+      const status = n.dispute.status;
+      const what = (l: Lang) => (n.kind === 'dispute_opened'
+        ? `${tr(l, "The client's bank reversed the payment{for} (a chargeback).", { for: forDay(l) })} ${b ? tr(l, 'Your pay is on hold while we answer it.') : ''}`
+        : status === 'won' ? tr(l, 'The chargeback{for} was won.', { for: forDay(l) })
+        : status === 'lost' ? tr(l, 'The chargeback{for} was lost.', { for: forDay(l) })
+        : tr(l, 'The chargeback{for} was {status}.', { for: forDay(l), status }));
       if (prov) notify(prov.ownerAccountId, null, 'booking', what, `/bookings/${b!.id}`);
-      for (const x of admins()) notify(x.id, null, 'booking', `Chargeback ${n.kind === 'dispute_opened' ? 'opened' : n.dispute.status}: ${dollars(n.dispute.amountCents)}, ${n.dispute.reason}`, '/money');
+      const amount = dollars(n.dispute.amountCents); const reason = n.dispute.reason;
+      const head = (l: Lang) => (n.kind === 'dispute_opened' ? tr(l, 'Chargeback opened') : status === 'won' ? tr(l, 'Chargeback won') : status === 'lost' ? tr(l, 'Chargeback lost') : tr(l, 'Chargeback {status}', { status }));
+      for (const x of admins()) notify(x.id, null, 'booking', (l) => `${head(l)}: ${amount}, ${reason}`, '/money');
     }
   }
 
@@ -483,7 +512,8 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
     const [perHour, perDay] = ACCOUNT_LIMITS[what];
     const now = new Date().toISOString();
     if (!(await tables.limits.hit(`${what}:acc:${a.id}`, now.slice(0, 13), perHour)) || !(await tables.limits.hit(`${what}:acc:${a.id}`, now.slice(0, 10), perDay))) {
-      return c.json({ error: 'too_many', message: `That's the most ${LIMIT_WORDS[what]} for now: up to ${perHour} an hour and ${perDay} a day. Try again later.` }, 429);
+      const l = reqLang(c);
+      return c.json({ error: 'too_many', message: tr(l, "That's the most {what} for now: up to {perHour} an hour and {perDay} a day. Try again later.", { what: limitWords(l, what), perHour, perDay }) }, 429);
     }
     return null;
   };
@@ -492,7 +522,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
     if (!ip) return null;
     const now = new Date().toISOString();
     if (!(await tables.limits.hit(`${name}:${ip}`, now.slice(0, 13), perHour)) || !(await tables.limits.hit(`${name}:${ip}`, now.slice(0, 10), perDay))) {
-      return c.json({ error: 'too_many', message: 'Too many tries from this network. Try again later.' }, 429);
+      return c.json({ error: 'too_many', message: tr(reqLang(c), 'Too many tries from this network. Try again later.') }, 429);
     }
     return null;
   };
@@ -500,10 +530,10 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   return {
     setupOf, noteBookable,
     get noteServerError() { return noteServerError; }, set noteServerError(f: () => void) { noteServerError = f; },
-    demo, ipLimited, accountLimited, nearestCity, createProfile, languagesOf, envNow, TOPIC_WORDS, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
+    demo, ipLimited, accountLimited, nearestCity, createProfile, languagesOf, envNow, topicWords, ticks, proCancels, flushMail, sendReminders, mailTo, siteUrl,
     feedbackStore, onReset, given, health, backups, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
-    fmtDay, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,
+    fmtDay, fmtTime, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,
     featuredPending, applyFeatured, bookedDates, manualDates, isBusy, busyOn, termsOf, bookingOut, payView, payoutView, bookingMoney,
     bookingFor, notify, sysMsg, myBooking, methodOf, moneyFail, paymentResult, confirmPaid, seatHolders, seatsLeft, classOut,
     admins, bookingOfPayment, moneyNotice, business, funnel, needAdmin,

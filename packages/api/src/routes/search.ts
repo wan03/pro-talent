@@ -3,6 +3,7 @@ import { type Context } from 'hono';
 import { AiSearchSchema, distanceMi, isLanguage, parsePoint, type LanguageCode, type Point, type ProfileCard, type SearchResult } from '@tt/contract';
 import { interpret } from '../ai.ts';
 import { type App, type Ctx, type Env } from '../context.ts';
+import { reqLang } from '../i18n.ts';
 import { blockedWith } from '../store.ts';
 
 export function register(app: App, ctx: Ctx) {
@@ -82,7 +83,7 @@ export function register(app: App, ctx: Ctx) {
   // Plain-English search. Scripted interpretation for now; a model call replaces `interpret` later.
   app.post('/api/ai-search', async (c) => {
     const b = await body(c, AiSearchSchema); if (b instanceof Response) return b;
-    const i = interpret(b.query, s);
+    const i = interpret(b.query, s, new Date(), reqLang(c));
     const around = i.cityId ? s.cities.find((x) => x.id === i.cityId)!.center : undefined;
     const must = { category: i.category, maxPriceCents: i.maxPriceCents, lang: i.lang, availableOn: i.date, verified: i.verified, hasDeal: i.hasDeal, sort: i.sort, around, includePreview: true, lessons: i.lessons };
     const r = runSearch(c, { ...must, text: i.leftover || undefined, attrs: i.attrs, areaSlug: i.area });

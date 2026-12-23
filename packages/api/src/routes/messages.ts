@@ -1,9 +1,14 @@
 // Notifications and message threads.
 import { MessageSchema, type Notification, NotificationsReadSchema } from '@tt/contract';
 import { blockedBetween, nextId, threadsOf, type Message } from '../store.ts';
+import { reqLang, tr, type Lang } from '../i18n.ts';
 
-/** A message the team removed keeps its place in the conversation, without its words. */
-const msgOut = (m: Message): Message => (m.hidden ? { ...m, body: '' } : m);
+/** A message the team removed keeps its place in the conversation, without its words. TampaTalent's own lines read
+ *  in the reader's language (kept in both since they were written; older ones only in English). */
+const msgOut = (m: Message, l: Lang): Message => {
+  const { bodyEs, ...out } = m;
+  return m.hidden ? { ...out, body: '' } : l === 'es' && bodyEs ? { ...out, body: bodyEs } : out;
+};
 import { type App, type Ctx } from '../context.ts';
 
 export function register(app: App, ctx: Ctx) {
@@ -12,7 +17,8 @@ export function register(app: App, ctx: Ctx) {
   app.get('/api/notifications', async (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const mine = await tables.notes.forAccount(a.id, 50);
-    const items: Notification[] = mine.items.map((n) => ({ id: n.id, kind: n.kind, text: n.text, link: n.link, at: n.at, read: n.read }));
+    const l = reqLang(c);
+    const items: Notification[] = mine.items.map((n) => ({ id: n.id, kind: n.kind, text: l === 'es' && n.textEs ? n.textEs : n.text, link: n.link, at: n.at, read: n.read }));
     return c.json({ unread: mine.unread, items });
   });
   app.post('/api/notifications/read', async (c) => {
@@ -26,12 +32,13 @@ export function register(app: App, ctx: Ctx) {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const mine = threadsOf(s, a.id);
     const last = await tables.messages.lastOf(mine.map((t) => t.id));
+    const l = reqLang(c);
     return c.json(mine.map((t) => {
       const otherId = t.participantIds.find((x) => x !== a.id) ?? a.id;
       const otherProfile = [...s.profiles.values()].find((p) => p.ownerAccountId === otherId && p.status !== 'hidden');
-      const other = { name: otherProfile?.name ?? s.accounts.get(otherId)?.displayName ?? 'Someone', handle: otherProfile?.handle ?? null, avatarUrl: otherProfile?.avatarUrl ?? null };
-      const l = last.get(t.id);
-      return { ...t, profile: card(c, s.profiles.get(t.profileId)!), other, last: l ? msgOut(l) : null,
+      const other = { name: otherProfile?.name ?? s.accounts.get(otherId)?.displayName ?? tr(l, 'Someone'), handle: otherProfile?.handle ?? null, avatarUrl: otherProfile?.avatarUrl ?? null };
+      const m = last.get(t.id);
+      return { ...t, profile: card(c, s.profiles.get(t.profileId)!), other, last: m ? msgOut(m, l) : null,
         // Either side blocking ends the conversation; only the one who blocked is told it was them.
         canSend: !blockedBetween(s, a.id, otherId), blockId: s.blocks.where('blocker_account_id', a.id).find((x) => x.blockedAccountId === otherId)?.id ?? null };
     }));
@@ -51,7 +58,8 @@ export function register(app: App, ctx: Ctx) {
   app.get('/api/threads/:id/messages', async (c) => {
     const a = needAccount(c); const t = s.threads.get(c.req.param('id'));
     if (!a || !t || !t.participantIds.includes(a.id)) return c.json({ error: 'not_found' }, 404);
-    return c.json((await tables.messages.forThread(t.id)).map(msgOut));
+    const l = reqLang(c);
+    return c.json((await tables.messages.forThread(t.id)).map((m) => msgOut(m, l)));
   });
   app.post('/api/threads/:id/messages', async (c) => {
     const a = needAccount(c); const t = s.threads.get(c.req.param('id'));
@@ -66,7 +74,8 @@ export function register(app: App, ctx: Ctx) {
       if (id === a.id) continue;
       const open = await tables.notes.openFor(id, 'message', `/inbox/${t.id}`);
       if (open) { await tables.notes.touch(open.id, m.at); continue; } // one unread note per conversation
-      notify(id, a.id, 'message', `New message from ${prof && prof.ownerAccountId === a.id ? prof.name : a.displayName}`, `/inbox/${t.id}`);
+      const from = prof && prof.ownerAccountId === a.id ? prof.name : a.displayName;
+      notify(id, a.id, 'message', (l) => tr(l, 'New message from {name}', { name: from }), `/inbox/${t.id}`);
     }
     return c.json(m, 201);
   });

@@ -218,14 +218,18 @@ export const TABLE_MIGRATIONS: Migration[] = [
     ...SqlRecords.ddl(SPECS.reports), ...SqlRecords.ddl(SPECS.blocks),
     'ALTER TABLE message ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0',
   ] },
+  { id: 11, name: 'system messages and notifications also kept in Spanish', up: [
+    'ALTER TABLE message ADD COLUMN body_es TEXT',
+    'ALTER TABLE notification ADD COLUMN text_es TEXT',
+  ] },
 ];
 
-type MsgRow = { id: string; thread_id: string; author_account_id: string | null; body: string; kind: Message['kind']; at: string; hidden: number };
-const msgOf = (r: MsgRow): Message => ({ id: r.id, threadId: r.thread_id, authorAccountId: r.author_account_id, body: r.body, kind: r.kind, at: r.at, ...(r.hidden ? { hidden: true } : {}) });
-const MSG_COLS = 'id, thread_id, author_account_id, body, kind, at, hidden';
-type NoteRow = { id: string; account_id: string; kind: NoteRec['kind']; text: string; link: string; at: string; read: number };
-const noteOf = (r: NoteRow): NoteRec => ({ id: r.id, accountId: r.account_id, kind: r.kind, text: r.text, link: r.link, at: r.at, read: !!r.read });
-const NOTE_COLS = 'id, account_id, kind, text, link, at, read';
+type MsgRow = { id: string; thread_id: string; author_account_id: string | null; body: string; kind: Message['kind']; at: string; hidden: number; body_es: string | null };
+const msgOf = (r: MsgRow): Message => ({ id: r.id, threadId: r.thread_id, authorAccountId: r.author_account_id, body: r.body, kind: r.kind, at: r.at, ...(r.hidden ? { hidden: true } : {}), ...(r.body_es !== null ? { bodyEs: r.body_es } : {}) });
+const MSG_COLS = 'id, thread_id, author_account_id, body, kind, at, hidden, body_es';
+type NoteRow = { id: string; account_id: string; kind: NoteRec['kind']; text: string; link: string; at: string; read: number; text_es: string | null };
+const noteOf = (r: NoteRow): NoteRec => ({ id: r.id, accountId: r.account_id, kind: r.kind, text: r.text, link: r.link, at: r.at, read: !!r.read, ...(r.text_es !== null ? { textEs: r.text_es } : {}) });
+const NOTE_COLS = 'id, account_id, kind, text, link, at, read, text_es';
 /** Bound parameters are capped at 100 a query on Cloudflare. */
 const chunks = <T,>(xs: T[], n = 90) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
 
@@ -260,7 +264,7 @@ export class SqlTables implements Tables {
 
   messages = {
     add: async (m: Message) => {
-      this.sql.exec('INSERT INTO message (id, thread_id, author_account_id, body, kind, at) VALUES (?, ?, ?, ?, ?, ?)', m.id, m.threadId, m.authorAccountId, m.body, m.kind, m.at);
+      this.sql.exec('INSERT INTO message (id, thread_id, author_account_id, body, kind, at, body_es) VALUES (?, ?, ?, ?, ?, ?, ?)', m.id, m.threadId, m.authorAccountId, m.body, m.kind, m.at, m.bodyEs ?? null);
     },
     forThread: async (threadId: string) => this.sql.exec<MsgRow>(`SELECT ${MSG_COLS} FROM message WHERE thread_id = ? ORDER BY n`, threadId).toArray().map(msgOf),
     lastOf: async (threadIds: string[]) => {
@@ -277,7 +281,7 @@ export class SqlTables implements Tables {
   };
   notes = {
     add: async (n: NoteRec) => {
-      this.sql.exec('INSERT INTO notification (id, account_id, kind, text, link, at, read) VALUES (?, ?, ?, ?, ?, ?, ?)', n.id, n.accountId, n.kind, n.text, n.link, n.at, n.read ? 1 : 0);
+      this.sql.exec('INSERT INTO notification (id, account_id, kind, text, link, at, read, text_es) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', n.id, n.accountId, n.kind, n.text, n.link, n.at, n.read ? 1 : 0, n.textEs ?? null);
     },
     forAccount: async (accountId: string, limit: number) => {
       const items = this.sql.exec<NoteRow>(`SELECT ${NOTE_COLS} FROM notification WHERE account_id = ? ORDER BY at DESC, n DESC LIMIT ?`, accountId, limit).toArray().map(noteOf);

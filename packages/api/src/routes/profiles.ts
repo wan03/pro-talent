@@ -8,6 +8,7 @@ import type { z } from 'zod';
 import { nextId, type ProfileRec, type Store } from '../store.ts';
 import { type App, type Ctx } from '../context.ts';
 import { cleanImage } from '../images.ts';
+import { reqLang, tr } from '../i18n.ts';
 
 export function register(app: App, ctx: Ctx) {
   const { s, tables, viewerAccount, servicesOf, card, byHandle, bad, body, needAccount, owned, fullOf, notify } = ctx;
@@ -137,7 +138,7 @@ export function register(app: App, ctx: Ctx) {
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     // The bytes must be the image type claimed; what a camera hides in the file (GPS, EXIF, text) is removed.
     const clean = cleanImage(bytes, head.slice(5, head.indexOf(';')));
-    if (!clean.ok) return c.json({ error: 'bad_image', reason: clean.reason, message: "That file isn't a photo we can use. Try a JPEG, PNG or WebP." }, 400);
+    if (!clean.ok) return c.json({ error: 'bad_image', reason: clean.reason, message: tr(reqLang(c), "That file isn't a photo we can use. Try a JPEG, PNG or WebP.") }, 400);
     const id = nextId(s, 'up');
     await tables.uploads.put({ id, accountId: a.id, mime: clean.mime, bytes: clean.bytes, at: new Date().toISOString() });
     return c.json({ url: `/api/uploads/${id}` }, 201);
@@ -173,7 +174,7 @@ export function register(app: App, ctx: Ctx) {
     const b = await body(c, RecommendationSchema); if (b instanceof Response) return b;
     const rec = { id: nextId(s, 'rec'), profileId: p.id, authorName: a.displayName, authorHandle: null, body: b.body, venueId: b.venueId ?? null, createdAt: new Date().toISOString() };
     s.recommendations.push({ ...rec, authorAccountId: a.id });
-    notify(p.ownerAccountId, a.id, 'recommendation', `${a.displayName} recommended ${p.name}`, `/p/${p.handle}`);
+    notify(p.ownerAccountId, a.id, 'recommendation', (l) => tr(l, '{who} recommended {name}', { who: a.displayName, name: p.name }), `/p/${p.handle}`);
     return c.json(rec, 201);
   });
   // Comments on work pieces.
@@ -191,11 +192,11 @@ export function register(app: App, ctx: Ctx) {
     const it = s.portfolio.find((x) => x.id === c.req.param('id')); if (!it || it.hidden) return c.json({ error: 'not_found' }, 404);
     const b = await body(c, MessageSchema); if (b instanceof Response) return b;
     const limited = await ctx.accountLimited(c, a, 'reply'); if (limited) return limited;
-    if (b.body.length > 600) return bad(c, [{ path: ['body'], message: 'Keep comments under 600 characters.' }]);
+    if (b.body.length > 600) return bad(c, [{ path: ['body'], message: tr(reqLang(c), 'Keep comments under 600 characters.') }]);
     const x = { id: nextId(s, 'cmt'), itemId: it.id, authorAccountId: a.id, body: b.body.trim(), at: new Date().toISOString() };
     s.comments.push(x);
     it.commentCount++;
-    { const owner = s.profiles.get(it.profileId)!; notify(owner.ownerAccountId, a.id, 'comment', `${a.displayName} commented on "${it.caption}": ${x.body.slice(0, 80)}`, `/p/${owner.handle}`); }
+    { const owner = s.profiles.get(it.profileId)!; notify(owner.ownerAccountId, a.id, 'comment', (l) => tr(l, '{who} commented on "{caption}": {text}', { who: a.displayName, caption: it.caption, text: x.body.slice(0, 80) }), `/p/${owner.handle}`); }
     return c.json(commentOut(c, x), 201);
   });
   app.delete('/api/comments/:id', (c) => {

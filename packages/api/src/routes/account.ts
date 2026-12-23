@@ -4,6 +4,7 @@ import { getCookie, setCookie } from 'hono/cookie';
 import { AccountDeleteSchema } from '@tt/contract';
 import { busyId, setEmail, threadsOf, type BookingRec } from '../store.ts';
 import { type App, type Ctx } from '../context.ts';
+import { reqLang, tr, trn, type Lang } from '../i18n.ts';
 
 const OPEN: ReadonlySet<BookingRec['status']> = new Set(['requested', 'quoted', 'accepted']);
 const GONE_NAME = 'Deleted account';
@@ -76,31 +77,31 @@ export function register(app: App, ctx: Ctx) {
   });
 
   // ---------- what stands in the way of deleting ----------
-  const blockers = (accountId: string) => {
+  const blockers = (accountId: string, l: Lang) => {
     const { pids, asClient, asPro } = mineOf(accountId);
     const why: string[] = [];
     const paidOpen = [...asClient, ...asPro].filter((b) => b.status === 'confirmed' || (OPEN.has(b.status) && paidFor(b.id)));
-    if (paidOpen.length) why.push(`${paidOpen.length} paid ${paidOpen.length === 1 ? 'booking is' : 'bookings are'} still open. Finish or cancel ${paidOpen.length === 1 ? 'it' : 'them'} first.`);
+    if (paidOpen.length) why.push(trn(l, paidOpen.length, '{n} paid booking is still open. Finish or cancel it first.', '{n} paid bookings are still open. Finish or cancel them first.'));
     const owed = [...pids].flatMap((id) => money.store.payoutsForProfile(id)).filter((p) => (p.status === 'waiting_for_job' || p.status === 'scheduled' || p.status === 'on_hold'));
-    if (owed.length) why.push(`${owed.length} ${owed.length === 1 ? 'payout is' : 'payouts are'} still on the way to you. Delete after ${owed.length === 1 ? 'it is' : 'they are'} paid.`);
+    if (owed.length) why.push(trn(l, owed.length, '{n} payout is still on the way to you. Delete after it is paid.', '{n} payouts are still on the way to you. Delete after they are paid.'));
     const mine = [...money.store.paymentsByPayer(accountId), ...[...pids].flatMap((id) => money.store.paymentsToProfile(id))];
     const disputes = mine.flatMap((p) => money.store.disputesForPayment(p.id)).filter((d) => d.status === 'open');
-    if (disputes.length) why.push('A chargeback is open on one of your payments. Delete after it is settled.');
+    if (disputes.length) why.push(tr(l, 'A chargeback is open on one of your payments. Delete after it is settled.'));
     return why;
   };
   app.get('/api/me/delete', (c) => {
     const a = viewerAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const { profiles, asClient, asPro } = mineOf(a.id);
     const unpaid = [...asClient, ...asPro].filter((b) => OPEN.has(b.status) && !paidFor(b.id)).length;
-    return c.json({ blockers: blockers(a.id), profiles: profiles.map((p) => p.name), unpaidRequestsToCancel: unpaid });
+    return c.json({ blockers: blockers(a.id, reqLang(c)), profiles: profiles.map((p) => p.name), unpaidRequestsToCancel: unpaid });
   });
 
   // ---------- delete ----------
   app.post('/api/me/delete', async (c) => {
     const a = viewerAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const b = await body(c, AccountDeleteSchema); if (b instanceof Response) return b;
-    if (a.isAdmin) return c.json({ error: 'team_account', message: 'Team accounts are removed by the team, not from here.' }, 400);
-    const why = blockers(a.id);
+    if (a.isAdmin) return c.json({ error: 'team_account', message: tr(reqLang(c), 'Team accounts are removed by the team, not from here.') }, 400);
+    const why = blockers(a.id, reqLang(c));
     if (why.length) return c.json({ error: 'cannot_delete_yet', message: why.join(' '), blockers: why }, 409);
     const { profiles, pids, asClient, asPro } = mineOf(a.id);
     const now = new Date().toISOString();
@@ -110,8 +111,8 @@ export function register(app: App, ctx: Ctx) {
       if (!OPEN.has(bk.status)) continue;
       bk.status = 'cancelled';
       const other = bk.requesterAccountId === a.id ? s.profiles.get(bk.providerProfileId)?.ownerAccountId : bk.requesterAccountId;
-      if (other && other !== a.id) notify(other, null, 'booking', 'A booking request was cancelled because the other person closed their account.', `/bookings/${bk.id}`);
-      if (bk.threadId) sysMsg(bk.threadId, 'Cancelled: the other person closed their account.');
+      if (other && other !== a.id) notify(other, null, 'booking', (l) => tr(l, 'A booking request was cancelled because the other person closed their account.'), `/bookings/${bk.id}`);
+      if (bk.threadId) sysMsg(bk.threadId, (l) => tr(l, 'Cancelled: the other person closed their account.'));
     }
     for (const cl of s.classes) if (pids.has(cl.profileId) && cl.status === 'open') cl.status = 'cancelled';
     money.endSubscriptions(a.id);

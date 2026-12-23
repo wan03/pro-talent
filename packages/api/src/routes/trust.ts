@@ -5,6 +5,7 @@ import {
 } from '@tt/contract';
 import { countStars, nextId, type ProfileRec, type ReportRec } from '../store.ts';
 import { type App, type Ctx } from '../context.ts';
+import { reqLang, tr, type Lang } from '../i18n.ts';
 
 export function register(app: App, ctx: Ctx) {
   const { s, byHandle, body, needAccount, owned, notify, needAdmin, tables } = ctx;
@@ -20,41 +21,42 @@ export function register(app: App, ctx: Ctx) {
     /** Who may not report it (its owner), and whether this person can see it at all. */
     canReport(accountId: string): boolean;
   };
-  const nameOf = (id: string | null) => (id && s.accounts.get(id)?.displayName) || 'Someone';
-  const targetOf = async (kind: ReportKind, id: string): Promise<Target | null> => {
+  const nameOf = (id: string | null, l: Lang = 'en') => (id && s.accounts.get(id)?.displayName) || tr(l, 'Someone');
+  /** `l`: the language the team member reads the queue in (its "what" line). */
+  const targetOf = async (kind: ReportKind, id: string, l: Lang = 'en'): Promise<Target | null> => {
     if (kind === 'profile') {
       const p = s.profiles.get(id); if (!p) return null;
       return { kind, targetId: p.id, profileId: p.id, accountId: p.ownerAccountId, what: p.name, excerpt: p.headline, mediaUrl: null, hidden: p.status === 'hidden',
         show: async (on, byTeam) => {
           p.status = on ? 'active' : 'hidden';
-          notify(p.ownerAccountId, null, 'review', on ? `${p.name} is visible again. The team looked and it's fine.`
-            : byTeam ? `${p.name} was hidden for going against the profile guidelines. Reply to the team to ask for a review.`
-            : `${p.name} is hidden while the team looks at reports about it. You'll hear back.`, on ? `/p/${p.handle}` : '/me');
+          notify(p.ownerAccountId, null, 'review', (x) => (on ? tr(x, "{name} is visible again. The team looked and it's fine.", { name: p.name })
+            : byTeam ? tr(x, '{name} was hidden for going against the profile guidelines. Reply to the team to ask for a review.', { name: p.name })
+            : tr(x, "{name} is hidden while the team looks at reports about it. You'll hear back.", { name: p.name })), on ? `/p/${p.handle}` : '/me');
         },
         canReport: (a) => a !== p.ownerAccountId };
     }
     if (kind === 'message') {
       const m = await tables.messages.get(id); if (!m || m.kind !== 'text') return null;
       const t = s.threads.get(m.threadId); if (!t) return null;
-      return { kind, targetId: m.id, profileId: t.profileId, accountId: m.authorAccountId, what: `Message from ${nameOf(m.authorAccountId)}`, excerpt: m.body.slice(0, 500), mediaUrl: null, hidden: !!m.hidden,
-        show: async (on, byTeam) => { await tables.messages.setHidden(m.id, !on); if (!on && byTeam && m.authorAccountId) notify(m.authorAccountId, null, 'review', 'The team removed a message you sent for going against the guidelines.', `/inbox/${t.id}`); },
+      return { kind, targetId: m.id, profileId: t.profileId, accountId: m.authorAccountId, what: tr(l, 'Message from {name}', { name: nameOf(m.authorAccountId, l) }), excerpt: m.body.slice(0, 500), mediaUrl: null, hidden: !!m.hidden,
+        show: async (on, byTeam) => { await tables.messages.setHidden(m.id, !on); if (!on && byTeam && m.authorAccountId) notify(m.authorAccountId, null, 'review', (x) => tr(x, 'The team removed a message you sent for going against the guidelines.'), `/inbox/${t.id}`); },
         canReport: (a) => t.participantIds.includes(a) && a !== m.authorAccountId };
     }
     if (kind === 'review') {
       const r = s.reviews.get(id); if (!r) return null;
       const author = s.bookings.get(r.bookingId)?.requesterAccountId ?? null;
       const p = s.profiles.get(r.profileId);
-      return { kind, targetId: r.id, profileId: r.profileId, accountId: author, what: `Review of ${p?.name ?? 'a profile'} by ${r.authorName}`, excerpt: `${r.stars}★ ${r.body}`.slice(0, 500), mediaUrl: null, hidden: !!r.hidden,
+      return { kind, targetId: r.id, profileId: r.profileId, accountId: author, what: tr(l, 'Review of {name} by {author}', { name: p?.name ?? tr(l, 'a profile'), author: r.authorName }), excerpt: `${r.stars}★ ${r.body}`.slice(0, 500), mediaUrl: null, hidden: !!r.hidden,
         show: async (on, byTeam) => {
           if (on === !r.hidden) return;
-          if (on) { delete r.hidden; countStars(s, r, 1); } else { r.hidden = true; countStars(s, r, -1); if (author && byTeam) notify(author, null, 'review', `The team removed your review of ${p?.name ?? 'a profile'} for going against the guidelines.`, '/me'); }
+          if (on) { delete r.hidden; countStars(s, r, 1); } else { r.hidden = true; countStars(s, r, -1); if (author && byTeam) notify(author, null, 'review', (x) => tr(x, 'The team removed your review of {name} for going against the guidelines.', { name: p?.name ?? tr(x, 'a profile') }), '/me'); }
         },
         canReport: (a) => a !== author };
     }
     const it = s.portfolio.find((x) => x.id === id); if (!it) return null;
     const p = s.profiles.get(it.profileId); if (!p) return null;
-    return { kind, targetId: it.id, profileId: p.id, accountId: p.ownerAccountId, what: `Photo on ${p.name}`, excerpt: it.caption || null, mediaUrl: it.mediaUrl, hidden: !!it.hidden,
-      show: async (on, byTeam) => { if (on) delete it.hidden; else { it.hidden = true; if (byTeam) notify(p.ownerAccountId, null, 'review', `The team took down a photo on ${p.name} for going against the guidelines.`, `/me/profiles/${p.handle}`); } },
+    return { kind, targetId: it.id, profileId: p.id, accountId: p.ownerAccountId, what: tr(l, 'Photo on {name}', { name: p.name }), excerpt: it.caption || null, mediaUrl: it.mediaUrl, hidden: !!it.hidden,
+      show: async (on, byTeam) => { if (on) delete it.hidden; else { it.hidden = true; if (byTeam) notify(p.ownerAccountId, null, 'review', (x) => tr(x, 'The team took down a photo on {name} for going against the guidelines.', { name: p.name }), `/me/profiles/${p.handle}`); } },
       canReport: (a) => a !== p.ownerAccountId };
   };
   const openOn = (kind: ReportKind, targetId: string) => s.reports.where('target', `${kind}:${targetId}`).filter((r) => r.status === 'open');
@@ -62,7 +64,7 @@ export function register(app: App, ctx: Ctx) {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const t = await targetOf(kind, id); if (!t || t.hidden && kind !== 'profile') return c.json({ error: 'not_found' }, 404);
     if (!t.canReport(a.id)) return t.accountId === a.id ? c.json({ error: kind === 'profile' ? 'own_profile' : 'yours' }, 400) : c.json({ error: 'not_found' }, 404);
-    if (!REPORT_REASONS_FOR[kind].includes(b.reason)) return c.json({ error: 'invalid', message: 'That reason is not one for this.' }, 400);
+    if (!REPORT_REASONS_FOR[kind].includes(b.reason)) return c.json({ error: 'invalid', message: tr(reqLang(c), 'That reason is not one for this.') }, 400);
     if (openOn(kind, t.targetId).some((r) => r.reporterAccountId === a.id)) return c.json({ error: 'already_reported' }, 409);
     const limited = await ctx.accountLimited(c, a, 'report'); if (limited) return limited;
     const r: ReportRec = { id: nextId(s, 'rpt'), kind, targetId: t.targetId, profileId: t.profileId, accountId: t.accountId, reporterAccountId: a.id, reason: b.reason, note: b.note, at: new Date().toISOString(), status: 'open' };
@@ -81,11 +83,11 @@ export function register(app: App, ctx: Ctx) {
     const b = await body(c, ContentReportSchema); if (b instanceof Response) return b;
     return fileReport(c, b.kind, b.id, b);
   });
-  const reportOut = async (r: ReportRec): Promise<Report> => {
-    const t = await targetOf(r.kind, r.targetId);
-    return { id: r.id, kind: r.kind, what: t?.what ?? 'Something since deleted', excerpt: t?.excerpt ?? null, mediaUrl: t?.mediaUrl ?? null,
+  const reportOut = async (r: ReportRec, l: Lang): Promise<Report> => {
+    const t = await targetOf(r.kind, r.targetId, l);
+    return { id: r.id, kind: r.kind, what: t?.what ?? tr(l, 'Something since deleted'), excerpt: t?.excerpt ?? null, mediaUrl: t?.mediaUrl ?? null,
       profileHandle: r.kind !== 'message' && r.profileId ? s.profiles.get(r.profileId)?.handle ?? null : null,
-      reason: r.reason, note: r.note, reporterName: nameOf(r.reporterAccountId), at: r.at, status: r.status,
+      reason: r.reason, note: r.note, reporterName: nameOf(r.reporterAccountId, l), at: r.at, status: r.status,
       openOnTarget: new Set(openOn(r.kind, r.targetId).map((x) => x.reporterAccountId)).size, targetHidden: t?.hidden ?? false };
   };
   app.get('/api/admin/reports', async (c) => {
@@ -93,7 +95,7 @@ export function register(app: App, ctx: Ctx) {
     const open = s.reports.where('status', 'open').sort((x, y) => y.at.localeCompare(x.at));
     // Settled ones: the newest 50 are enough to see what was decided.
     const settled = [...s.reports.where('status', 'hidden'), ...s.reports.where('status', 'dismissed')].sort((x, y) => y.at.localeCompare(x.at)).slice(0, 50);
-    return c.json(await Promise.all([...open, ...settled].map(reportOut)));
+    return c.json(await Promise.all([...open, ...settled].map((r) => reportOut(r, reqLang(c)))));
   });
   app.post('/api/admin/reports/:id', async (c) => {
     const a = needAdmin(c); if (a instanceof Response) return a;
@@ -104,14 +106,14 @@ export function register(app: App, ctx: Ctx) {
     // Hiding something three reports already hid still tells its owner the team decided.
     if (t && b.action === 'hide') await t.show(false, true);
     if (t && b.action === 'dismiss' && t.hidden) await t.show(true, true);
-    return c.json(await reportOut(r));
+    return c.json(await reportOut(r, reqLang(c)));
   });
 
   // ---------- blocking ----------
   app.get('/api/me/blocks', (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const out: Blocked[] = s.blocks.where('blocker_account_id', a.id).sort((x, y) => y.at.localeCompare(x.at))
-      .map((x) => ({ id: x.id, name: nameOf(x.blockedAccountId), at: x.at }));
+      .map((x) => ({ id: x.id, name: nameOf(x.blockedAccountId, reqLang(c)), at: x.at }));
     return c.json(out);
   });
   app.post('/api/me/blocks', async (c) => {
@@ -121,7 +123,7 @@ export function register(app: App, ctx: Ctx) {
     if ('threadId' in b) { const t = s.threads.get(b.threadId); if (t?.participantIds.includes(a.id)) other = t.participantIds.find((x) => x !== a.id); }
     else other = byHandle(b.handle)?.ownerAccountId;
     if (!other) return c.json({ error: 'not_found' }, 404);
-    if (other === a.id) return c.json({ error: 'invalid', message: "You can't block yourself." }, 400);
+    if (other === a.id) return c.json({ error: 'invalid', message: tr(reqLang(c), "You can't block yourself.") }, 400);
     if (!s.blocks.where('blocker_account_id', a.id).some((x) => x.blockedAccountId === other)) {
       const blk = { id: nextId(s, 'blk'), blockerAccountId: a.id, blockedAccountId: other, at: new Date().toISOString() };
       s.blocks.set(blk.id, blk);
@@ -162,7 +164,7 @@ export function register(app: App, ctx: Ctx) {
     const p = owned(c, c.req.param('handle')); if (p instanceof Response) return p;
     // The demo shows its code on screen. A real check needs a texted, random code: until an SMS service is connected,
     // production says so instead of pretending.
-    if (!(__TT_DEMO__ && ctx.demo)) return c.json({ error: 'sms_not_connected', message: "Phone checks by text aren't on yet. The team can confirm your phone when they review you." }, 503);
+    if (!(__TT_DEMO__ && ctx.demo)) return c.json({ error: 'sms_not_connected', message: tr(reqLang(c), "Phone checks by text aren't on yet. The team can confirm your phone when they review you.") }, 503);
     const b = await body(c, PhoneSchema); if (b instanceof Response) return b;
     const v = verRec(p);
     v.phone = b.phone.replace(/\D/g, '').slice(-10); v.phoneConfirmed = false;
@@ -215,10 +217,11 @@ export function register(app: App, ctx: Ctx) {
     if (v.status !== 'pending') return c.json({ error: 'bad_state' }, 409);
     if (b.action === 'approve') {
       v.status = 'verified'; if (p.kind === 'business') v.businessChecked = true; p.verified = true;
-      notify(p.ownerAccountId, null, 'review', `${p.name} is verified. The badge now shows on your profile and in search.`, `/p/${p.handle}`);
+      notify(p.ownerAccountId, null, 'review', (l) => tr(l, '{name} is verified. The badge now shows on your profile and in search.', { name: p.name }), `/p/${p.handle}`);
     } else {
       v.status = 'rejected'; v.note = b.note ?? null;
-      notify(p.ownerAccountId, null, 'review', `${p.name} couldn't be verified yet${b.note ? `: ${b.note}` : ''}. You can fix it and send it again.`, `/edit/${p.handle}?tab=verify`);
+      const note = b.note;
+      notify(p.ownerAccountId, null, 'review', (l) => (note ? tr(l, "{name} couldn't be verified yet: {note}. You can fix it and send it again.", { name: p.name, note }) : tr(l, "{name} couldn't be verified yet. You can fix it and send it again.", { name: p.name })), `/edit/${p.handle}?tab=verify`);
     }
     return c.json(verOut(v));
   });
