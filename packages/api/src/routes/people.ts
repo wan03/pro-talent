@@ -5,6 +5,7 @@ import { AccountPauseSchema, AdminEmailSchema, ProfileHideSchema, type AdminAcco
 import { accountByEmail, setEmail, type Account } from '../store.ts';
 import { simpleMail } from '../mail.ts';
 import { type App, type Ctx } from '../context.ts';
+import { reqLang, tr } from '../i18n.ts';
 
 export function register(app: App, ctx: Ctx) {
   const { s, tables, body, needAdmin, notify, mailTo, siteUrl, byHandle } = ctx;
@@ -52,7 +53,7 @@ export function register(app: App, ctx: Ctx) {
     const a = needAdmin(c); if (a instanceof Response) return a;
     const x = find(c.req.param('id')); if (!x) return c.json({ error: 'not_found' }, 404);
     const b = await body(c, AccountPauseSchema); if (b instanceof Response) return b;
-    if (x.id === a.id) return c.json({ error: 'invalid', message: "You can't pause your own account." }, 400);
+    if (x.id === a.id) return c.json({ error: 'invalid', message: tr(reqLang(c), "You can't pause your own account.") }, 400);
     if (b.paused) {
       x.pausedAt = new Date().toISOString(); x.pausedNote = b.note || undefined;
       await tables.sessions.removeAllFor(x.id);
@@ -66,11 +67,11 @@ export function register(app: App, ctx: Ctx) {
     const x = find(c.req.param('id')); if (!x || x.deletedAt) return c.json({ error: 'not_found' }, 404);
     const b = await body(c, AdminEmailSchema); if (b instanceof Response) return b;
     const other = accountByEmail(s, b.email);
-    if (other && other.id !== x.id) return c.json({ error: 'email_taken', message: `Another account (${other.displayName}) uses that email.` }, 409);
-    mailTo(x.id, (to) => simpleMail(to, 'notice', 'The TampaTalent team changed your email', [
-      `At your request, the team moved your account to ${b.email}. Sign-in codes go there from now on.`,
-      "If you didn't ask for this, reply to this email straight away.",
-    ], { label: 'Open TampaTalent', url: siteUrl('/me') }));
+    if (other && other.id !== x.id) return c.json({ error: 'email_taken', message: tr(reqLang(c), 'Another account ({name}) uses that email.', { name: other.displayName }) }, 409);
+    mailTo(x.id, (to, l) => simpleMail(to, 'notice', tr(l, 'The TampaTalent team changed your email'), [
+      tr(l, 'At your request, the team moved your account to {email}. Sign-in codes go there from now on.', { email: b.email }),
+      tr(l, "If you didn't ask for this, reply to this email straight away."),
+    ], { label: tr(l, 'Open TampaTalent'), url: siteUrl('/me') }, undefined, l));
     setEmail(s, x, b.email);
     await tables.sessions.removeAllFor(x.id);
     return c.json(await out(x));
@@ -82,7 +83,7 @@ export function register(app: App, ctx: Ctx) {
     if (!p) return c.json({ error: 'not_found' }, 404);
     const b = await body(c, ProfileHideSchema); if (b instanceof Response) return b;
     p.status = 'hidden';
-    notify(p.ownerAccountId, null, 'review', `The team hid ${p.name}: ${b.note} Reply to the team to ask for a review.`, '/me');
+    notify(p.ownerAccountId, null, 'review', (l) => tr(l, 'The team hid {name}: {note} Reply to the team to ask for a review.', { name: p.name, note: b.note }), '/me');
     return c.json({ ok: true });
   });
 }

@@ -6,13 +6,14 @@ import {
 import { LESSON_CANCEL_HOURS, RELEASE_HOURS, TEST_BANK, TEST_CARDS, type PayoutRec } from '@tt/payments';
 import { nextId, type ProfileRec } from '../store.ts';
 import { type App, type Ctx } from '../context.ts';
+import { reqLang, tr, trText } from '../i18n.ts';
 
 export function register(app: App, ctx: Ctx) {
   const { s, tables, clock, fake, money, fmtDay, body, needAccount, owned, featuredPending, applyFeatured, payView,
     payoutView, bookingFor, notify, sysMsg, myBooking, methodOf, moneyFail, paymentResult, confirmPaid, admins, needAdmin, seatsLeft } = ctx;
   app.get('/api/payments/mode', (c) => c.json({
     livemode: money.livemode, provider: money.providerName,
-    testCards: money.livemode ? [] : Object.entries(TEST_CARDS).map(([number, t]) => ({ number, label: t.label, brand: t.brand })),
+    testCards: money.livemode ? [] : Object.entries(TEST_CARDS).map(([number, t]) => ({ number, label: trText(reqLang(c), t.label), brand: t.brand })),
     testBank: money.livemode ? null : { ...TEST_BANK }, releaseHours: RELEASE_HOURS, cancelPolicies: Object.values(CANCEL_POLICIES), refundFeeOnClientCancel: REFUND_FEE_ON_CLIENT_CANCEL, lessonCancelHours: LESSON_CANCEL_HOURS,
   } satisfies PaymentsMode));
 
@@ -30,7 +31,7 @@ export function register(app: App, ctx: Ctx) {
       const open = !!bk && bk.status === 'accepted' && (!cls || seatsLeft(cls) >= bk.quantity);
       if (!open) {
         await money.finishBankCheck(rec.id, false);
-        return c.json({ error: 'booking_not_open', message: 'This booking was cancelled or its class filled up, so nothing was charged.', booking: bk ? bookingFor(bk, 'requester') : null }, 409);
+        return c.json({ error: 'booking_not_open', message: tr(reqLang(c), 'This booking was cancelled or its class filled up, so nothing was charged.'), booking: bk ? bookingFor(bk, 'requester') : null }, 409);
       }
     }
     await money.finishBankCheck(rec.id, b.approve);
@@ -55,10 +56,10 @@ export function register(app: App, ctx: Ctx) {
     const b = await body(c, ProblemSchema); if (b instanceof Response) return b;
     try { money.reportProblem(m.b.id); } catch (e) { return moneyFail(c, e); }
     const prov = s.profiles.get(m.b.providerProfileId)!;
-    sysMsg(m.b.threadId, `${m.a.displayName} reported a problem. The payment is on hold while the team looks at it.`);
+    sysMsg(m.b.threadId, (l) => tr(l, '{who} reported a problem. The payment is on hold while the team looks at it.', { who: m.a.displayName }));
     void tables.messages.add({ id: nextId(s, 'msg'), threadId: m.b.threadId, authorAccountId: m.a.id, body: b.note, kind: 'text', at: new Date().toISOString() });
-    notify(prov.ownerAccountId, m.a.id, 'booking', `${m.a.displayName} reported a problem with ${fmtDay(m.b.eventDate)}. Your pay waits while the team looks.`, `/bookings/${m.b.id}`);
-    for (const x of admins()) notify(x.id, m.a.id, 'booking', `Problem reported on a booking with ${prov.name}: "${b.note.slice(0, 80)}"`, '/money');
+    notify(prov.ownerAccountId, m.a.id, 'booking', (l) => tr(l, '{who} reported a problem with {day}. Your pay waits while the team looks.', { who: m.a.displayName, day: fmtDay(m.b.eventDate, l) }), `/bookings/${m.b.id}`);
+    for (const x of admins()) notify(x.id, m.a.id, 'booking', (l) => tr(l, 'Problem reported on a booking with {pro}: "{note}"', { pro: prov.name, note: b.note.slice(0, 80) }), '/money');
     return c.json(bookingFor(m.b, 'requester'));
   });
 
@@ -95,7 +96,7 @@ export function register(app: App, ctx: Ctx) {
   app.get('/api/me/money', (c) => {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const out: MoneyPage = {
-      payments: money.store.paymentsByPayer(a.id).reverse().map(payView),
+      payments: money.store.paymentsByPayer(a.id).reverse().map((p) => ({ ...payView(p), failure: p.failure && trText(reqLang(c), p.failure) })),
       subscriptions: money.store.subscriptionsFor(a.id).filter((x) => x.status !== 'incomplete').map((x) => ({ plan: x.plan as Plan['code'], status: x.status, periodEnd: x.periodEnd, cancelAtPeriodEnd: x.cancelAtPeriodEnd, priceCents: x.priceCents, card: x.card })),
     };
     return c.json(out);
@@ -136,7 +137,7 @@ export function register(app: App, ctx: Ctx) {
         const rec = money.paymentFor('booking', id); if (!rec) return c.json({ error: 'not_found' }, 404);
         const all = money.remaining(rec);
         const allCents = all.talentCents + all.revenueCents + all.tripCents;
-        if (b.refundCents && b.refundCents > allCents) return c.json({ error: 'too_much', message: `Only ${dollars(allCents)} is left to refund.` }, 400);
+        if (b.refundCents && b.refundCents > allCents) return c.json({ error: 'too_much', message: tr(reqLang(c), 'Only {amount} is left to refund.', { amount: dollars(allCents) }) }, 400);
         // Part of it: our fee and the trip fee come back in the same share as the whole, the rest from the talent's pay.
         const left = !b.refundCents || b.refundCents === allCents ? all : (() => {
           const share = b.refundCents! / allCents;
@@ -145,14 +146,15 @@ export function register(app: App, ctx: Ctx) {
         })();
         await money.refund(rec.id, left, b.refundCents && b.refundCents < allCents ? 'the team refunded part to the client' : 'the team refunded the client');
         if (bk) {
-          sysMsg(bk.threadId, `The team refunded ${dollars(left.talentCents + left.revenueCents + left.tripCents)} to the client.`);
+          const amount = dollars(left.talentCents + left.revenueCents + left.tripCents);
+          sysMsg(bk.threadId, (l) => tr(l, 'The team refunded {amount} to the client.', { amount }));
           const prov = s.profiles.get(bk.providerProfileId);
-          notify(bk.requesterAccountId, a.id, 'booking', `You were refunded ${dollars(left.talentCents + left.revenueCents + left.tripCents)} for ${fmtDay(bk.eventDate)}`, `/bookings/${id}`);
-          notify(prov?.ownerAccountId, a.id, 'booking', `The team refunded the client for ${fmtDay(bk.eventDate)}`, `/bookings/${id}`);
+          notify(bk.requesterAccountId, a.id, 'booking', (l) => tr(l, 'You were refunded {amount} for {day}', { amount, day: fmtDay(bk.eventDate, l) }), `/bookings/${id}`);
+          notify(prov?.ownerAccountId, a.id, 'booking', (l) => tr(l, 'The team refunded the client for {day}', { day: fmtDay(bk.eventDate, l) }), `/bookings/${id}`);
         }
       }
     } catch (e) { return moneyFail(c, e); }
-    if (b.action === 'release' && bk) sysMsg(bk.threadId, 'The team released the payment to the talent.');
+    if (b.action === 'release' && bk) sysMsg(bk.threadId, (l) => tr(l, 'The team released the payment to the talent.'));
     await money.tick(fake.due());
     return c.json(await adminMoney());
   });
@@ -170,7 +172,7 @@ export function register(app: App, ctx: Ctx) {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const b = await body(c, SubscribeSchema); if (b instanceof Response) return b;
     const plan = s.plans.find((x) => x.code === b.plan)!;
-    const method = methodOf(b); if (method instanceof Response) return method;
+    const method = methodOf(b, reqLang(c)); if (method instanceof Response) return method;
     try {
       const r = await money.subscribe({ accountId: a.id, plan: plan.code, planName: plan.name, priceCents: plan.priceCents, method });
       return paymentResult(c, r.payment, { plans: [...a.plans] });

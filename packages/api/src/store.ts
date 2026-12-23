@@ -43,13 +43,17 @@ export interface ProfileRec {
   languages?: LanguageCode[];
 }
 
-export interface Message { id: Id; threadId: Id; authorAccountId: Id | null; body: string; kind: 'text' | 'system'; at: string; /** Removed by the team after a report. */ hidden?: boolean }
+export interface Message {
+  id: Id; threadId: Id; authorAccountId: Id | null; body: string; kind: 'text' | 'system'; at: string; /** Removed by the team after a report. */ hidden?: boolean;
+  /** A system message's Spanish (body is its English); a person's own words have none. */
+  bodyEs?: string;
+}
 export interface Thread { id: Id; profileId: Id; participantIds: Id[]; bookingId: Id | null }
 export interface BookingRec extends Omit<Booking, 'requesterName' | 'providerName' | 'providerHandle' | 'serviceTitle' | 'packageName'> { requesterAccountId: Id; quantity: number; seed: boolean; trip: TravelOffer | null; /** When the day-before reminder went out. */ remindedAt?: string }
 export interface Application { id: Id; postId: Id; profileId: Id; message: string; status: 'sent' | 'shortlisted' | 'declined' | 'booked'; at: string }
 export interface PostRec extends Omit<Post, 'mine'> { authorAccountId: Id | null }
 export interface Upload { id: Id; accountId: Id; mime: string; bytes: Uint8Array<ArrayBuffer>; at: string }
-export interface NoteRec { id: Id; accountId: Id; kind: NotificationKind; text: string; link: string; at: string; read: boolean }
+export interface NoteRec { id: Id; accountId: Id; kind: NotificationKind; text: string; link: string; at: string; read: boolean; /** The text's Spanish (text is its English); notes from before have none. */ textEs?: string }
 export interface CommentRec { id: Id; itemId: Id; authorAccountId: Id; body: string; at: string }
 export interface Reply { id: Id; postId: Id; authorAccountId: Id; body: string; at: string }
 export interface FeaturedSlot { profileId: Id; categoryId: Id; cityId: Id; position: number; endsOn?: string }

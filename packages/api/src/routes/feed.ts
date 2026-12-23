@@ -6,6 +6,7 @@ import {
 } from '@tt/contract';
 import { nextId, type Account, type PostRec } from '../store.ts';
 import { type App, type Ctx, type Env } from '../context.ts';
+import { tr } from '../i18n.ts';
 
 export function register(app: App, ctx: Ctx) {
   const { s, radius, viewerAccount, viewerPoint, hasPassport, descendants, card, byHandle, body, needAccount, notify, business } = ctx;
@@ -46,7 +47,7 @@ export function register(app: App, ctx: Ctx) {
     const app_ = { id: nextId(s, 'app'), postId: post.id, profileId: prof.id, message: b.message, status: 'sent' as const, at: new Date().toISOString() };
     s.applications.push(app_);
     post.applicationCount++;
-    notify(post.authorAccountId, a.id, 'application', `${prof.name} applied to "${post.title}"`, '/gigs');
+    notify(post.authorAccountId, a.id, 'application', (l) => tr(l, '{name} applied to "{title}"', { name: prof.name, title: post.title }), '/gigs');
     return c.json(app_, 201);
   });
   // Replies on a post (questions, posts and gig calls). Anyone signed in can reply.
@@ -63,7 +64,7 @@ export function register(app: App, ctx: Ctx) {
     const r = { id: nextId(s, 'rep'), postId: post.id, authorAccountId: a.id, body: b.body, at: new Date().toISOString() };
     s.replies.push(r);
     post.replyCount++;
-    notify(post.authorAccountId, a.id, 'reply', `${a.displayName} replied to "${post.title}"`, '/gigs');
+    notify(post.authorAccountId, a.id, 'reply', (l) => tr(l, '{name} replied to "{title}"', { name: a.displayName, title: post.title }), '/gigs');
     return c.json({ id: r.id, postId: r.postId, body: r.body, at: r.at, authorName: a.displayName, mine: true }, 201);
   });
 

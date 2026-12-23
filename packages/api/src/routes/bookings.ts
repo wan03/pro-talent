@@ -9,6 +9,7 @@ import { MoneyError, RELEASE_HOURS, type CancelRule, type PaymentRec, type Split
 import type { z } from 'zod';
 import { addReview, blockedBetween, busyId, nextId, type Account, type BookingRec, type ClassRec, type ProfileRec } from '../store.ts';
 import { type App, type Ctx, type Env } from '../context.ts';
+import { reqLang, tr, trText, type Lang, type Say } from '../i18n.ts';
 
 export function register(app: App, ctx: Ctx) {
   const { s, tables, money, clock, viewerAccount, viewerPoint, hasPassport, cityCenter, accessOf, today, dealLive, fmtDay, card,
@@ -98,11 +99,12 @@ export function register(app: App, ctx: Ctx) {
       ...(r.lesson ? { kind: 'lesson' as const, lessons, classId: r.cls?.id ?? null } : {}),
     };
     s.bookings.set(id, rec);
+    const v = (l: Lang) => ({ n: r.quantity, pkg: r.pkg?.name ?? '', day: fmtDay(day, l), who: a.displayName, pro: r.p.name });
     if (r.cls) {
-      sysMsg(thread.id, `Seat${r.quantity > 1 ? `s (${r.quantity})` : ''} in ${r.pkg!.name} on ${fmtDay(day)}. Pay to hold ${r.quantity > 1 ? 'them' : 'it'}.`);
+      sysMsg(thread.id, (l) => (r.quantity > 1 ? tr(l, 'Seats ({n}) in {pkg} on {day}. Pay to hold them.', v(l)) : tr(l, 'Seat in {pkg} on {day}. Pay to hold it.', v(l))));
     } else {
-      sysMsg(thread.id, r.pkg ? `${r.lesson ? 'Lesson' : 'Booking'} requested: ${r.pkg.name}, ${r.lesson ? 'starting ' : ''}${fmtDay(b.eventDate)}` : `Quote requested for ${fmtDay(b.eventDate)}`);
-      notify(r.p.ownerAccountId, a.id, 'booking', r.pkg ? `${a.displayName} asked to book ${r.pkg.name} on ${fmtDay(b.eventDate)}` : `${a.displayName} asked ${r.p.name} for a quote for ${fmtDay(b.eventDate)}`, `/bookings/${id}`);
+      sysMsg(thread.id, (l) => (!r.pkg ? tr(l, 'Quote requested for {day}', v(l)) : r.lesson ? tr(l, 'Lesson requested: {pkg}, starting {day}', v(l)) : tr(l, 'Booking requested: {pkg}, {day}', v(l))));
+      notify(r.p.ownerAccountId, a.id, 'booking', (l) => (r.pkg ? tr(l, '{who} asked to book {pkg} on {day}', v(l)) : tr(l, '{who} asked {pro} for a quote for {day}', v(l))), `/bookings/${id}`);
     }
     if (b.notes) void tables.messages.add({ id: nextId(s, 'msg'), threadId: thread.id, authorAccountId: a.id, body: b.notes, kind: 'text', at: new Date().toISOString() });
     return c.json(bookingOut(rec), 201);
@@ -115,7 +117,7 @@ export function register(app: App, ctx: Ctx) {
   });
   app.get('/api/bookings/:id', (c) => { const m = myBooking(c, c.req.param('id') ?? ''); return m ? c.json(bookingFor(m.b, m.role)) : c.json({ error: 'not_found' }, 404); });
 
-  const transition = (from: BookingRec['status'][], to: BookingRec['status'], who: 'requester' | 'provider', note: string) => (c: Context) => {
+  const transition = (from: BookingRec['status'][], to: BookingRec['status'], who: 'requester' | 'provider', note: Say) => (c: Context) => {
     const m = myBooking(c, c.req.param('id') ?? '');
     if (!m) return c.json({ error: 'not_found' }, 404);
     if (m.role !== who) return c.json({ error: 'not_allowed' }, 403);
@@ -126,18 +128,21 @@ export function register(app: App, ctx: Ctx) {
     const prov = s.profiles.get(m.b.providerProfileId)!;
     const other = who === 'provider' ? m.b.requesterAccountId : prov.ownerAccountId;
     const by = who === 'provider' ? prov.name : m.a.displayName;
-    const what: Record<string, string> = {
-      accepted: `${by} accepted your booking for ${fmtDay(m.b.eventDate)}. Pay to lock the date.`,
-      declined: `${by} can't take your booking for ${fmtDay(m.b.eventDate)}`,
-      confirmed: `${by} confirmed the booking for ${fmtDay(m.b.eventDate)}`,
-      completed: `${by} marked the booking done. They're paid in ${RELEASE_HOURS} hours unless you report a problem. How did it go?`,
-      cancelled: `${by} cancelled the booking for ${fmtDay(m.b.eventDate)}`,
+    const what = (l: Lang): string | undefined => {
+      const v = { by, day: fmtDay(m.b.eventDate, l), hours: RELEASE_HOURS };
+      return ({
+        accepted: tr(l, '{by} accepted your booking for {day}. Pay to lock the date.', v),
+        declined: tr(l, "{by} can't take your booking for {day}", v),
+        confirmed: tr(l, '{by} confirmed the booking for {day}', v),
+        completed: tr(l, "{by} marked the booking done. They're paid in {hours} hours unless you report a problem. How did it go?", v),
+        cancelled: tr(l, '{by} cancelled the booking for {day}', v),
+      } as Record<string, string>)[to];
     };
-    notify(other, m.a.id, 'booking', what[to] ?? note, `/bookings/${m.b.id}`);
+    notify(other, m.a.id, 'booking', (l) => what(l) ?? note(l), `/bookings/${m.b.id}`);
     return c.json(bookingFor(m.b, m.role));
   };
-  app.post('/api/bookings/:id/accept', transition(['requested'], 'accepted', 'provider', 'Booking accepted'));
-  const declineStep = transition(['requested', 'quoted'], 'declined', 'provider', 'Booking declined');
+  app.post('/api/bookings/:id/accept', transition(['requested'], 'accepted', 'provider', (l) => tr(l, 'Booking accepted')));
+  const declineStep = transition(['requested', 'quoted'], 'declined', 'provider', (l) => tr(l, 'Booking declined'));
   app.post('/api/bookings/:id/decline', async (c) => {
     const res = await declineStep(c);
     const j = await c.req.json().catch(() => ({})) as { markBusy?: boolean };
@@ -145,20 +150,20 @@ export function register(app: App, ctx: Ctx) {
     if (res.status === 200 && j.markBusy && bk ) s.busy.set(busyId(bk.providerProfileId, bk.eventDate), { profileId: bk.providerProfileId, date: bk.eventDate });
     return res;
   });
-  app.post('/api/bookings/:id/accept-quote', transition(['quoted'], 'accepted', 'requester', 'Quote accepted'));
-  const completeStep = transition(['confirmed'], 'completed', 'provider', `Marked as done. The talent is paid in ${RELEASE_HOURS} hours unless the client reports a problem.`);
+  app.post('/api/bookings/:id/accept-quote', transition(['quoted'], 'accepted', 'requester', (l) => tr(l, 'Quote accepted')));
+  const completeStep = transition(['confirmed'], 'completed', 'provider', (l) => tr(l, 'Marked as done. The talent is paid in {hours} hours unless the client reports a problem.', { hours: RELEASE_HOURS }));
   app.post('/api/bookings/:id/complete', async (c) => {
     const m = myBooking(c, c.req.param('id') ?? '');
     if (m?.b.lessons && m.role === 'provider') {
       if (m.b.status !== 'confirmed') return c.json({ error: 'bad_state', status: m.b.status }, 409);
-      const r = lessonDone(m.b, m.a); if (r) return c.json({ error: r.code, message: r.message }, 409);
+      const r = lessonDone(m.b, m.a); if (r) return c.json({ error: r.code, message: trText(reqLang(c), r.message) }, 409);
       return c.json(bookingFor(m.b, 'provider'));
     }
     const res = await completeStep(c);
     if (res.status === 200) { money.jobDone(c.req.param('id')); return c.json(bookingFor(s.bookings.get(c.req.param('id'))!, 'provider')); }
     return res;
   });
-  const cancelStep = transition(['requested', 'quoted', 'accepted'], 'cancelled', 'requester', 'Cancelled');
+  const cancelStep = transition(['requested', 'quoted', 'accepted'], 'cancelled', 'requester', (l) => tr(l, 'Cancelled'));
   app.post('/api/bookings/:id/cancel', async (c) => {
     const m = myBooking(c, c.req.param('id') ?? '');
     if (!m) return c.json({ error: 'not_found' }, 404);
@@ -171,9 +176,10 @@ export function register(app: App, ctx: Ctx) {
     Object.assign(m.b, { cancelledBy: by, cancelledAt: new Date(clock()).toISOString(), cancelRequest: null });
     const back = r ? r.refund.talentCents + r.refund.revenueCents + r.refund.tripCents : 0;
     const prov = s.profiles.get(m.b.providerProfileId)!;
-    sysMsg(m.b.threadId, `Cancelled by ${by === 'talent' ? prov.name : m.a.displayName}. ${dollars(back)} back to the client${r?.talentKeeps ? `; ${prov.name} keeps ${dollars(r.talentKeeps)}` : ''}.`);
+    const v = (l: Lang) => ({ who: by === 'talent' ? prov.name : m.a.displayName, amount: dollars(back), pro: prov.name, kept: dollars(r?.talentKeeps ?? 0), day: fmtDay(m.b.eventDate, l) });
+    sysMsg(m.b.threadId, (l) => (r?.talentKeeps ? tr(l, 'Cancelled by {who}. {amount} back to the client; {pro} keeps {kept}.', v(l)) : tr(l, 'Cancelled by {who}. {amount} back to the client.', v(l))));
     const other = m.role === 'provider' ? m.b.requesterAccountId : prov.ownerAccountId;
-    notify(other, m.a.id, 'booking', `${by === 'talent' ? prov.name : m.a.displayName} cancelled the booking for ${fmtDay(m.b.eventDate)}. ${dollars(back)} goes back to the client.`, `/bookings/${m.b.id}`);
+    notify(other, m.a.id, 'booking', (l) => tr(l, '{who} cancelled the booking for {day}. {amount} goes back to the client.', v(l)), `/bookings/${m.b.id}`);
     return c.json(bookingFor(m.b, m.role));
   });
   /** What cancelling now would give back, before anyone presses the button. */
@@ -207,9 +213,12 @@ export function register(app: App, ctx: Ctx) {
     Object.assign(b, { status: 'cancelled', cancelledBy: req.by, cancelAgreed: true, cancelledAt: new Date(clock()).toISOString(), cancelRequest: null });
     const back = r ? r.refund.talentCents + r.refund.revenueCents + r.refund.tripCents : 0;
     const prov = s.profiles.get(b.providerProfileId)!;
-    const why = how === 'no_answer' ? `No answer in ${CANCEL_ANSWER_HOURS} hours, so the request went through.` : 'The cancellation was agreed.';
-    sysMsg(b.threadId, `${why} ${dollars(back)} back to the client${r?.talentKeeps ? `; ${prov.name} keeps ${dollars(r.talentKeeps)}` : ''}.`);
-    for (const who of [b.requesterAccountId, prov.ownerAccountId]) notify(who, null, 'booking', `Booking for ${fmtDay(b.eventDate)} cancelled. ${why} ${dollars(back)} goes back to the client.`, `/bookings/${b.id}`);
+    const v = (l: Lang) => ({
+      why: how === 'no_answer' ? tr(l, 'No answer in {hours} hours, so the request went through.', { hours: CANCEL_ANSWER_HOURS }) : tr(l, 'The cancellation was agreed.'),
+      amount: dollars(back), pro: prov.name, kept: dollars(r?.talentKeeps ?? 0), day: fmtDay(b.eventDate, l),
+    });
+    sysMsg(b.threadId, (l) => (r?.talentKeeps ? tr(l, '{why} {amount} back to the client; {pro} keeps {kept}.', v(l)) : tr(l, '{why} {amount} back to the client.', v(l))));
+    for (const who of [b.requesterAccountId, prov.ownerAccountId]) notify(who, null, 'booking', (l) => tr(l, 'Booking for {day} cancelled. {why} {amount} goes back to the client.', v(l)), `/bookings/${b.id}`);
   };
   ctx.ticks.push(async () => {
     const now = new Date(clock()).toISOString();
@@ -217,19 +226,21 @@ export function register(app: App, ctx: Ctx) {
   });
   app.post('/api/bookings/:id/cancel-request', async (c) => {
     const m = myBooking(c, c.req.param('id') ?? ''); if (!m) return c.json({ error: 'not_found' }, 404);
-    if (m.b.status === 'confirmed' && m.b.eventDate <= dayNow()) return c.json({ error: 'event_day_passed', message: 'The day of the event has come. If something went wrong, report a problem instead.' }, 409);
-    if (!canAsk(m.b)) return c.json({ error: 'bad_state', message: 'Only a paid gig can be cancelled on other terms.' }, 409);
-    if (m.b.cancelRequest) return c.json({ error: 'request_open', message: 'A request to cancel is already waiting for an answer.' }, 409);
+    const l = reqLang(c);
+    if (m.b.status === 'confirmed' && m.b.eventDate <= dayNow()) return c.json({ error: 'event_day_passed', message: tr(l, 'The day of the event has come. If something went wrong, report a problem instead.') }, 409);
+    if (!canAsk(m.b)) return c.json({ error: 'bad_state', message: tr(l, 'Only a paid gig can be cancelled on other terms.') }, 409);
+    if (m.b.cancelRequest) return c.json({ error: 'request_open', message: tr(l, 'A request to cancel is already waiting for an answer.') }, 409);
     const b = await body(c, CancelRequestSchema); if (b instanceof Response) return b;
     const rec = money.paymentFor('booking', m.b.id); if (!rec) return c.json({ error: 'bad_state' }, 409);
-    if (b.refundCents > left(rec).talentCents) return c.json({ error: 'too_much', message: `At most ${dollars(left(rec).talentCents)} of the price can go back.` }, 400);
+    if (b.refundCents > left(rec).talentCents) return c.json({ error: 'too_much', message: tr(l, 'At most {amount} of the price can go back.', { amount: dollars(left(rec).talentCents) }) }, 400);
     const by = m.role === 'provider' ? 'talent' : 'client';
     const at = new Date(clock());
     m.b.cancelRequest = { by, refundCents: b.refundCents, reason: b.reason, at: at.toISOString(), answerBy: new Date(at.getTime() + CANCEL_ANSWER_HOURS * 3600e3).toISOString() };
     const prov = s.profiles.get(m.b.providerProfileId)!;
     const who = by === 'talent' ? prov.name : m.a.displayName;
-    sysMsg(m.b.threadId, `${who} asked to cancel: ${dollars(b.refundCents)} of the price back to the client. "${b.reason}"`);
-    notify(by === 'talent' ? m.b.requesterAccountId : prov.ownerAccountId, m.a.id, 'booking', `${who} asked to cancel ${fmtDay(m.b.eventDate)}, with ${dollars(b.refundCents)} of the price back. Answer within ${CANCEL_ANSWER_HOURS} hours; no answer counts as yes.`, `/bookings/${m.b.id}`);
+    const v = (x: Lang) => ({ who, amount: dollars(b.refundCents), reason: b.reason, day: fmtDay(m.b.eventDate, x), hours: CANCEL_ANSWER_HOURS });
+    sysMsg(m.b.threadId, (x) => tr(x, '{who} asked to cancel: {amount} of the price back to the client. "{reason}"', v(x)));
+    notify(by === 'talent' ? m.b.requesterAccountId : prov.ownerAccountId, m.a.id, 'booking', (x) => tr(x, '{who} asked to cancel {day}, with {amount} of the price back. Answer within {hours} hours; no answer counts as yes.', v(x)), `/bookings/${m.b.id}`);
     return c.json(bookingFor(m.b, m.role));
   });
   const answer = (verb: 'accept' | 'decline' | 'withdraw') => app.post(`/api/bookings/:id/cancel-request/${verb}`, async (c) => {
@@ -241,9 +252,9 @@ export function register(app: App, ctx: Ctx) {
     if (verb === 'accept') { await settleRequest(m.b, 'accepted'); return c.json(bookingFor(m.b, m.role)); }
     m.b.cancelRequest = null;
     const who = m.role === 'provider' ? prov.name : m.a.displayName;
-    const text = verb === 'decline' ? `${who} said no to cancelling. The booking stands.` : `${who} took back the request to cancel. The booking stands.`;
+    const text = (l: Lang) => (verb === 'decline' ? tr(l, '{who} said no to cancelling. The booking stands.', { who }) : tr(l, '{who} took back the request to cancel. The booking stands.', { who }));
     sysMsg(m.b.threadId, text);
-    notify(m.role === 'provider' ? m.b.requesterAccountId : prov.ownerAccountId, m.a.id, 'booking', `${text} (${fmtDay(m.b.eventDate)})`, `/bookings/${m.b.id}`);
+    notify(m.role === 'provider' ? m.b.requesterAccountId : prov.ownerAccountId, m.a.id, 'booking', (l) => `${text(l)} (${fmtDay(m.b.eventDate, l)})`, `/bookings/${m.b.id}`);
     return c.json(bookingFor(m.b, m.role));
   });
   answer('accept'); answer('decline'); answer('withdraw');
@@ -257,8 +268,8 @@ export function register(app: App, ctx: Ctx) {
     const cls = m.b.classId ? s.classes.find((x) => x.id === m.b.classId) : undefined;
     if (cls && (cls.status !== 'open' || seatsLeft(cls) < m.b.quantity)) return c.json({ error: cls.status === 'open' ? 'class_full' : 'class_closed' }, 409);
     const b = await body(c, PaySchema); if (b instanceof Response) return b;
-    if (b.agreeTerms !== true) return c.json({ error: 'terms_not_agreed', message: 'Tick the box to agree to the cancellation terms before paying.' }, 400);
-    const method = methodOf(b); if (method instanceof Response) return method;
+    if (b.agreeTerms !== true) return c.json({ error: 'terms_not_agreed', message: tr(reqLang(c), 'Tick the box to agree to the cancellation terms before paying.') }, 400);
+    const method = methodOf(b, reqLang(c)); if (method instanceof Response) return method;
     const prov = s.profiles.get(m.b.providerProfileId)!;
     m.b.termsAgreed = { at: new Date().toISOString(), version: CANCEL_TERMS_VERSION };
     const svc = s.services.find((x) => x.id === m.b.serviceId);
@@ -284,8 +295,9 @@ export function register(app: App, ctx: Ctx) {
     const p = s.profiles.get(m.b.providerProfileId)!;
     m.b.price = priceBooking({ quoteCents: q.amountCents });
     m.b.status = 'quoted';
-    sysMsg(m.b.threadId, `Quote sent: $${(q.amountCents / 100).toFixed(0)}`);
-    notify(m.b.requesterAccountId, m.a.id, 'booking', `${p.name} sent a quote: $${(q.amountCents / 100).toFixed(0)} for ${fmtDay(m.b.eventDate)}`, `/bookings/${m.b.id}`);
+    const amount = `$${(q.amountCents / 100).toFixed(0)}`;
+    sysMsg(m.b.threadId, (l) => tr(l, 'Quote sent: {amount}', { amount }));
+    notify(m.b.requesterAccountId, m.a.id, 'booking', (l) => tr(l, '{pro} sent a quote: {amount} for {day}', { pro: p.name, amount, day: fmtDay(m.b.eventDate, l) }), `/bookings/${m.b.id}`);
     if (q.message) void tables.messages.add({ id: nextId(s, 'msg'), threadId: m.b.threadId, authorAccountId: p.ownerAccountId, body: q.message, kind: 'text', at: new Date().toISOString() });
     return c.json(bookingOut(m.b));
   });
@@ -298,7 +310,7 @@ export function register(app: App, ctx: Ctx) {
     const r = await body(c, ReviewSchema); if (r instanceof Response) return r;
     const rev = { id: nextId(s, 'rv'), bookingId: m.b.id, profileId: m.b.providerProfileId, authorName: m.a.displayName, stars: r.stars as 1 | 2 | 3 | 4 | 5, body: r.body, createdAt: new Date().toISOString(), serviceTitle: s.services.find((x) => x.id === m.b.serviceId)?.title ?? '' };
     addReview(s, rev);
-    { const pr = s.profiles.get(m.b.providerProfileId); notify(pr?.ownerAccountId, m.a.id, 'review', `${m.a.displayName} left you a ${r.stars}-star review`, `/p/${pr?.handle}`); }
+    { const pr = s.profiles.get(m.b.providerProfileId); notify(pr?.ownerAccountId, m.a.id, 'review', (l) => tr(l, '{who} left you a {stars}-star review', { who: m.a.displayName, stars: r.stars }), `/p/${pr?.handle}`); }
     return c.json(rev, 201);
   });
 
@@ -327,14 +339,18 @@ export function register(app: App, ctx: Ctx) {
         try { money.partDone(b.id, part, `Lesson ${n} of ${L.total}`); } catch (e) { if (e instanceof MoneyError) return { code: e.code, message: e.message }; throw e; }
       }
       L.done = n; L.next = null;
-      sysMsg(b.threadId, `Lesson ${n} of ${L.total} done. ${prov.name} is paid for it in ${RELEASE_HOURS} hours unless a problem is reported. Pick the next lesson's date here.`);
-      notify(b.requesterAccountId, actor?.id ?? null, 'booking', `${prov.name} marked lesson ${n} of ${L.total} done. Pick a date for the next one.`, `/bookings/${b.id}`);
+      const v = { n, total: L.total, pro: prov.name, hours: RELEASE_HOURS };
+      sysMsg(b.threadId, (l) => tr(l, "Lesson {n} of {total} done. {pro} is paid for it in {hours} hours unless a problem is reported. Pick the next lesson's date here.", v));
+      notify(b.requesterAccountId, actor?.id ?? null, 'booking', (l) => tr(l, '{pro} marked lesson {n} of {total} done. Pick a date for the next one.', v), `/bookings/${b.id}`);
       return null;
     }
+    const v = { total: L.total, pro: prov.name, hours: RELEASE_HOURS };
     L.done = n; L.next = null; b.status = 'completed';
     if (paid) money.jobDone(b.id);
-    sysMsg(b.threadId, `${L.total > 1 ? `All ${L.total} lessons done.` : b.classId ? 'Class done.' : 'Lesson done.'} ${prov.name} is paid in ${RELEASE_HOURS} hours unless a problem is reported.`);
-    notify(b.requesterAccountId, actor?.id ?? null, 'booking', `${L.total > 1 ? `All ${L.total} lessons with ${prov.name} are done` : `${prov.name} marked the ${b.classId ? 'class' : 'lesson'} done`}. How did it go?`, `/bookings/${b.id}`);
+    sysMsg(b.threadId, (l) => (L.total > 1 ? tr(l, 'All {total} lessons done. {pro} is paid in {hours} hours unless a problem is reported.', v)
+      : b.classId ? tr(l, 'Class done. {pro} is paid in {hours} hours unless a problem is reported.', v) : tr(l, 'Lesson done. {pro} is paid in {hours} hours unless a problem is reported.', v)));
+    notify(b.requesterAccountId, actor?.id ?? null, 'booking', (l) => (L.total > 1 ? tr(l, 'All {total} lessons with {pro} are done. How did it go?', v)
+      : b.classId ? tr(l, '{pro} marked the class done. How did it go?', v) : tr(l, '{pro} marked the lesson done. How did it go?', v)), `/bookings/${b.id}`);
     return null;
   };
   app.post('/api/bookings/:id/next-lesson', async (c) => {
@@ -346,9 +362,13 @@ export function register(app: App, ctx: Ctx) {
     m.b.lessons.next = { date: b.date, startTime: b.startTime ?? null };
     const prov = s.profiles.get(m.b.providerProfileId)!;
     const by = m.role === 'provider' ? prov.name : m.a.displayName;
-    const when = `${fmtDay(b.date)}${b.startTime ? ` at ${b.startTime}` : ''}`;
-    sysMsg(m.b.threadId, `Lesson ${m.b.lessons.done + 1} of ${m.b.lessons.total}: ${when} (set by ${by}).`);
-    notify(m.role === 'provider' ? m.b.requesterAccountId : prov.ownerAccountId, m.a.id, 'booking', `${by} set lesson ${m.b.lessons.done + 1} for ${when}`, `/bookings/${m.b.id}`);
+    const L = m.b.lessons;
+    const v = (l: Lang) => ({
+      when: b.startTime ? tr(l, '{day} at {time}', { day: fmtDay(b.date, l), time: b.startTime }) : fmtDay(b.date, l),
+      n: L.done + 1, total: L.total, by,
+    });
+    sysMsg(m.b.threadId, (l) => tr(l, 'Lesson {n} of {total}: {when} (set by {by}).', v(l)));
+    notify(m.role === 'provider' ? m.b.requesterAccountId : prov.ownerAccountId, m.a.id, 'booking', (l) => tr(l, '{by} set lesson {n} for {when}', v(l)), `/bookings/${m.b.id}`);
     return c.json(bookingFor(m.b, m.role));
   });
 
@@ -370,8 +390,8 @@ export function register(app: App, ctx: Ctx) {
     const b = await body(c, ClassNewSchema); if (b instanceof Response) return b;
     const svc = s.services.find((x) => x.id === b.serviceId && x.profileId === p.id);
     const pkg = svc?.packages.find((x) => x.id === b.packageId);
-    if (!svc || svc.kind !== 'lesson' || pkg?.lesson?.type !== 'group') return c.json({ error: 'not_a_class', message: 'Pick a group class option from a lesson service.' }, 400);
-    if (b.date <= today()) return c.json({ error: 'past_date', message: 'Pick a day from tomorrow on.' }, 400);
+    if (!svc || svc.kind !== 'lesson' || pkg?.lesson?.type !== 'group') return c.json({ error: 'not_a_class', message: tr(reqLang(c), 'Pick a group class option from a lesson service.') }, 400);
+    if (b.date <= today()) return c.json({ error: 'past_date', message: tr(reqLang(c), 'Pick a day from tomorrow on.') }, 400);
     if (s.classes.filter((x) => x.profileId === p.id && x.status === 'open').length >= 30) return c.json({ error: 'too_many' }, 400);
     s.classes.push({ id: nextId(s, 'cls'), profileId: p.id, serviceId: svc.id, packageId: pkg.id, date: b.date, startTime: b.startTime, place: b.place, seats: pkg.lesson.seats ?? 10, status: 'open' });
     return c.json(myClasses(p), 201);
@@ -388,7 +408,7 @@ export function register(app: App, ctx: Ctx) {
   app.post('/api/me/classes/:id/done', (c) => {
     const o = ownedClass(c, c.req.param('id')); if (o instanceof Response) return o;
     for (const b of seatHolders(o.x.id, ['confirmed'])) lessonDone(b, o.a);
-    for (const b of seatHolders(o.x.id, ['accepted'])) { b.status = 'expired'; sysMsg(b.threadId, 'The class happened before this seat was paid, so it was let go.'); }
+    for (const b of seatHolders(o.x.id, ['accepted'])) { b.status = 'expired'; sysMsg(b.threadId, (l) => tr(l, 'The class happened before this seat was paid, so it was let go.')); }
     o.x.status = 'done';
     return c.json(myClasses(o.p));
   });
@@ -400,8 +420,9 @@ export function register(app: App, ctx: Ctx) {
       const r = b.status === 'confirmed' && rec ? await money.cancelBooking(b.id, 'talent', b.eventDate, lessonSplit(b, rec, 'talent')) : null;
       b.status = 'cancelled';
       const back = r ? r.refund.talentCents + r.refund.revenueCents + r.refund.tripCents : 0;
-      sysMsg(b.threadId, `${o.p.name} cancelled the class on ${fmtDay(b.eventDate)}.${back ? ` ${dollars(back)} back to you.` : ''}`);
-      notify(b.requesterAccountId, o.a.id, 'booking', `${o.p.name} cancelled the class on ${fmtDay(b.eventDate)}.${back ? ` ${dollars(back)} goes back to you.` : ''}`, `/bookings/${b.id}`);
+      const v = (l: Lang) => ({ pro: o.p.name, day: fmtDay(b.eventDate, l), amount: dollars(back) });
+      sysMsg(b.threadId, (l) => (back ? tr(l, '{pro} cancelled the class on {day}. {amount} back to you.', v(l)) : tr(l, '{pro} cancelled the class on {day}.', v(l))));
+      notify(b.requesterAccountId, o.a.id, 'booking', (l) => (back ? tr(l, '{pro} cancelled the class on {day}. {amount} goes back to you.', v(l)) : tr(l, '{pro} cancelled the class on {day}.', v(l))), `/bookings/${b.id}`);
     }
     o.x.status = 'cancelled';
     return c.json(myClasses(o.p));

@@ -1,6 +1,6 @@
 -- Generated from the migrations by packages/api/test/migrations.test.ts. Do not edit: add a migration.
 
--- app database (10 migrations)
+-- app database (11 migrations)
 CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
 CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
 CREATE TRIGGER ledger_entry_frozen BEFORE UPDATE ON ledger_entry BEGIN SELECT RAISE(ABORT, 'ledger is append-only'); END;
@@ -18,9 +18,9 @@ CREATE TABLE ledger_balance (account TEXT PRIMARY KEY, cents INTEGER NOT NULL) W
 CREATE TABLE ledger_entry (id TEXT PRIMARY KEY, seq INTEGER NOT NULL, at TEXT NOT NULL, memo TEXT NOT NULL, ref_kind TEXT NOT NULL, ref_id TEXT NOT NULL, provider TEXT NOT NULL, provider_ref TEXT, livemode INTEGER NOT NULL);
 CREATE TABLE ledger_line (entry_id TEXT NOT NULL REFERENCES ledger_entry, n INTEGER NOT NULL, account TEXT NOT NULL, amount_cents INTEGER NOT NULL, PRIMARY KEY (entry_id, n)) WITHOUT ROWID;
 CREATE TABLE mail_count (day TEXT NOT NULL, provider TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, provider)) WITHOUT ROWID;
-CREATE TABLE message (n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, thread_id TEXT NOT NULL, author_account_id TEXT, body TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('text', 'system')), at TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE message (n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, thread_id TEXT NOT NULL, author_account_id TEXT, body TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('text', 'system')), at TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, body_es TEXT);
 CREATE TABLE money_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL) WITHOUT ROWID;
-CREATE TABLE notification (n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, account_id TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, link TEXT NOT NULL, at TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE notification (n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, account_id TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, link TEXT NOT NULL, at TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, text_es TEXT);
 CREATE TABLE outbox (n INTEGER PRIMARY KEY, at TEXT NOT NULL, to_addr TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL);
 CREATE TABLE payee (profile_id TEXT PRIMARY KEY, body TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE payment (id TEXT PRIMARY KEY, seq INTEGER NOT NULL, purpose TEXT NOT NULL CHECK (purpose IN ('booking','subscription','featured')), ref_id TEXT NOT NULL, payer_account_id TEXT NOT NULL, payee_profile_id TEXT, provider_ref TEXT, amount_cents INTEGER NOT NULL CHECK (amount_cents > 0), status TEXT NOT NULL CHECK (status IN ('needs_bank_check','paid','failed','refunded','partly_refunded')), created_at TEXT NOT NULL, body TEXT NOT NULL);

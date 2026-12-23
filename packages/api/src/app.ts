@@ -8,6 +8,7 @@ import { buildBase } from './seed/base.ts';
 import type { Account, Store } from './store.ts';
 import type { FeedbackStore } from './feedback.ts';
 import { makeContext, type AppOptions, type Env, sha256Hex } from './context.ts';
+import { noteAccountLang } from './i18n.ts';
 import * as sessionRoutes from './routes/session.ts';
 import * as accountRoutes from './routes/account.ts';
 import * as authRoutes from './routes/auth.ts';
@@ -57,6 +58,7 @@ export function createApp(store?: Store, opts: AppOptions | FeedbackStore = {}) 
     }
     if (a?.pausedAt) a = null;
     viewers.set(c.req.raw, a);
+    noteAccountLang(c.req.raw, a?.lang); // answers are in their language (i18n.ts)
     await next();
   });
   // Every team route: the team role comes from the account in the database, never from the request, and is checked

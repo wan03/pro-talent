@@ -4,6 +4,7 @@
 // Until a service is connected, the outbox keeps each email for the team to read; production refuses it.
 import type { Tables } from './db/tables.ts';
 import type { Env } from './context.ts';
+import { tr, type Lang } from './i18n.ts';
 
 export type MailKind = 'sign_in_code' | 'notice';
 export interface Mail { to: string; kind: MailKind; subject: string; text: string; html?: string }
@@ -81,41 +82,44 @@ export function mailerFor(env: Env | undefined, tables: Tables, fetchFn: Fetch =
   return new FallbackMailer((m) => prefer(m.kind === 'sign_in_code' ? 'resend' : 'brevo'), tables, services.map((x) => x.name));
 }
 
-export function signInCodeMail(to: string, code: string, site: string, minutes: number): Mail {
+export function signInCodeMail(to: string, code: string, site: string, minutes: number, l: Lang = 'en'): Mail {
+  const v = { code, site, minutes };
   return {
     to, kind: 'sign_in_code',
-    subject: `${code} is your ${site} code`,
-    text: `Your ${site} sign-in code is ${code}.\n\nIt works for ${minutes} minutes. If you didn't ask for it, ignore this email: nobody can sign in without the code.\n`,
+    subject: tr(l, '{code} is your {site} code', v),
+    text: `${tr(l, 'Your {site} sign-in code is {code}.', v)}\n\n${tr(l, "It works for {minutes} minutes. If you didn't ask for it, ignore this email: nobody can sign in without the code.", v)}\n`,
   };
 }
 
 /** The code that proves a new email is theirs before the account moves to it. */
-export function emailChangeCodeMail(to: string, code: string, site: string, minutes: number): Mail {
+export function emailChangeCodeMail(to: string, code: string, site: string, minutes: number, l: Lang = 'en'): Mail {
+  const v = { code, site, minutes };
   return {
     to, kind: 'sign_in_code',
-    subject: `${code} is your ${site} code`,
-    text: `Someone asked to use this email for their ${site} account. If that was you, the code is ${code}. It works for ${minutes} minutes.\n\nIf it wasn't you, ignore this email: nothing changes without the code.\n`,
+    subject: tr(l, '{code} is your {site} code', v),
+    text: `${tr(l, 'Someone asked to use this email for their {site} account. If that was you, the code is {code}. It works for {minutes} minutes.', v)}\n\n${tr(l, "If it wasn't you, ignore this email: nothing changes without the code.", v)}\n`,
   };
 }
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
-const FOOT = 'You get this email about your bookings, payments and messages on TampaTalent.';
+const foot = (l: Lang) => tr(l, 'You get this email about your bookings, payments and messages on TampaTalent.');
 
-/** A plain email with one button. Works in light and dark mail apps: no forced colours on the text.
- *  Optional emails pass `off`: a link that turns that kind of email off. */
-export function simpleMail(to: string, kind: MailKind, subject: string, lines: string[], action: { label: string; url: string }, off?: { what: string; url: string }): Mail {
-  const foot = off ? `${FOOT} Don't want emails about ${off.what}? Turn them off: ${off.url}` : FOOT;
-  const text = `${lines.join('\n\n')}\n\n${action.label}: ${action.url}\n\n--\n${foot}\n`;
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(subject)}</title></head>`
+/** A plain email with one button, in language `l` (the lines and label come already in it). Works in light and dark
+ *  mail apps: no forced colours on the text. Optional emails pass `off`: a link that turns that kind of email off. */
+export function simpleMail(to: string, kind: MailKind, subject: string, lines: string[], action: { label: string; url: string }, off?: { what: string; url: string }, l: Lang = 'en'): Mail {
+  const FOOT = foot(l);
+  const footText = off ? `${FOOT} ${tr(l, "Don't want emails about {what}? Turn them off: {url}", off)}` : FOOT;
+  const text = `${lines.join('\n\n')}\n\n${action.label}: ${action.url}\n\n--\n${footText}\n`;
+  const html = `<!doctype html><html lang="${l}"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(subject)}</title></head>`
     + `<body style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;max-width:560px;margin:0 auto;padding:24px">`
     + lines.map((l) => `<p style="margin:0 0 16px">${esc(l).replace(/\n/g, '<br>')}</p>`).join('')
     + `<p style="margin:24px 0"><a href="${esc(action.url)}" style="display:inline-block;background:#0f5a5f;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:8px">${esc(action.label)}</a></p>`
-    + `<p style="font-size:13px;opacity:.7;margin-top:32px">${esc(FOOT)}${off ? ` <a href="${esc(off.url)}" style="color:inherit">Turn off emails about ${esc(off.what)}</a>.` : ''}</p></body></html>`;
+    + `<p style="font-size:13px;opacity:.7;margin-top:32px">${esc(FOOT)}${off ? ` <a href="${esc(off.url)}" style="color:inherit">${esc(tr(l, 'Turn off emails about {what}', off))}</a>.` : ''}</p></body></html>`;
   return { to, kind, subject, text, html };
 }
 
 /** An in-app notice as an email: the notice is the subject and the first line. */
-export function noticeMail(to: string, notice: string, url: string, off?: { what: string; url: string }): Mail {
+export function noticeMail(to: string, notice: string, url: string, off?: { what: string; url: string }, l: Lang = 'en'): Mail {
   const subject = notice.length > 90 ? `${notice.slice(0, 87).trimEnd()}…` : notice;
-  return simpleMail(to, 'notice', subject, [notice], { label: 'Open TampaTalent', url }, off);
+  return simpleMail(to, 'notice', subject, [notice], { label: tr(l, 'Open TampaTalent'), url }, off, l);
 }
