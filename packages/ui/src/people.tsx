@@ -1,5 +1,7 @@
 // Join, sign in, your profiles, plans, and the gig-call feed.
+// i18n: done
 import { moment, useWhere } from './feedback.tsx';
+import { t, tData, tn } from './i18n.tsx';
 import { PayDialog } from './pay.tsx';
 import { useState } from 'preact/hooks';
 import type { LanguageCode, Post, ProfileCard } from '@tt/contract/core';
@@ -27,7 +29,7 @@ export function JoinScreen() {
   const leaves = s.ref.categories.filter((c) => !s.ref.categories.some((k) => k.parentId === c.id));
   const localAreas = s.ref.areas.filter((a) => ['c-tpa', 'c-stp', 'c-clw'].includes(a.cityId));
 
-  if (s.me.account) return <div class="narrow"><h1>You're in</h1><p>Signed in as {s.me.account.displayName}.</p><a class="btn" href="#/me">Your profiles</a></div>;
+  if (s.me.account) return <div class="narrow"><h1>{t("You're in")}</h1><p>{t('Signed in as {name}.', { name: s.me.account.displayName })}</p><a class="btn" href="#/me">{t('Your profiles')}</a></div>;
 
   const submit = async (e: Event) => {
     e.preventDefault(); setBusy(true); setErr('');
@@ -42,68 +44,68 @@ export function JoinScreen() {
     if (r.created) track(s.brand.frontend, 'signup', { talent: offer, category: f.categorySlug || undefined });
     await s.refresh();
     go(next ?? (r.profile ? `/p/${r.profile.handle}` : r.created ? '/' : '/me'));
-    if (r.created) moment('signed-up', offer ? 'Joining as talent' : 'Joining');
+    if (r.created) moment('signed-up', offer ? t('Joining as talent') : t('Joining'));
   };
 
   return (
     <div class="join">
       <div class="join-pitch">
-        <h1>{offer ? 'Get booked by people near you' : 'Hire talent near you'}</h1>
-        <p class="muted">One free account does both: hire people, and offer your own work when you want to.</p>
+        <h1>{offer ? t('Get booked by people near you') : t('Hire talent near you')}</h1>
+        <p class="muted">{t('One free account does both: hire people, and offer your own work when you want to.')}</p>
         <ul class="ticks">
-          <li>Show up for people within {s.ref.meta.radiusMi} miles who are looking right now</li>
-          <li>Set packages, quote per event, or both</li>
-          <li>Star reviews come only from real bookings, so yours mean something</li>
-          <li>You keep your full price. The requester pays the service fee on top</li>
+          <li>{t('Show up for people within {miles} miles who are looking right now', { miles: s.ref.meta.radiusMi })}</li>
+          <li>{t('Set packages, quote per event, or both')}</li>
+          <li>{t('Star reviews come only from real bookings, so yours mean something')}</li>
+          <li>{t('You keep your full price. The requester pays the service fee on top')}</li>
         </ul>
         {offer && <JoinPreview f={f} />}
       </div>
-      {sentTo ? <div class="join-form card"><h2>Check your email</h2><CodeStep email={sentTo} use={use} back={() => setSentTo(null)} /></div> :
+      {sentTo ? <div class="join-form card"><h2>{t('Check your email')}</h2><CodeStep email={sentTo} use={use} back={() => setSentTo(null)} /></div> :
       <form class="join-form card" onSubmit={submit}>
         <div class="seg">
-          <button type="button" class={offer ? 'on' : ''} onClick={() => setOffer(true)}>I offer a service</button>
-          <button type="button" class={!offer ? 'on' : ''} onClick={() => setOffer(false)}>I only want to hire</button>
+          <button type="button" class={offer ? 'on' : ''} onClick={() => setOffer(true)}>{t('I offer a service')}</button>
+          <button type="button" class={!offer ? 'on' : ''} onClick={() => setOffer(false)}>{t('I only want to hire')}</button>
         </div>
-        <label class="field"><span>Your name</span><input class="input" required value={f.displayName} onInput={(e) => upd({ displayName: e.currentTarget.value })} autocomplete="name" /></label>
-        <label class="field"><span>Email</span><input class="input" type="email" required value={f.email} onInput={(e) => upd({ email: e.currentTarget.value })} autocomplete="email" /></label>
+        <label class="field"><span>{t('Your name')}</span><input class="input" required value={f.displayName} onInput={(e) => upd({ displayName: e.currentTarget.value })} autocomplete="name" /></label>
+        <label class="field"><span>{t('Email')}</span><input class="input" type="email" required value={f.email} onInput={(e) => upd({ email: e.currentTarget.value })} autocomplete="email" /></label>
         {offer && (
           <>
             <div class="seg sm">
-              <button type="button" class={f.kind === 'person' ? 'on' : ''} onClick={() => upd({ kind: 'person' })}>Just me</button>
-              <button type="button" class={f.kind === 'business' ? 'on' : ''} onClick={() => upd({ kind: 'business' })}>A business or crew</button>
+              <button type="button" class={f.kind === 'person' ? 'on' : ''} onClick={() => upd({ kind: 'person' })}>{t('Just me')}</button>
+              <button type="button" class={f.kind === 'business' ? 'on' : ''} onClick={() => upd({ kind: 'business' })}>{t('A business or crew')}</button>
             </div>
-            <label class="field"><span>{f.kind === 'business' ? 'Business name' : 'Name people book you by'}</span><input class="input" value={f.name} onInput={(e) => upd({ name: e.currentTarget.value })} placeholder={f.kind === 'business' ? 'e.g. Bayline Sound' : 'Your name or stage name'} /></label>
-            <label class="field"><span>What you do</span>
+            <label class="field"><span>{f.kind === 'business' ? t('Business name') : t('Name people book you by')}</span><input class="input" value={f.name} onInput={(e) => upd({ name: e.currentTarget.value })} placeholder={f.kind === 'business' ? t('e.g. Bayline Sound') : t('Your name or stage name')} /></label>
+            <label class="field"><span>{t('What you do')}</span>
               <select class="input" required value={f.categorySlug} onChange={(e) => upd({ categorySlug: e.currentTarget.value })}>
-                <option value="">Choose</option>
+                <option value="">{t('Choose')}</option>
                 {(['creative', 'nightlife', 'vendor'] as const).map((g) => (
-                  <optgroup label={{ creative: 'Creative', nightlife: 'Nightlife', vendor: 'Vendors' }[g]}>
+                  <optgroup label={{ creative: t('Creative'), nightlife: t('Nightlife'), vendor: t('Vendors') }[g]}>
                     {leaves.filter((c) => c.group === g).map((c) => {
                       const parent = s.ref.categories.find((x) => x.id === c.parentId);
-                      return <option value={c.slug}>{parent ? `${parent.name}: ${c.name}` : c.name}</option>;
+                      return <option value={c.slug}>{parent ? `${tData(parent.name)}: ${tData(c.name)}` : tData(c.name)}</option>;
                     })}
                   </optgroup>
                 ))}
               </select>
             </label>
-            <label class="field"><span>One line about your work</span><input class="input" required maxLength={120} value={f.headline} onInput={(e) => upd({ headline: e.currentTarget.value })} placeholder="e.g. Wedding films with a documentary feel" /></label>
+            <label class="field"><span>{t('One line about your work')}</span><input class="input" required maxLength={120} value={f.headline} onInput={(e) => upd({ headline: e.currentTarget.value })} placeholder={t('e.g. Wedding films with a documentary feel')} /></label>
             <div class="row">
-              <label class="field"><span>Where you're based</span>
+              <label class="field"><span>{t("Where you're based")}</span>
                 <select class="input" value={f.areaSlug} onChange={(e) => upd({ areaSlug: e.currentTarget.value })}>
-                  <option value="">Where I am now</option>
+                  <option value="">{t('Where I am now')}</option>
                   {localAreas.map((a) => <option value={a.slug}>{a.name}</option>)}
                 </select>
               </label>
-              <label class="field"><span>Usually from ($)</span><input class="input sm" inputMode="numeric" value={f.from} onInput={(e) => upd({ from: e.currentTarget.value.replace(/\D/g, '') })} placeholder="optional" /></label>
+              <label class="field"><span>{t('Usually from ($)')}</span><input class="input sm" inputMode="numeric" value={f.from} onInput={(e) => upd({ from: e.currentTarget.value.replace(/\D/g, '') })} placeholder={t('optional')} /></label>
             </div>
             <LanguagePicker value={f.languages} onChange={(languages) => upd({ languages })} />
-            <p class="muted sm">You can add packages, photos and more profiles after.</p>
+            <p class="muted sm">{t('You can add packages, photos and more profiles after.')}</p>
           </>
         )}
-        <label class="check"><input type="checkbox" required checked={adult} onChange={(e) => setAdult(e.currentTarget.checked)} /> <span>I'm 18 or older and agree to the <a href="#/legal/terms" target="_blank">terms</a> and <a href="#/legal/privacy" target="_blank">privacy policy</a>.</span></label>
+        <label class="check"><input type="checkbox" required checked={adult} onChange={(e) => setAdult(e.currentTarget.checked)} /> <span>{t("I'm 18 or older and agree to the")} <a href="#/legal/terms" target="_blank">{t('terms')}</a> {t('and')} <a href="#/legal/privacy" target="_blank">{t('privacy policy')}</a>.</span></label>
         {err && <p class="problem" role="alert">{err}</p>}
-        <button class="btn wide" disabled={busy}>{busy ? 'Sending a code…' : offer ? 'Create my profile' : 'Create account'}</button>
-        <p class="muted sm center">No password: we email you a code. Already have an account? <a href={href('/signin', { next: next ?? undefined })}>Sign in</a></p>
+        <button class="btn wide" disabled={busy}>{busy ? t('Sending a code…') : offer ? t('Create my profile') : t('Create account')}</button>
+        <p class="muted sm center">{t('No password: we email you a code. Already have an account?')} <a href={href('/signin', { next: next ?? undefined })}>{t('Sign in')}</a></p>
       </form>}
     </div>
   );
@@ -114,17 +116,17 @@ export function JoinScreen() {
 export function MeScreen() {
   const s = useSession();
   const [adding, setAdding] = useState(false);
-  if (!s.me.account) return <div class="narrow"><a class="btn" href="#/signin">Sign in</a></div>;
+  if (!s.me.account) return <div class="narrow"><a class="btn" href="#/signin">{t('Sign in')}</a></div>;
   const a = s.me.account;
   return (
     <div>
       <h1>{a.displayName}</h1>
-      <p class="muted">Plan: {a.plans.length ? a.plans.map((c) => s.ref.meta.plans.find((x) => x.code === c)?.name ?? c).join(' + ') : 'Free'} · <a href="#/plans">change</a></p>
+      <p class="muted">{a.plans.length ? t('Plan: {plans}', { plans: a.plans.map((c) => tData(s.ref.meta.plans.find((x) => x.code === c)?.name ?? c)).join(' + ') }) : t('Plan: Free')} · <a href="#/plans">{t('change')}</a></p>
       <WaitingOnYou />
-      <h2>Your profiles</h2>
-      <p class="muted sm">One account can run several profiles: you as a DJ, your photo business, your crew.</p>
-      <div class="tiles">{a.profiles.map((p) => <div class="tile-wrap"><TalentTile p={p} /><a class="btn ghost sm wide" href={`#/edit/${p.handle}`}>Edit</a></div>)}
-        <button class="talent-tile add" onClick={() => setAdding(true)}><span class="plus">+</span>Add a profile</button>
+      <h2>{t('Your profiles')}</h2>
+      <p class="muted sm">{t('One account can run several profiles: you as a DJ, your photo business, your crew.')}</p>
+      <div class="tiles">{a.profiles.map((p) => <div class="tile-wrap"><TalentTile p={p} /><a class="btn ghost sm wide" href={`#/edit/${p.handle}`}>{t('Edit')}</a></div>)}
+        <button class="talent-tile add" onClick={() => setAdding(true)}><span class="plus">+</span>{t('Add a profile')}</button>
       </div>
       {adding && <AddProfile onClose={() => setAdding(false)} />}
       <EmailSettings />
@@ -147,13 +149,13 @@ function EmailSettings() {
   };
   return (
     <section class="email-settings">
-      <h2>Emails</h2>
-      <p class="muted sm">{p.email ? <>We email {p.email}. Bookings, payments and sign-in codes always come by email.</> : 'Add an email to get booking news by email.'}</p>
+      <h2>{t('Emails')}</h2>
+      <p class="muted sm">{p.email ? t('We email {email}. Bookings, payments and sign-in codes always come by email.', { email: p.email }) : t('Add an email to get booking news by email.')}</p>
       <ChangeEmail current={p.email} done={r.reload} />
-      <label class="check"><input type="checkbox" checked={p.messages} onChange={(e) => set({ messages: e.currentTarget.checked })} /> <span>New messages (one email per conversation until you read it)</span></label>
-      <label class="check"><input type="checkbox" checked={p.activity} onChange={(e) => set({ activity: e.currentTarget.checked })} /> <span>Reviews, comments, recommendations and gig replies</span></label>
+      <label class="check"><input type="checkbox" checked={p.messages} onChange={(e) => set({ messages: e.currentTarget.checked })} /> <span>{t('New messages (one email per conversation until you read it)')}</span></label>
+      <label class="check"><input type="checkbox" checked={p.activity} onChange={(e) => set({ activity: e.currentTarget.checked })} /> <span>{t('Reviews, comments, recommendations and gig replies')}</span></label>
       {err && <p class="problem" role="alert">{err}</p>}
-      <p class="muted sm" role="status">{saved ? 'Saved.' : ''}</p>
+      <p class="muted sm" role="status">{saved ? t('Saved.') : ''}</p>
     </section>
   );
 }
@@ -165,20 +167,20 @@ export function EmailOffScreen() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const topic = query.get('topic');
-  const what = topic === 'messages' ? 'new messages' : 'reviews, comments and gig replies';
+  const what = topic === 'messages' ? t('new messages') : t('reviews, comments and gig replies');
   return (
     <div class="narrow">
-      <h1>Turn off emails</h1>
+      <h1>{t('Turn off emails')}</h1>
       {done ? (
-        <><p>Done. You won't get emails about {done} any more.</p><p class="muted sm">Bookings, payments and sign-in codes still come by email. You can turn these back on in <a href="#/me">your account</a>.</p></>
+        <><p>{t("Done. You won't get emails about {what} any more.", { what })}</p><p class="muted sm">{t('Bookings, payments and sign-in codes still come by email. You can turn these back on in')} <a href="#/me">{t('your account')}</a>.</p></>
       ) : (
         <>
-          <p>Stop emails about {what}?</p>
+          <p>{t('Stop emails about {what}?', { what })}</p>
           {err && <p class="problem" role="alert">{err}</p>}
           <button class="btn" disabled={busy} onClick={async () => {
             setBusy(true); setErr('');
             try { const r = await act.emailOff({ a: query.get('a') ?? '', t: query.get('t') ?? '', topic: topic ?? '' }); setDone(r.what); } catch (e) { setErr(say(e)); setBusy(false); }
-          }}>{busy ? 'Turning off…' : 'Turn them off'}</button>
+          }}>{busy ? t('Turning off…') : t('Turn them off')}</button>
         </>
       )}
     </div>
@@ -191,13 +193,13 @@ function SignOutEverywhere() {
   const [err, setErr] = useState('');
   return (
     <section class="signout-all">
-      <h2>Signed in somewhere you shouldn't be?</h2>
-      <p class="muted sm">Sign out on every phone and computer, this one included. You sign back in with a new code.</p>
+      <h2>{t("Signed in somewhere you shouldn't be?")}</h2>
+      <p class="muted sm">{t('Sign out on every phone and computer, this one included. You sign back in with a new code.')}</p>
       {err && <p class="problem" role="alert">{err}</p>}
       <button class="btn ghost sm" disabled={busy} onClick={async () => {
         setBusy(true); setErr('');
         try { await act.signoutEverywhere(); await s.refresh(); go('/signin'); } catch (x) { setErr(say(x)); setBusy(false); }
-      }}>{busy ? 'Signing out…' : 'Sign out everywhere'}</button>
+      }}>{busy ? t('Signing out…') : t('Sign out everywhere')}</button>
     </section>
   );
 }
@@ -208,21 +210,21 @@ function AddProfile({ onClose }: { onClose: () => void }) {
   const [err, setErr] = useState('');
   const leaves = s.ref.categories.filter((c) => !s.ref.categories.some((k) => k.parentId === c.id));
   return (
-    <Modal title="Add a profile" onClose={onClose}>
+    <Modal title={t('Add a profile')} onClose={onClose}>
       <form onSubmit={async (e) => {
         e.preventDefault();
         try { const p = await act.addProfile(f); await s.refresh(); go(`/edit/${p.handle}`, { tab: 'work' }); onClose(); } catch (x) { setErr(say(x)); }
       }}>
-        <label class="field"><span>Name</span><input class="input" required value={f.name} onInput={(e) => setF({ ...f, name: e.currentTarget.value })} /></label>
-        <label class="field"><span>What it offers</span>
+        <label class="field"><span>{t('Name')}</span><input class="input" required value={f.name} onInput={(e) => setF({ ...f, name: e.currentTarget.value })} /></label>
+        <label class="field"><span>{t('What it offers')}</span>
           <select class="input" required value={f.categorySlug} onChange={(e) => setF({ ...f, categorySlug: e.currentTarget.value })}>
-            <option value="">Choose</option>{leaves.map((c) => <option value={c.slug}>{c.name}</option>)}
+            <option value="">{t('Choose')}</option>{leaves.map((c) => <option value={c.slug}>{tData(c.name)}</option>)}
           </select>
         </label>
-        <label class="field"><span>One line</span><input class="input" required value={f.headline} onInput={(e) => setF({ ...f, headline: e.currentTarget.value })} /></label>
-        <label class="check"><input type="checkbox" checked={f.kind === 'business'} onChange={(e) => setF({ ...f, kind: e.currentTarget.checked ? 'business' : 'person' })} /> It's a business or crew</label>
+        <label class="field"><span>{t('One line')}</span><input class="input" required value={f.headline} onInput={(e) => setF({ ...f, headline: e.currentTarget.value })} /></label>
+        <label class="check"><input type="checkbox" checked={f.kind === 'business'} onChange={(e) => setF({ ...f, kind: e.currentTarget.checked ? 'business' : 'person' })} /> {t("It's a business or crew")}</label>
         {err && <p class="problem">{err}</p>}
-        <button class="btn wide">Add profile</button>
+        <button class="btn wide">{t('Add profile')}</button>
       </form>
     </Modal>
   );
@@ -253,50 +255,50 @@ export function PlansScreen() {
   const firstProfile = s.me.account?.profiles[0];
   return (
     <div>
-      <h1>Plans</h1>
-      <p class="muted">Free covers everything within {s.ref.meta.radiusMi} miles of you: search, book, message, review, post gig calls.</p>
+      <h1>{t('Plans')}</h1>
+      <p class="muted">{t('Free covers everything within {miles} miles of you: search, book, message, review, post gig calls.', { miles: s.ref.meta.radiusMi })}</p>
       {err && <p class="problem">{err}</p>}
       <div class="plans">
-        <div class="plan card"><b>Free</b><div class="big-money">$0</div><ul class="ticks"><li>Everything local</li><li>Offer your work, take bookings</li><li>Gig calls in your categories</li></ul></div>
+        <div class="plan card"><b>{t('Free plan')}</b><div class="big-money">$0</div><ul class="ticks"><li>{t('Everything local')}</li><li>{t('Offer your work, take bookings')}</li><li>{t('Gig calls in your categories')}</li></ul></div>
         {s.ref.meta.plans.map((p) => (
           <div class={`plan card ${p.code === 'passport' ? 'lead' : ''}`}>
-            <b>{p.name}</b><div class="big-money">{money(p.priceCents)}<span class="muted sm">/{p.period}</span></div>
-            <ul class="ticks">{p.perks.map((x) => <li>{x}</li>)}</ul>
-            <button class={`btn wide ${has(p.code) ? 'ghost' : ''}`} onClick={() => toggle(p.code)}>{has(p.code) ? 'Cancel' : `Start ${p.name}`}</button>
+            <b>{tData(p.name)}</b><div class="big-money">{money(p.priceCents)}<span class="muted sm">/{{ month: t('month') }[p.period]}</span></div>
+            <ul class="ticks">{p.perks.map((x) => <li>{tData(x)}</li>)}</ul>
+            <button class={`btn wide ${has(p.code) ? 'ghost' : ''}`} onClick={() => toggle(p.code)}>{has(p.code) ? t('Cancel') : t('Start {plan}', { plan: tData(p.name) })}</button>
           </div>
         ))}
       </div>
-      <p class="muted sm">Talent with Passport choose extra cities where they count as local. Hirers with Passport can book anywhere.</p>
+      <p class="muted sm">{t('Talent with Passport choose extra cities where they count as local. Hirers with Passport can book anywhere.')}</p>
       <div class="plan-who">
-        <div class="card"><b>Hiring?</b><p class="muted sm">Stay free while what you need is near you. Passport is for booking in {away.join(', ')} and every new city; Business is for venues, managers and agencies who hire every week.</p></div>
-        <div class="card"><b>Offering your work?</b><p class="muted sm">Free gets you found by everyone within {s.ref.meta.radiusMi} miles and keeps your full price. Passport makes you local in other cities you choose, with no out-of-town fee for the people who book you there.</p></div>
+        <div class="card"><b>{t('Hiring?')}</b><p class="muted sm">{t('Stay free while what you need is near you. Passport is for booking in {cities} and every new city; Business is for venues, managers and agencies who hire every week.', { cities: away.join(', ') })}</p></div>
+        <div class="card"><b>{t('Offering your work?')}</b><p class="muted sm">{t('Free gets you found by everyone within {miles} miles and keeps your full price. Passport makes you local in other cities you choose, with no out-of-town fee for the people who book you there.', { miles: s.ref.meta.radiusMi })}</p></div>
       </div>
       {checkout && plan && checkout.cancel && (
-        <Modal title={`Cancel ${plan.name}?`} onClose={() => setCheckout(null)}>
-          <p>You keep {plan.name} until the end of the month you paid for, then you're back on Free. Nothing you've booked changes.</p>
+        <Modal title={t('Cancel {plan}?', { plan: tData(plan.name) })} onClose={() => setCheckout(null)}>
+          <p>{t("You keep {plan} until the end of the month you paid for, then you're back on Free. Nothing you've booked changes.", { plan: tData(plan.name) })}</p>
           {err && <p class="problem sm">{err}</p>}
-          <div class="row"><button class="btn" onClick={confirm}>Cancel {plan.name}</button><button class="btn ghost" onClick={() => setCheckout(null)}>Keep it</button></div>
+          <div class="row"><button class="btn" onClick={confirm}>{t('Cancel {plan}', { plan: tData(plan.name) })}</button><button class="btn ghost" onClick={() => setCheckout(null)}>{t('Keep it')}</button></div>
         </Modal>
       )}
       {checkout && plan && !checkout.cancel && (
-        <PayDialog title={`Start ${plan.name}`} label={`${plan.name}, first month`} amountCents={plan.priceCents}
+        <PayDialog title={t('Start {plan}', { plan: tData(plan.name) })} label={t('{plan}, first month', { plan: tData(plan.name) })} amountCents={plan.priceCents}
           pay={(card) => act.subscribe(checkout.code, card)} onClose={() => setCheckout(null)}
           onPaid={async () => { await s.refresh(); setDone(checkout.code); setCheckout(null); }}>
-          <ul class="ticks">{plan.perks.map((x) => <li>{x}</li>)}</ul>
-          <p class="muted sm">{money(plan.priceCents)} a month by card, renewing monthly. Cancel any time from this page; it runs to the end of the month you paid for.</p>
+          <ul class="ticks">{plan.perks.map((x) => <li>{tData(x)}</li>)}</ul>
+          <p class="muted sm">{t('{price} a month by card, renewing monthly. Cancel any time from this page; it runs to the end of the month you paid for.', { price: money(plan.priceCents) })}</p>
         </PayDialog>
       )}
-      {ends && <div class="good-note">Cancelled. You keep it until {date(ends)}. <a href="#/payments">Your payments</a></div>}
+      {ends && <div class="good-note">{t('Cancelled. You keep it until {date}.', { date: date(ends) })} <a href="#/payments">{t('Your payments')}</a></div>}
       {done && (
-        <Modal title={done === 'passport' ? 'Passport is on' : 'Business is on'} onClose={() => setDone(null)}>
+        <Modal title={done === 'passport' ? t('Passport is on') : t('Business is on')} onClose={() => setDone(null)}>
           {done === 'passport'
-            ? <ul class="ticks"><li>You can book and message people in {away.join(', ')}.</li>{firstProfile && <li>Choose the cities where <b>{firstProfile.name}</b> counts as local.</li>}</ul>
-            : <ul class="ticks"><li>Save people to shortlists with notes, side by side.</li><li>See who applied to your gig calls and sort them.</li><li>Passport is included.</li></ul>}
+            ? <ul class="ticks"><li>{t('You can book and message people in {cities}.', { cities: away.join(', ') })}</li>{firstProfile && <li>{t('Choose the cities where {name} counts as local.', { name: firstProfile.name })}</li>}</ul>
+            : <ul class="ticks"><li>{t('Save people to shortlists with notes, side by side.')}</li><li>{t('See who applied to your gig calls and sort them.')}</li><li>{t('Passport is included.')}</li></ul>}
           <div class="row">
-            {done === 'passport' && firstProfile ? <a class="btn" href={href(`/edit/${firstProfile.handle}`, { tab: 'travel' })} onClick={() => setDone(null)}>Choose your cities</a>
-              : done === 'business' ? <a class="btn" href="#/lists" onClick={() => setDone(null)}>Open shortlists</a>
-              : <a class="btn" href={href('/search', { preview: '1' })} onClick={() => setDone(null)}>Search every city</a>}
-            <button class="btn ghost" onClick={() => setDone(null)}>Close</button>
+            {done === 'passport' && firstProfile ? <a class="btn" href={href(`/edit/${firstProfile.handle}`, { tab: 'travel' })} onClick={() => setDone(null)}>{t('Choose your cities')}</a>
+              : done === 'business' ? <a class="btn" href="#/lists" onClick={() => setDone(null)}>{t('Open shortlists')}</a>
+              : <a class="btn" href={href('/search', { preview: '1' })} onClick={() => setDone(null)}>{t('Search every city')}</a>}
+            <button class="btn ghost" onClick={() => setDone(null)}>{t('Close')}</button>
           </div>
         </Modal>
       )}
@@ -317,28 +319,28 @@ export function GigsScreen() {
   return (
     <div>
       <div class="results-head">
-        <h1>{w.gigs ?? 'Gig calls'}</h1>
-        <button class="btn" onClick={() => (s.me.account ? setPosting(true) : go('/join', { next: '/gigs' }))}>Post</button>
+        <h1>{w.gigs ?? t('Gig calls')}</h1>
+        <button class="btn" onClick={() => (s.me.account ? setPosting(true) : go('/join', { next: '/gigs' }))}>{t('Post')}</button>
       </div>
-      <p class="muted">{w.gigsBlurb ?? 'People near you who need someone. Talent can apply with one tap.'}</p>
+      <p class="muted">{w.gigsBlurb ?? t('People near you who need someone. Talent can apply with one tap.')}</p>
       <div class="chips">
-        {([['', 'Everything'], ['gig_call', 'Gig calls'], ['question', 'Questions'], ['post', 'News']] as const).map(([k, l]) =>
+        {([['', t('Everything')], ['gig_call', t('Gig calls')], ['question', t('Questions')], ['post', t('News')]] as const).map(([k, l]) =>
           <a class={`chip ${kind === k ? 'on' : ''}`} href={href('/gigs', { category: category || undefined, kind: k || undefined })}>{l}</a>)}
       </div>
       <div class="chips scroll-x">
-        <a class={`chip ${!category ? 'on' : ''}`} href={href('/gigs', { kind: kind || undefined })}>All categories</a>
-        {roots.map((c) => <a class={`chip ${category === c.slug ? 'on' : ''}`} href={href('/gigs', { category: c.slug, kind: kind || undefined })}>{c.name}</a>)}
+        <a class={`chip ${!category ? 'on' : ''}`} href={href('/gigs', { kind: kind || undefined })}>{t('All categories')}</a>
+        {roots.map((c) => <a class={`chip ${category === c.slug ? 'on' : ''}`} href={href('/gigs', { category: c.slug, kind: kind || undefined })}>{tData(c.name)}</a>)}
       </div>
       {feed.loading && <Loading />}
       {feed.error ? <Problem error={feed.error} /> : null}
-      {feed.data?.length === 0 && <Empty title="Nothing here yet">Be the first to post.</Empty>}
+      {feed.data?.length === 0 && <Empty title={t('Nothing here yet')}>{t('Be the first to post.')}</Empty>}
       <div class="list">{feed.data?.map((p) => <PostCard p={p} reload={feed.reload} />)}</div>
       {posting && <Composer onClose={() => setPosting(false)} done={feed.reload} />}
     </div>
   );
 }
 
-const KIND_LABEL: Record<Post['kind'], string> = { gig_call: 'Gig call', question: 'Question', post: 'News' };
+const KIND_LABEL: Record<Post['kind'], string> = { gig_call: t('Gig call'), question: t('Question'), post: t('News') };
 
 /** One post in a feed: gig call (apply / see who applied), question or news, with its replies. */
 export function PostCard({ p, reload }: { p: Post; reload: () => void }) {
@@ -351,19 +353,19 @@ export function PostCard({ p, reload }: { p: Post; reload: () => void }) {
     <div class="post card">
       <div class="post-top">
         <Badge tone={p.kind === 'gig_call' ? 'accent' : 'plain'}>{KIND_LABEL[p.kind]}</Badge>
-        {p.mine && <Badge tone="good">Yours</Badge>}
-        <span class="muted sm">{s.cat(p.categoryId)?.name} · {s.cityName(p.cityId)} · {date(p.createdAt)}</span>
+        {p.mine && <Badge tone="good">{t('Yours')}</Badge>}
+        <span class="muted sm">{tData(s.cat(p.categoryId)?.name ?? '')} · {s.cityName(p.cityId)} · {date(p.createdAt)}</span>
       </div>
       <b class="post-title">{p.title}</b>
       {p.body && <p>{p.body}</p>}
       <div class="post-foot">
         {p.gigDate && <span>{date(p.gigDate)}</span>}
-        {p.budgetCents && <b>Budget {money(p.budgetCents)}</b>}
-        <span class="muted sm">{p.authorHandle ? <a href={`#/p/${p.authorHandle}`}>{p.authorName}</a> : p.authorName}{p.kind === 'gig_call' ? ` · ${p.applicationCount} applied` : ''}</span>
-        <button class="link sm" onClick={() => setReplies(true)}>{p.replyCount ? `${p.replyCount} ${p.replyCount === 1 ? 'reply' : 'replies'}` : 'Reply'}</button>
+        {p.budgetCents && <b>{t('Budget {price}', { price: money(p.budgetCents) })}</b>}
+        <span class="muted sm">{p.authorHandle ? <a href={`#/p/${p.authorHandle}`}>{p.authorName}</a> : p.authorName}{p.kind === 'gig_call' ? ` · ${t('{n} applied', { n: p.applicationCount })}` : ''}</span>
+        <button class="link sm" onClick={() => setReplies(true)}>{p.replyCount ? tn(p.replyCount, '{n} reply', '{n} replies') : t('Reply')}</button>
         {p.kind === 'gig_call' && (p.mine
-          ? <button class="btn sm" onClick={() => setSeeing(true)}>See who applied</button>
-          : <button class="btn sm" onClick={() => needAccount(() => setApplying(true))}>Apply</button>)}
+          ? <button class="btn sm" onClick={() => setSeeing(true)}>{t('See who applied')}</button>
+          : <button class="btn sm" onClick={() => needAccount(() => setApplying(true))}>{t('Apply')}</button>)}
       </div>
       {applying && <Apply post={p} onClose={() => setApplying(false)} done={reload} />}
       {seeing && <Applicants post={p} onClose={() => { setSeeing(false); reload(); }} />}
@@ -381,15 +383,15 @@ function Replies({ post, onClose }: { post: Post; onClose: () => void }) {
     <Modal title={post.title} onClose={onClose}>
       {post.body && <p class="muted">{post.body}</p>}
       {list.loading && <Loading />}
-      {list.data?.length === 0 && <p class="muted">No replies yet.</p>}
+      {list.data?.length === 0 && <p class="muted">{t('No replies yet.')}</p>}
       <div class="replies">{list.data?.map((r) => <div class="reply"><b>{r.authorName}</b> <span class="muted sm">· {date(r.at)}</span><p>{r.body}</p></div>)}</div>
       {s.me.account
         ? <form onSubmit={async (e) => { e.preventDefault(); try { await act.reply(post.id, body); setBody(''); list.reload(); } catch (x) { setErr(say(x)); } }}>
-            <textarea class="input" rows={2} required maxLength={4000} value={body} onInput={(e) => setBody(e.currentTarget.value)} placeholder={post.kind === 'question' ? 'Share what you know' : 'Write a reply'} aria-label="Reply" />
+            <textarea class="input" rows={2} required maxLength={4000} value={body} onInput={(e) => setBody(e.currentTarget.value)} placeholder={post.kind === 'question' ? t('Share what you know') : t('Write a reply')} aria-label={t('Reply')} />
             {err && <p class="problem sm">{err}</p>}
-            <button class="btn sm">Reply</button>
+            <button class="btn sm">{t('Reply')}</button>
           </form>
-        : <a class="btn sm" href={href('/join', { next: '/gigs' })}>Join to reply</a>}
+        : <a class="btn sm" href={href('/join', { next: '/gigs' })}>{t('Join to reply')}</a>}
     </Modal>
   );
 }
@@ -401,30 +403,30 @@ export function Composer({ onClose, done, initial = 'gig_call' }: { onClose: () 
   const [err, setErr] = useState('');
   const gig = f.kind === 'gig_call';
   return (
-    <Modal title={gig ? 'Post a gig call' : f.kind === 'question' ? 'Ask a question' : 'Share news'} onClose={onClose}>
+    <Modal title={gig ? t('Post a gig call') : f.kind === 'question' ? t('Ask a question') : t('Share news')} onClose={onClose}>
       <form onSubmit={async (e) => {
         e.preventDefault();
         try {
           await act.post({ categoryId: f.categoryId, kind: f.kind, title: f.title, body: f.body, gigDate: gig && f.gigDate ? f.gigDate : undefined, budgetCents: gig && f.budget ? Number(f.budget) * 100 : undefined });
           done(); onClose();
-          if (gig) moment('gig-call-posted', 'Posting a gig call');
+          if (gig) moment('gig-call-posted', t('Posting a gig call'));
         } catch (x) { setErr(say(x)); }
       }}>
         <div class="seg">{(['gig_call', 'question', 'post'] as const).map((k) => <button type="button" class={f.kind === k ? 'on' : ''} onClick={() => setF({ ...f, kind: k })}>{KIND_LABEL[k]}</button>)}</div>
-        <label class="field"><span>{gig ? 'Who you need' : 'Topic'}</span>
+        <label class="field"><span>{gig ? t('Who you need') : t('Topic')}</span>
           <select class="input" required value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: e.currentTarget.value })}>
-            <option value="">Choose</option>{s.ref.categories.map((c) => <option value={c.id}>{c.parentId ? '  ' : ''}{c.name}</option>)}
+            <option value="">{t('Choose')}</option>{s.ref.categories.map((c) => <option value={c.id}>{c.parentId ? '  ' : ''}{tData(c.name)}</option>)}
           </select>
         </label>
-        <label class="field"><span>{gig ? 'Title' : f.kind === 'question' ? 'Your question' : 'Headline'}</span><input class="input" required maxLength={200} value={f.title} onInput={(e) => setF({ ...f, title: e.currentTarget.value })}
-          placeholder={gig ? 'e.g. DJ for a rooftop birthday, 80 people' : f.kind === 'question' ? 'e.g. Who rents a photo booth near Seminole Heights?' : 'e.g. Open decks night, first Tuesday'} /></label>
-        <label class="field"><span>Details</span><textarea class="input" rows={3} maxLength={4000} value={f.body} onInput={(e) => setF({ ...f, body: e.currentTarget.value })} /></label>
+        <label class="field"><span>{gig ? t('Title') : f.kind === 'question' ? t('Your question') : t('Headline')}</span><input class="input" required maxLength={200} value={f.title} onInput={(e) => setF({ ...f, title: e.currentTarget.value })}
+          placeholder={gig ? t('e.g. DJ for a rooftop birthday, 80 people') : f.kind === 'question' ? t('e.g. Who rents a photo booth near Seminole Heights?') : t('e.g. Open decks night, first Tuesday')} /></label>
+        <label class="field"><span>{t('Details')}</span><textarea class="input" rows={3} maxLength={4000} value={f.body} onInput={(e) => setF({ ...f, body: e.currentTarget.value })} /></label>
         {gig && <div class="row">
-          <label class="field"><span>Date</span><input class="input" type="date" value={f.gigDate} onInput={(e) => setF({ ...f, gigDate: e.currentTarget.value })} /></label>
-          <label class="field"><span>Budget ($)</span><input class="input sm" inputMode="numeric" value={f.budget} onInput={(e) => setF({ ...f, budget: e.currentTarget.value.replace(/\D/g, '') })} /></label>
+          <label class="field"><span>{t('Date')}</span><input class="input" type="date" value={f.gigDate} onInput={(e) => setF({ ...f, gigDate: e.currentTarget.value })} /></label>
+          <label class="field"><span>{t('Budget ($)')}</span><input class="input sm" inputMode="numeric" value={f.budget} onInput={(e) => setF({ ...f, budget: e.currentTarget.value.replace(/\D/g, '') })} /></label>
         </div>}
         {err && <p class="problem">{err}</p>}
-        <button class="btn wide">Post</button>
+        <button class="btn wide">{t('Post')}</button>
       </form>
     </Modal>
   );
@@ -437,14 +439,14 @@ function Apply({ post, onClose, done }: { post: Post; onClose: () => void; done:
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   return (
-    <Modal title={`Apply: ${post.title}`} onClose={onClose}>
+    <Modal title={t('Apply: {title}', { title: post.title })} onClose={onClose}>
       {profiles.length === 0
-        ? <><p>You need a profile to apply.</p><a class="btn" href="#/me" onClick={onClose}>Add a profile</a></>
+        ? <><p>{t('You need a profile to apply.')}</p><a class="btn" href="#/me" onClick={onClose}>{t('Add a profile')}</a></>
         : <form onSubmit={async (e) => { e.preventDefault(); try { await act.apply(post.id, pid, msg); done(); onClose(); } catch (x) { setErr(say(x)); } }}>
-            <label class="field"><span>Apply as</span><select class="input" value={pid} onChange={(e) => setPid(e.currentTarget.value)}>{profiles.map((p) => <option value={p.id}>{p.name}</option>)}</select></label>
-            <label class="field"><span>Message</span><textarea class="input" rows={3} value={msg} onInput={(e) => setMsg(e.currentTarget.value)} placeholder="Why you're a fit, and your price for this." /></label>
+            <label class="field"><span>{t('Apply as')}</span><select class="input" value={pid} onChange={(e) => setPid(e.currentTarget.value)}>{profiles.map((p) => <option value={p.id}>{p.name}</option>)}</select></label>
+            <label class="field"><span>{t('Message')}</span><textarea class="input" rows={3} value={msg} onInput={(e) => setMsg(e.currentTarget.value)} placeholder={t("Why you're a fit, and your price for this.")} /></label>
             {err && <p class="problem">{err}</p>}
-            <button class="btn wide">Send application</button>
+            <button class="btn wide">{t('Send application')}</button>
           </form>}
     </Modal>
   );
@@ -456,17 +458,17 @@ function JoinPreview({ f }: { f: { displayName: string; name: string; categorySl
   const cat = f.categorySlug ? s.cat(f.categorySlug) : undefined;
   const area = s.ref.areas.find((a) => a.slug === f.areaSlug);
   const card: ProfileCard = {
-    id: 'preview', handle: '', kind: f.kind, name: (f.name || f.displayName).trim() || (f.kind === 'business' ? 'Your business' : 'Your name'),
-    headline: f.headline.trim() || (cat ? `${cat.name}, Tampa Bay` : 'One line about your work'),
+    id: 'preview', handle: '', kind: f.kind, name: (f.name || f.displayName).trim() || (f.kind === 'business' ? t('Your business') : t('Your name')),
+    headline: f.headline.trim() || (cat ? `${tData(cat.name)}, Tampa Bay` : t('One line about your work')),
     cityId: area?.cityId ?? 'c-tpa', areaId: area?.id ?? null, categoryIds: cat ? [cat.id] : [],
     fromCents: f.from ? Number(f.from) * 100 : null, rating: null, reviewCount: 0, recommendationCount: 0, distanceMi: 0,
     access: 'local', featured: false, hasDeal: false, verified: false, avatarUrl: null, seed: false, languages: f.languages,
   };
   return (
-    <div class="join-preview" aria-label="Preview of your card in search">
-      <span class="muted sm">How people will find you</span>
+    <div class="join-preview" aria-label={t('Preview of your card in search')}>
+      <span class="muted sm">{t('How people will find you')}</span>
       <div class="join-preview-card" inert><TalentRow p={card} /></div>
-      <span class="muted sm">Add photos of your work, packages and a calendar right after.</span>
+      <span class="muted sm">{t('Add photos of your work, packages and a calendar right after.')}</span>
     </div>
   );
 }
@@ -480,15 +482,15 @@ function WaitingOnYou() {
   const items = list.data.flatMap((b) => {
     const prov = mine.has(b.providerProfileId);
     const say = prov
-      ? b.status === 'requested' ? `${b.requesterName} wants ${b.packageName ?? 'a quote'} on ${date(b.eventDate)}: answer` : null
-      : b.status === 'quoted' ? `${b.providerName} sent a quote: accept or decline`
-      : b.status === 'accepted' ? `${b.providerName} accepted: pay to lock ${date(b.eventDate)}` : null;
+      ? b.status === 'requested' ? (b.packageName ? t('{name} wants {what} on {date}: answer', { name: b.requesterName, what: b.packageName, date: date(b.eventDate) }) : t('{name} wants a quote on {date}: answer', { name: b.requesterName, date: date(b.eventDate) })) : null
+      : b.status === 'quoted' ? t('{name} sent a quote: accept or decline', { name: b.providerName })
+      : b.status === 'accepted' ? t('{name} accepted: pay to lock {date}', { name: b.providerName, date: date(b.eventDate) }) : null;
     return say ? [{ id: b.id, say }] : [];
   });
   if (!items.length) return null;
   return (
     <section class="waiting">
-      <h2>Waiting on you</h2>
+      <h2>{t('Waiting on you')}</h2>
       <div class="list">{items.map((x) => <a class="card waiting-row" href={href(`/bookings/${x.id}`)}>{x.say} →</a>)}</div>
     </section>
   );
