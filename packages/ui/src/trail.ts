@@ -1,6 +1,7 @@
 // What the tester did just before a feedback note: pages, presses, choices, server calls, errors. Kept in memory in
 // this tab only, never what anyone typed. Sent only with a note they choose to send (docs/feedback.md).
 import type { FeedbackCall, FeedbackError, FeedbackStep, FeedbackWhere } from '@tt/contract/core';
+import { t } from './i18n.tsx';
 
 const MAX = 40;
 // Kept in this tab's session storage too, so a reload doesn't lose what came before.
@@ -54,14 +55,14 @@ export function currentWhere(): FeedbackWhere {
   const [p = ''] = route.split('?');
   const parts = p.split('/').filter(Boolean);
   const screen = parts[0] ?? 'home';
-  return { screen, label: SCREEN_NAMES[screen] ?? `Page ${p}`, route, ids: parts[1] ? { id: decodeURIComponent(parts[1]) } : {}, state: {} };
+  return { screen, label: SCREEN_NAMES[screen] ?? t('Page {path}', { path: p }), route, ids: parts[1] ? { id: decodeURIComponent(parts[1]) } : {}, state: {} };
 }
 export const onScreenMs = () => Date.now() - screenSince;
 const SCREEN_NAMES: Record<string, string> = {
-  home: 'Home', search: 'Search', p: 'Profile', book: 'Booking form', bookings: 'Bookings', inbox: 'Messages', gigs: 'Gig calls',
-  join: 'Join', signin: 'Sign in', me: 'Your profiles', plans: 'Plans', edit: 'Profile editor', lists: 'Shortlists',
-  results: 'Team: results', reports: 'Team: reports', categories: 'Team: categories', verify: 'Team: verification',
-  money: 'Team: money', payments: 'Payments', feedback: 'Team: feedback',
+  home: t('Home'), search: t('Search'), p: t('Profile'), book: t('Booking form'), bookings: t('Bookings'), inbox: t('Messages'), gigs: t('Gig calls'),
+  join: t('Join'), signin: t('Sign in'), me: t('Your profiles'), plans: t('Plans'), edit: t('Profile editor'), lists: t('Shortlists'),
+  results: t('Team: results'), reports: t('Team: reports'), categories: t('Team: categories'), verify: t('Team: verification'),
+  money: t('Team: money'), payments: t('Payments'), feedback: t('Team: feedback'),
 };
 
 // ---------- listening (once per tab) ----------

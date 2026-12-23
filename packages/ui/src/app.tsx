@@ -1,5 +1,5 @@
 // Shared app shell: routing, the session (who and where), reference data. Each front end passes its Brand.
-import { LOCALE } from './i18n.tsx';
+import { LOCALE, t } from './i18n.tsx';
 import { createContext, type ComponentChildren, type FunctionComponent } from 'preact';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import type { Category, Frontend } from '@tt/contract/core';
@@ -95,8 +95,8 @@ export function SessionProvider({ brand, children }: { brand: Brand; children: C
   useEffect(() => {
     if (!err) return;
     const wait = paused ? Math.min(Math.max(paused.getTime() - Date.now() + 5000, 5000), 5 * 60_000) : 5000;
-    const t = setTimeout(() => setTries((n) => n + 1), wait);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setTries((n) => n + 1), wait);
+    return () => clearTimeout(timer);
   }, [err, tries, paused]);
   const s = useMemo<Session | null>(() => ref && me && ({
     brand, ref, me, refresh, refreshRef,
@@ -108,18 +108,18 @@ export function SessionProvider({ brand, children }: { brand: Brand; children: C
   if (err && paused) return (
     <div class="boot">
       <Logo />
-      <p><b>{brand.name} is paused for today.</b> It's back at {paused.toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' })} ({paused.toLocaleDateString(LOCALE, { weekday: 'long' })}), and this page will open by itself then. Nothing anyone did is lost.</p>
-      <p class="muted sm">The site runs on a free plan with a daily allowance, and today's is used up.</p>
-      <button class="btn ghost" onClick={() => setTries((n) => n + 1)}>Check now</button>
+      <p><b>{t('{name} is paused for today.', { name: brand.name })}</b> {t("It's back at {time} ({day}), and this page will open by itself then. Nothing anyone did is lost.", { time: paused.toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' }), day: paused.toLocaleDateString(LOCALE, { weekday: 'long' }) })}</p>
+      <p class="muted sm">{t("The site runs on a free plan with a daily allowance, and today's is used up.")}</p>
+      <button class="btn ghost" onClick={() => setTries((n) => n + 1)}>{t('Check now')}</button>
     </div>
   );
   if (err) return (
     <div class="boot">
       <Logo />
-      <p>Can't reach {brand.name} right now. It's usually back in a moment; trying again by itself.</p>
-      <button class="btn" onClick={() => setTries((n) => n + 1)}>Try now</button>
+      <p>{t("Can't reach {name} right now. It's usually back in a moment; trying again by itself.", { name: brand.name })}</p>
+      <button class="btn" onClick={() => setTries((n) => n + 1)}>{t('Try now')}</button>
     </div>
   );
-  if (!s) return <div class="boot"><Logo /><span class="muted"><span class="spinner" /> Loading</span></div>;
+  if (!s) return <div class="boot"><Logo /><span class="muted"><span class="spinner" /> {t('Loading')}</span></div>;
   return <Ctx.Provider value={s}>{children}</Ctx.Provider>;
 }
