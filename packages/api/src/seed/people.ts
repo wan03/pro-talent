@@ -38,6 +38,8 @@ interface Arch {
   bizSuffix?: string[];
   headline: string[]; about: string;
   title: string; mode: Service['pricingMode']; from?: number; pkgs?: Pkg[];
+  /** Extras on the service: name, dollars, whether more than one can be taken. Fixed prices (no random draws). */
+  addOns?: [name: string, dollars: number, multi?: boolean][];
   attrs?: () => Record<string, string | number | boolean>;
   captions: string[]; media?: PortfolioItem['mediaKind'];
   rentals?: [string, number, number][];
@@ -51,6 +53,7 @@ const archs: Arch[] = [
   { cat: 'wedding-photography', n: 3, kind: 'person', naming: 'person', headline: ['Wedding photographer, Tampa Bay', 'Weddings and elopements, Gulf Coast light', 'Bilingual wedding photography'],
     about: 'I photograph weddings around Tampa Bay, from courthouse elopements to 300-guest receptions. Calm on the day, fast on delivery.',
     title: 'Wedding photography', mode: 'packages',
+    addOns: [['Extra hour', 300, true], ['Second shooter', 450], ['Rush gallery in 7 days', 250]],
     pkgs: [['Elopement', 650, 120, ['2 hours', '150 edited photos', 'Online gallery']], ['Classic', 1900, 360, ['6 hours', 'Second shooter', '500 edited photos']], ['Full day', 3200, 600, ['10 hours', 'Second shooter', 'Engagement session', 'Album']]],
     attrs: () => ({ style: R.pick(enumOf('wedding-photography', 'style')), drone: R.chance(0.4), spanish: R.chance(0.5) }),
     captions: ['First look by the water', 'Reception send-off', 'Golden hour portraits', 'Getting ready', 'Ceremony in the courtyard'] },
@@ -108,6 +111,7 @@ const archs: Arch[] = [
 
   { cat: 'club-dj', n: 4, kind: 'person', naming: 'stage', headline: ['Club DJ, open format', 'Latin and reggaetón DJ', 'House and Afro house', 'Hip hop and R&B, Ybor regular'], media: 'audio',
     about: 'Club nights, brunch parties and private events. I read the room.', title: 'Club set', mode: 'both', from: 300,
+    addOns: [['Extra hour', 120, true], ['Lights', 150]],
     pkgs: [['2-hour set', 300, 120, ['2 hours']], ['Full night', 650, 300, ['5 hours', 'Own controller']], ['Night + gear', 900, 300, ['5 hours', 'Full sound system', 'Lights']]],
     attrs: () => ({ genre: R.pick(enumOf('club-dj', 'genre')), own_gear: R.chance(0.5), spanish: R.chance(0.5) }),
     captions: ['Live at {venue}', 'Brunch set', 'Mix: Friday warm-up'] },
@@ -154,6 +158,7 @@ const archs: Arch[] = [
     attrs: () => ({ cuisine: R.pick(['Mediterranean', 'Latin', 'Southern']) }), captions: ['Tasting menu', 'Dinner party', 'Dessert'] },
   { cat: 'bartending', n: 2, kind: 'person', naming: 'person', headline: ['Event bartender', 'Mobile bar and cocktails'],
     about: 'Licensed bartending for private events. You bring the alcohol, I bring the bar.', title: 'Bartending', mode: 'packages',
+    addOns: [['Signature cocktail menu', 75], ['Extra bartender, per hour', 35, true]],
     pkgs: [['By the hour', 45, null, ['1 bartender'], 3], ['Mobile bar', 700, 300, ['Bar setup', '2 bartenders', 'Signature cocktail']]],
     captions: ['Signature cocktail', 'Mobile bar setup', 'Wedding bar'] },
   { cat: 'audio-rental', n: 1, kind: 'business', naming: 'biz', bizSuffix: ['Audio'], headline: ['Sound system rental'],
@@ -307,6 +312,7 @@ export function buildSeed(): Store {
       id: svcId, profileId: p.id, categoryId: cat.id, title: a.title, description: a.about, pricingMode: a.mode,
       fromCents: packages.length ? Math.min(...packages.map(packageFrom)) : (a.from ?? 0) * 100,
       attributes: matchHeadline(p.headline, a.attrs ? a.attrs() : {}), packages,
+      ...(a.addOns ? { addOns: a.addOns.map(([name, d, multi], i) => ({ id: `add-${svcId}-${i}`, name, priceCents: d * 100, ...(multi ? { multi: true } : {}) })) } : {}),
     });
 
     // Each caption once per profile. The random draws stay exactly as before, so the rest of the seed

@@ -122,7 +122,14 @@ export interface Service {
   lesson?: LessonInfo | null;
   /** The talent's choice: a free date books at once and goes straight to paying, with no accept step. Packages only. */
   instantBook?: boolean;
+  /** Priced extras a client can add to any package (gigs only): an extra hour, editing, a second shooter. */
+  addOns?: AddOn[];
 }
+
+/** One extra on a service. `multi`: the client can take more than one (extra hours), up to MAX_ADDON_QTY. */
+export interface AddOn { id: Id; name: string; priceCents: Cents; multi?: boolean }
+export const MAX_ADDONS = 6;
+export const MAX_ADDON_QTY = 10;
 
 /** An instant booking holds the day this long for the client to pay; unpaid, it lets the day go. */
 export const INSTANT_HOLD_HOURS = 2;
@@ -233,7 +240,7 @@ export type BookingStatus =
   | 'declined' | 'cancelled' | 'expired';
 
 export type LineKind =
-  | 'package' | 'quote' | 'travel_fee' | 'flight' | 'hotel' | 'rental'
+  | 'package' | 'quote' | 'addon' | 'travel_fee' | 'flight' | 'hotel' | 'rental'
   | 'deal_discount' | 'platform_fee';
 
 export interface BookingLine {
@@ -271,6 +278,8 @@ export interface BookingRequest {
   eventDate: string;          // YYYY-MM-DD
   startTime?: string;         // HH:MM
   hours?: number;
+  /** Extras from the service's add-ons, with how many of each (1 unless the add-on allows more). */
+  addOns?: { id: Id; qty: number }[];
   venueId?: Id;
   address?: string;
   notes?: string;

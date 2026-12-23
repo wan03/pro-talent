@@ -693,3 +693,13 @@ fieldset.plain { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
 .stat span { color: var(--muted); font-size: 14px; }
 .alerts { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .alerts li { border-left: 4px solid var(--warn); padding: 6px 10px; background: var(--surface); border-radius: var(--radius-sm); }
+
+/* Add-ons: on the profile, in the booking form and in the editor. */
+.addons { margin-top: 10px; }
+.addon-list { list-style: none; padding: 0; margin: 4px 0 0; }
+.addon-list li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); font-size: .92em; }
+.addon-pick { align-items: center; gap: 10px; flex-wrap: nowrap; justify-content: space-between; }
+.addon-pick .field { margin: 0; flex: none; }
+.addon-pick .input.sm { width: 5em; }
+.addon-edit { align-items: flex-end; gap: 8px 12px; border-top: 1px solid var(--line); padding-top: 8px; margin-bottom: 8px; }
+.addon-edit .field.grow { min-width: 12em; }

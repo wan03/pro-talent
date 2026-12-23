@@ -242,6 +242,10 @@ function ServiceBox({ p, svc, mine }: { p: ProfileFull; svc: Service; mine: bool
               <ul class="ticks">{pkg.includes.map((x) => <li>{x}</li>)}</ul>
             </div>
           )}
+          {!lesson && svc.addOns && svc.addOns.length > 0 && (
+            <div class="addons"><span class="muted sm">{t('Add-ons')}</span>
+              <ul class="addon-list">{svc.addOns.map((x) => <li><span>{x.name}</span><span class="muted">{x.multi ? t('+{price} each', { price: money(x.priceCents) }) : `+${money(x.priceCents)}`}</span></li>)}</ul></div>
+          )}
         </>
       )}
       {pkg?.lesson?.type === 'group'

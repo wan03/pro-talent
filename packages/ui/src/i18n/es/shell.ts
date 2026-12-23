@@ -280,4 +280,5 @@ export const SHELL: Record<string, string> = {
   'Only the person who wrote it, or the owner of the work, can remove it.': 'Solo quien lo escribió, o quien es dueño del trabajo, puede quitarlo.',
   'Something went wrong ({code}).': 'Algo salió mal ({code}).',
   'Book at least their minimum hours, and no more than 24.': 'Reserva por lo menos sus horas mínimas, y no más de 24.',
+  'That add-on is no longer offered. Look at the service again and pick from what is there.': 'Ese extra ya no se ofrece. Vuelve a mirar el servicio y elige de lo que hay.',
 };

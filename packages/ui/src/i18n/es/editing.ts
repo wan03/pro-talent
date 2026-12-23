@@ -268,4 +268,9 @@ export const EDITING: Record<string, string> = {
   'Price per hour ($)': 'Precio por hora ($)',
   'Fewest hours': 'Mínimo de horas',
   'Clients pick how many hours, {n} or more: at least {price}.': 'El cliente elige cuántas horas, {n} o más: desde {price}.',
+  'Extras a client can add to any package, like an extra hour, editing or a second shooter. Each is paid to you like the package.': 'Extras que el cliente puede sumar a cualquier paquete, como una hora más, edición o un segundo fotógrafo. Cada uno se te paga igual que el paquete.',
+  'Add-on': 'Extra',
+  'e.g. Extra hour': 'p. ej., Hora extra',
+  'Can take more than one': 'Se puede pedir más de uno',
+  '+ Add an add-on': '+ Agregar un extra',
 };

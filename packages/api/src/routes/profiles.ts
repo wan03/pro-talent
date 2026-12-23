@@ -59,6 +59,13 @@ export function register(app: App, ctx: Ctx) {
       ...(lesson && x.lesson ? { lesson: { type: x.lesson.type, count: x.lesson.count, ...(x.lesson.type === 'group' ? { seats: x.lesson.seats } : {}) } } : {}),
       ...(!lesson && x.hourly ? { hourly: { minHours: x.hourly.minHours } } : {}),
     }));
+    // Add-ons (gigs with packages): one that was there keeps its id, a new one gets the next free one.
+    const ids = new Set((prev?.addOns ?? []).map((x) => x.id));
+    let next = 0;
+    const freshId = () => { while (ids.has(`add-${id}-${next}`)) next++; const k = `add-${id}-${next}`; ids.add(k); return k; };
+    const addOns = lesson || b.pricingMode === 'quote' ? [] : b.addOns.map((x) => ({
+      id: x.id && prev?.addOns?.some((y) => y.id === x.id) ? x.id : freshId(), name: x.name, priceCents: x.priceCents, ...(x.multi ? { multi: true } : {}),
+    }));
     // "From" is the least a booking costs: one lesson or seat, not a whole pack; an hourly package's minimum hours.
     const per = packages.map(packageFrom);
     return {
@@ -66,6 +73,7 @@ export function register(app: App, ctx: Ctx) {
       fromCents: per.length ? Math.min(...per) : b.fromCents, attributes, packages,
       ...(lesson ? { kind: 'lesson' as const, lesson: b.lesson! } : {}),
       ...(b.instantBook && b.pricingMode !== 'quote' ? { instantBook: true } : {}),
+      ...(addOns.length ? { addOns } : {}),
     };
   };
   app.post('/api/me/profiles/:handle/services', async (c) => {

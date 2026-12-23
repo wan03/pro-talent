@@ -322,4 +322,7 @@ export const WORK: Record<string, string> = {
   "{price}/hour": "{price}/hora",
   "At least {n} hour.": "Mínimo {n} hora.",
   "At least {n} hours.": "Mínimo {n} horas.",
+  "Add-ons": "Extras",
+  "{price} each": "{price} cada uno",
+  "How many of {name}": "Cuántos de {name}",
 };

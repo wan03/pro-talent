@@ -1,6 +1,6 @@
 // Runtime checks for request bodies. Both the fake server and the real backend validate with these.
 import { z } from 'zod';
-import { FEEDBACK_KINDS, FEEDBACK_STATUSES, FRONTENDS, FUNNEL, LANGUAGE_CODES, LESSON_AGES, LESSON_AGES_OPEN, LESSON_LEVELS, MAX_HOURS, LESSON_WHERE, REPORT_REASONS, type FeedbackKind, type FeedbackStatus } from './types.ts';
+import { FEEDBACK_KINDS, FEEDBACK_STATUSES, FRONTENDS, FUNNEL, LANGUAGE_CODES, LESSON_AGES, LESSON_AGES_OPEN, LESSON_LEVELS, MAX_ADDONS, MAX_ADDON_QTY, MAX_HOURS, LESSON_WHERE, REPORT_REASONS, type FeedbackKind, type FeedbackStatus } from './types.ts';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const point = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
@@ -23,6 +23,7 @@ export const BookingRequestSchema = z.object({
   dealId: z.string().optional(),
   bookTrip: z.boolean().optional(),
   classId: z.string().optional(),
+  addOns: z.array(z.object({ id: z.string().min(1), qty: z.number().int().min(1).max(MAX_ADDON_QTY).default(1) })).max(MAX_ADDONS).optional(),
 });
 
 export const QuoteSchema = z.object({ amountCents: z.number().int().positive(), message: z.string().max(2000).optional() });
@@ -149,10 +150,13 @@ export const ServiceEditSchema = z.object({
   kind: z.enum(['gig', 'lesson']).default('gig'),
   lesson: LessonInfoSchema.nullable().optional(),
   instantBook: z.boolean().default(false),
+  /** An add-on that was there before keeps its id, so a booking's line still points at it. */
+  addOns: z.array(z.object({ id: z.string().optional(), name: z.string().trim().min(1).max(60), priceCents: z.number().int().positive().max(1_000_000), multi: z.boolean().default(false) })).max(MAX_ADDONS).default([]),
 }).refine((x) => x.pricingMode === 'quote' || x.packages.length > 0, { message: 'Packages need at least one package', path: ['packages'] })
   .refine((x) => x.kind !== 'lesson' || (!!x.lesson && x.pricingMode === 'packages' && x.packages.every((p) => !!p.lesson)), { message: 'Lessons need the level, who, where, and each option set', path: ['lesson'] })
   .refine((x) => x.kind === 'lesson' || x.packages.every((p) => !p.lesson), { message: 'Lesson options belong to a lesson service', path: ['packages'] })
   .refine((x) => x.kind !== 'lesson' || x.packages.every((p) => !p.hourly), { message: 'Lessons are priced per lesson, not per hour', path: ['packages'] })
+  .refine((x) => x.kind !== 'lesson' || x.addOns.length === 0, { message: 'Lessons have no add-ons', path: ['addOns'] })
   .refine((x) => !x.instantBook || x.pricingMode !== 'quote', { message: 'Instant book needs packages with a price', path: ['instantBook'] });
 export const ClassNewSchema = z.object({
   serviceId: z.string().min(1), packageId: z.string().min(1),

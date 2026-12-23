@@ -1,7 +1,7 @@
 // Bookings: pricing, requests, quotes, the status steps, cancellation, paying, reviews, lessons and classes.
 import { type Context } from 'hono';
 import {
-  BookingRequestSchema, QuoteSchema, ReviewSchema, distanceMi, priceBooking, type Point, type TravelOffer,
+  type AddOn, BookingRequestSchema, QuoteSchema, ReviewSchema, distanceMi, priceBooking, type Point, type TravelOffer,
   PaySchema, dollars, ClassNewSchema, NextLessonSchema, type LessonClassMine, type LessonProgress, REFUND_FEE_ON_CLIENT_CANCEL,
   CancelRequestSchema, CANCEL_ANSWER_HOURS, CANCEL_TERMS_VERSION, INSTANT_HOLD_HOURS, MAX_HOURS,
 } from '@tt/contract';
@@ -24,7 +24,7 @@ export function register(app: App, ctx: Ctx) {
     return { originCityId: p.cityId, destCityId: dest.id, flightCents: flight, hotelCents: 16000, nights: 1, provider: 'concourse', cutCents: 0 };
   };
 
-  const BAD_REQUEST = new Set<string | undefined>(['class_required', 'deal_unavailable', 'hours_out_of_range']);
+  const BAD_REQUEST = new Set<string | undefined>(['class_required', 'deal_unavailable', 'hours_out_of_range', 'addon_not_found']);
   const priceFor = (c: Context<{ Bindings: Env }>, b: z.infer<typeof BookingRequestSchema>, requester: Account | null) => {
     const p = byHandle(b.providerHandle);
     if (!p) return { error: 'provider_not_found' as const };
@@ -56,10 +56,16 @@ export function register(app: App, ctx: Ctx) {
       if (!Number.isInteger(h) || h < hourly.minHours || h > MAX_HOURS) return { error: 'hours_out_of_range' as const };
       if (deal?.kind === 'bundle') return { error: 'deal_unavailable' as const };
     }
+    // Add-ons go with a package on a gig; each must be one of this service's.
+    const addOns: { addOn: AddOn; qty: number }[] = [];
+    for (const x of lesson || !pkg ? [] : b.addOns ?? []) {
+      const addOn = svc.addOns?.find((y) => y.id === x.id); if (!addOn) return { error: 'addon_not_found' as const };
+      if (!addOns.some((y) => y.addOn.id === addOn.id)) addOns.push({ addOn, qty: addOn.multi ? x.qty : 1 });
+    }
     // A pack is one lesson booking; only class seats can be more than one (bringing a friend).
     const quantity = hourly ? (b.hours ?? hourly.minHours) : lesson && !cls ? 1 : b.quantity;
     const price = pkg ? priceBooking({
-      pkg, quantity, travel: { policy: p.travel, distanceMi: dist, choice }, rentals, deal,
+      pkg, quantity, travel: { policy: p.travel, distanceMi: dist, choice }, rentals, deal, addOns,
       requesterIsMember: hasPassport(requester), trip: trip ?? undefined,
     }) : null;
     return { p, svc, pkg, price, trip, choice, dist, cls, lesson, quantity: quantity ?? 1, hours: hourly ? quantity! : b.hours ?? null };

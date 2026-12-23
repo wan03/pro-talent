@@ -1,4 +1,4 @@
-import type { BookingLine, Cents, Deal, Package, PriceBreakdown, RentalItem, TravelOffer, TravelPolicy } from './types.ts';
+import type { AddOn, BookingLine, Cents, Deal, Package, PriceBreakdown, RentalItem, TravelOffer, TravelPolicy } from './types.ts';
 
 /** The least a package costs, for "from" prices and budget filters: the minimum hours of an hourly one, one lesson
  * of a pack. */
@@ -23,6 +23,8 @@ export interface PriceInput {
     choice: 'client_covers' | 'self_covered' | 'none';
   };
   rentals?: { item: Pick<RentalItem, 'id' | 'name' | 'dayPriceCents'>; days: number }[];
+  /** Extras picked from the service's add-ons; each is the talent's, like the package. */
+  addOns?: { addOn: AddOn; qty: number }[];
   deal?: Pick<Deal, 'id' | 'kind' | 'title' | 'terms'>;
   requesterIsMember?: boolean;
   trip?: TravelOffer;
@@ -30,7 +32,7 @@ export interface PriceInput {
 
 /**
  * One function every front end and both backends use, so a price never differs between screens.
- * Order: service (x quantity, with the self-covered uplift) → deal → travel fee → rentals → our fee → trip.
+ * Order: service (x quantity, with the self-covered uplift) → add-ons → deal → travel fee → rentals → our fee → trip.
  */
 export function priceBooking(i: PriceInput): PriceBreakdown {
   const lines: BookingLine[] = [];
@@ -52,6 +54,14 @@ export function priceBooking(i: PriceInput): PriceBreakdown {
     refId: i.pkg?.id,
     of: { n: qty, ...(i.pkg ? { name: i.pkg.name } : {}), ...(i.pkg?.hourly ? { hourly: true } : {}), ...(selfCovered ? { travelIncluded: true } : {}) },
   });
+
+  let extras: Cents = 0;
+  for (const x of i.addOns ?? []) {
+    const n = x.addOn.multi ? Math.max(1, Math.floor(x.qty)) : 1;
+    const amt = x.addOn.priceCents * n;
+    extras += amt;
+    lines.push({ kind: 'addon', label: n > 1 ? `${x.addOn.name} × ${n}` : x.addOn.name, amountCents: amt, refId: x.addOn.id, of: { n, name: x.addOn.name } });
+  }
 
   let discount: Cents = 0;
   if (i.deal) {
@@ -83,7 +93,7 @@ export function priceBooking(i: PriceInput): PriceBreakdown {
     lines.push({ kind: 'rental', label: `${r.item.name} × ${days} day${days > 1 ? 's' : ''}`, amountCents: amt, refId: r.item.id, of: { n: days, name: r.item.name } });
   }
 
-  const providerCents = service - discount + travelFee + rentals;
+  const providerCents = service + extras - discount + travelFee + rentals;
   let platformFeeCents = pct(providerCents, PLATFORM_FEE_PCT);
   lines.push({ kind: 'platform_fee', label: `Service fee (${PLATFORM_FEE_PCT}%)`, amountCents: platformFeeCents, of: { n: PLATFORM_FEE_PCT } });
 

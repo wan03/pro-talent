@@ -8,7 +8,7 @@ import { act, get, say, track, type Preview } from './api.ts';
 import { go, href, useRoute, useSession } from './app.tsx';
 import { Avatar, Loading, Problem, date, money, useLoad } from './parts.tsx';
 import { Calendar } from './calendar.tsx';
-import { INSTANT_HOLD_HOURS, LESSON_WHERE, MAX_HOURS } from '@tt/contract/core';
+import { INSTANT_HOLD_HOURS, LESSON_WHERE, MAX_ADDON_QTY, MAX_HOURS } from '@tt/contract/core';
 import { clockTime, isLesson, optionLine } from './lessons.tsx';
 
 const tomorrowPlus = (d: number) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
@@ -180,6 +180,22 @@ function BookForm({ p, serviceId, packageId, classId }: { p: ProfileFull; servic
           )}
         </fieldset>}
 
+        {!lesson && !asQuote && !cls && svc.addOns && svc.addOns.length > 0 && (
+          <fieldset><legend>{t('Add-ons')}</legend>
+            {svc.addOns.map((x) => {
+              const picked = r.addOns?.find((y) => y.id === x.id);
+              const set = (qty: number | null) => upd({ addOns: [...(r.addOns ?? []).filter((y) => y.id !== x.id), ...(qty ? [{ id: x.id, qty }] : [])] });
+              return (
+                <div class="row addon-pick">
+                  <label class="check"><input type="checkbox" checked={!!picked} onChange={(e) => set(e.currentTarget.checked ? 1 : null)} /> {x.name} · {x.multi ? t('{price} each', { price: money(x.priceCents) }) : money(x.priceCents)}</label>
+                  {picked && x.multi && <label class="field inline"><span class="sr-only">{t('How many of {name}', { name: x.name })}</span><input class="input sm" type="number" min={1} max={MAX_ADDON_QTY} value={picked.qty}
+                    onInput={(e) => set(Math.max(1, Math.min(MAX_ADDON_QTY, Math.round(Number(e.currentTarget.value) || 1))))} /></label>}
+                </div>
+              );
+            })}
+          </fieldset>
+        )}
+
         {!lesson && p.rentals.length > 0 && (
           <fieldset><legend>{t('Add their gear')}</legend>
             {p.rentals.map((x) => (
@@ -237,6 +253,7 @@ export function lineLabel(x: BookingLine, feePct: number): string {
       const what = o.hourly ? tn(n, '{name}, {n} hour', '{name}, {n} hours', { name }) : n > 1 ? `${name} × ${n}` : name;
       return o.travelIncluded ? t('{what} (travel included)', { what }) : what;
     }
+    case 'addon': return n > 1 ? `${o.name ?? ''} × ${n}` : o.name ?? x.label;
     case 'travel_fee': return t('Travel ({mi} mi)', { mi: n });
     case 'rental': return tn(n, '{name} × {n} day', '{name} × {n} days', { name: o.name ?? '' });
     case 'platform_fee': return o.trip ? t('Trip booking fee ({pct}%)', { pct: n }) : t('Service fee ({pct}%)', { pct: n });

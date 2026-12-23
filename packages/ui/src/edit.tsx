@@ -9,7 +9,7 @@ import { act, get, say, type DealEdit, type RentalEdit, type ServiceEdit } from 
 import { go, href, useRoute, useSession } from './app.tsx';
 import { Avatar, Badge, Empty, Loading, PortfolioTile, Problem, date, money, useLoad } from './parts.tsx';
 import { Calendar } from './calendar.tsx';
-import { CANCEL_POLICIES, LESSON_LEVELS, MAX_HOURS, LESSON_WHERE, type CancelPolicyCode, type LessonInfo, type LessonType } from '@tt/contract/core';
+import { CANCEL_POLICIES, LESSON_LEVELS, MAX_ADDONS, MAX_HOURS, LESSON_WHERE, type CancelPolicyCode, type LessonInfo, type LessonType } from '@tt/contract/core';
 import { ClassesPanel, optionLine } from './lessons.tsx';
 
 import { EDIT_TABS as TABS, type EditTab as Tab } from './edit-links.ts';
@@ -238,6 +238,7 @@ const draftOf = (svc?: Service, kind: 'gig' | 'lesson' = 'gig') => {
     lesson: svc?.lesson ?? { level: 'Beginner', ages: 'Adults', where: ['studio'] } as LessonInfo, // i18n-ok
     categorySlug: '', title: svc?.title ?? (lesson ? '' : ''), description: svc?.description ?? '', pricingMode: svc?.pricingMode ?? 'packages',
     from: dollars(svc?.fromCents), attributes: { ...(svc?.attributes ?? {}) }, instantBook: !!svc?.instantBook,
+    addOns: (svc?.addOns ?? []).map((x) => ({ id: x.id as string | undefined, name: x.name, price: dollars(x.priceCents), multi: !!x.multi })),
     packages: svc ? svc.packages.map((x) => ({
       name: x.name, price: dollars(x.priceCents), includes: x.includes.join('\n'),
       // Lessons are timed in minutes, gigs in hours.
@@ -262,6 +263,7 @@ function ServiceForm({ p, svc, kind = 'gig', done, cancel }: { p: ProfileFull; s
     categorySlug: f.categorySlug, title: f.title.trim(), description: f.description, pricingMode: lesson ? 'packages' : f.pricingMode as ServiceEdit['pricingMode'],
     fromCents: cents(f.from), attributes: f.attributes,
     kind: f.kind, lesson: lesson ? { ...f.lesson, ages: 'Adults' } : null, instantBook: usesPackages && f.instantBook,
+    addOns: lesson || !usesPackages ? [] : f.addOns.filter((x) => x.name.trim() && x.price).map((x) => ({ ...(x.id ? { id: x.id } : {}), name: x.name.trim(), priceCents: cents(x.price), multi: x.multi })),
     packages: usesPackages ? f.packages.map((k) => ({
       name: k.name.trim(), priceCents: cents(k.price),
       durationMin: k.hours && !(k.perHour && !lesson) ? Math.round(Number(k.hours) * (lesson ? 1 : 60)) : null,
@@ -357,6 +359,24 @@ function ServiceForm({ p, svc, kind = 'gig', done, cancel }: { p: ProfileFull; s
           ))}
           {f.packages.length < 3 && <button type="button" class="btn ghost sm" onClick={() => setF({ ...f, packages: [...f.packages, lesson ? blankPkg(true, f.packages.some((x) => x.type === 'pack') ? 'group' : 'pack') : blankPkg(false)] })}>{lesson ? t('+ Add an option') : [t('+ Add a basic package'), t('+ Add a standard package'), t('+ Add a premium package')][f.packages.length]}</button>}
         </div>
+      )}
+
+      {!lesson && usesPackages && (
+        <fieldset class="addons-edit"><legend>{t('Add-ons')}</legend>
+          <p class="muted sm">{t('Extras a client can add to any package, like an extra hour, editing or a second shooter. Each is paid to you like the package.')}</p>
+          {f.addOns.map((x, i) => {
+            const setA = (y: Partial<typeof x>) => setF({ ...f, addOns: f.addOns.map((z, j) => (j === i ? { ...z, ...y } : z)) });
+            return (
+              <div class="row wrap addon-edit">
+                <label class="field grow"><span>{t('Add-on')}</span><input class="input sm" maxLength={60} required value={x.name} onInput={(e) => setA({ name: e.currentTarget.value })} placeholder={t('e.g. Extra hour')} /></label>
+                <label class="field"><span>{t('Price ($)')}</span><input class="input sm" inputMode="decimal" required value={x.price} onInput={(e) => setA({ price: e.currentTarget.value })} /></label>
+                <label class="check"><input type="checkbox" checked={x.multi} onChange={(e) => setA({ multi: e.currentTarget.checked })} /> {t('Can take more than one')}</label>
+                <button type="button" class="link sm danger" onClick={() => setF({ ...f, addOns: f.addOns.filter((_, j) => j !== i) })}>{t('Remove')}</button>
+              </div>
+            );
+          })}
+          {f.addOns.length < MAX_ADDONS && <button type="button" class="btn ghost sm" onClick={() => setF({ ...f, addOns: [...f.addOns, { id: undefined, name: '', price: '', multi: false }] })}>{t('+ Add an add-on')}</button>}
+        </fieldset>
       )}
 
       {usesPackages && (

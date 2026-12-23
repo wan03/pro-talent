@@ -37,6 +37,7 @@ export function lineLabel(l: Lang, x: BookingLine): string {
       const what = o.hourly ? trn(l, n, '{name}, {n} hour', '{name}, {n} hours', { name }) : n > 1 ? `${name} × ${n}` : name;
       return o.travelIncluded ? tr(l, '{what} (travel included)', { what }) : what;
     }
+    case 'addon': return n > 1 ? `${o.name ?? ''} × ${n}` : o.name ?? x.label;
     case 'travel_fee': return tr(l, 'Travel ({mi} mi)', { mi: n });
     case 'rental': return trn(l, n, '{name} × {n} day', '{name} × {n} days', { name: o.name ?? '' });
     case 'platform_fee': return o.trip ? tr(l, 'Trip booking fee ({pct}%)', { pct: n }) : tr(l, 'Service fee ({pct}%)', { pct: n });

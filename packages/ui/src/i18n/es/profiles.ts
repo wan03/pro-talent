@@ -469,4 +469,5 @@ export const PROFILES: Record<string, string> = {
   'Instant book: a free day is yours as soon as you pay, with no wait for an answer.': 'Reserva inmediata: un día libre es tuyo en cuanto pagas, sin esperar respuesta.',
   '{n} hour minimum, you pick how many': 'Mínimo {n} hora; tú eliges cuántas',
   '{n} hours minimum, you pick how many': 'Mínimo {n} horas; tú eliges cuántas',
+  '+{price} each': '+{price} cada uno',
 };

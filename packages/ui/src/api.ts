@@ -110,6 +110,7 @@ function sayText(e: unknown): string {
     last_service: t('A profile needs at least one service.'),
     open_bookings: t('This service has open bookings. Finish or cancel them first.'),
     deal_unavailable: t("That deal has ended or doesn't apply to this service. Pick another or book without it."),
+    addon_not_found: t('That add-on is no longer offered. Look at the service again and pick from what is there.'),
     hours_out_of_range: t('Book at least their minimum hours, and no more than 24.'),
     already_applied: t('You already applied with this profile.'),
     own_post: t('That is your own gig call.'),
@@ -231,6 +232,7 @@ export interface ServiceEdit {
   kind?: 'gig' | 'lesson';
   lesson?: LessonInfo | null;
   instantBook?: boolean;
+  addOns?: { id?: string; name: string; priceCents: number; multi: boolean }[];
 }
 export interface AuditEntry { at: string; accountId: string; who: string; action: string; target: string; status: number }
 export interface ProfileEdit {
