@@ -189,7 +189,7 @@ export const EDITING: Record<string, string> = {
   'Prototype: no text is sent. Your code is {code}.': 'Prototipo: no se envía ningún mensaje. Tu código es {code}.',
   '2. Your ID and a selfie': '2. Tu identificación y una selfie',
   "A quick check by Stripe Identity: a photo of your driver's license or passport, then a selfie that has to match. We never see or keep the ID itself, only the result.": 'Una revisión rápida con Stripe Identity: una foto de tu licencia de conducir o pasaporte, y luego una selfie que debe coincidir. Nunca vemos ni guardamos la identificación, solo el resultado.',
-  'Start the ID check (simulated)': 'Empezar la revisión de identidad (simulada)',
+  'Start the ID check (simulated)': 'Verificar identidad (simulado)',
   '2. Your business registration': '2. El registro de tu negocio',
   "Your Florida Sunbiz document number (search your business at sunbiz.org). The team checks the name and that it's active.": 'Tu número de documento de Sunbiz de Florida (busca tu negocio en sunbiz.org). El equipo revisa el nombre y que esté activo.',
   'Sent: {number}': 'Enviado: {number}',

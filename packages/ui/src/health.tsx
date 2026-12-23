@@ -41,8 +41,8 @@ export function HealthScreen() {
           ))}
         </div>
         <section><h2>{t('Last 30 days')}</h2>
-          <table class="ledger"><thead><tr><th>{t('Day (UTC)')}</th><th>{t('Requests')}</th><th>{tc('usage', 'Starts')}</th><th>{t('Rows read')}</th><th>{t('Rows written')}</th></tr></thead>
-            <tbody>{h.days.map((d: Health['days'][number]) => <tr><td>{d.day}</td><td>{n(d.requests)}</td><td>{n(d.starts)}</td><td>{n(d.rowsRead)}</td><td>{n(d.rowsWritten)}</td></tr>)}</tbody></table>
+          <div class="table-scroll" tabIndex={0} role="region" aria-label={t('Last 30 days')}><table class="ledger"><thead><tr><th>{t('Day (UTC)')}</th><th>{t('Requests')}</th><th>{tc('usage', 'Starts')}</th><th>{t('Rows read')}</th><th>{t('Rows written')}</th></tr></thead>
+            <tbody>{h.days.map((d: Health['days'][number]) => <tr><td>{d.day}</td><td>{n(d.requests)}</td><td>{n(d.starts)}</td><td>{n(d.rowsRead)}</td><td>{n(d.rowsWritten)}</td></tr>)}</tbody></table></div>
           <p class="muted sm">{t('A start is the server waking up after a quiet minute or two; each reads the saved records back.')}{h.bytes != null ? ` ${t('Database size: {mb} MB.', { mb: (h.bytes / 1024 / 1024).toFixed(1) })}` : ''} {t('Last save wrote {n} kinds of record in {ms} ms.', { n: h.lastSave.written, ms: h.lastSave.ms })}</p>
         </section>
       </>}
