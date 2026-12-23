@@ -10,13 +10,13 @@
 //   lesson pack → paquete de clases · gig → evento · gig call → convocatoria · venue → local · area → zona
 //   report (abuse) → reportar / reporte · verified → verificado · cancellation policy → política de cancelación
 //   Flexible / Moderate / Strict → Flexible / Moderada / Estricta · instant book → reserva inmediata
-import { DATA } from './data.ts';
+import { DATA, LEGAL } from './data.ts';
 import { EDITING } from './editing.ts';
 import { PROFILES } from './profiles.ts';
 import { SHELL } from './shell.ts';
 import { TEAM } from './team.ts';
 import { WORK } from './work.ts';
 
-export const ES: Record<string, string> = { ...SHELL, ...PROFILES, ...EDITING, ...WORK, ...TEAM };
+export const ES: Record<string, string> = { ...SHELL, ...PROFILES, ...EDITING, ...WORK, ...TEAM, ...LEGAL };
 /** Names that come from data (not literals in the code), looked up with tData(). */
 export const ES_DATA: Record<string, string> = DATA;
