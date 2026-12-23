@@ -75,4 +75,6 @@ development tool, not part of the app, and is kept outside this repo. The app on
 
 ## License
 
-Not chosen yet.
+GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later): see `LICENSE`. Anyone may use, change
+and share this code. Anyone who runs a changed copy as a website must offer its users that copy's source code
+under the same license, so the code stays free and open. Copyright (C) 2026 the TampaTalent authors.
