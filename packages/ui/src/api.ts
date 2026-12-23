@@ -149,7 +149,9 @@ export interface DemoAccount { id: string; displayName: string; plans: string[];
 export interface Thread { id: string; profileId: string; participantIds: string[]; bookingId: string | null; profile: ProfileCard; other: { name: string; handle: string | null; avatarUrl: string | null }; last: Msg | null;
   /** False once either side blocked the other. */ canSend: boolean;
   /** Your block on the other person, if you blocked them (to undo it). */ blockId: string | null }
-export interface Msg { id: string; threadId: string; authorAccountId: string | null; body: string; kind: 'text' | 'system'; at: string; /** Removed by the team after a report. */ hidden?: boolean }
+export interface Msg { id: string; threadId: string; authorAccountId: string | null; body: string; kind: 'text' | 'system'; at: string; /** Removed by the team after a report. */ hidden?: boolean;
+  /** A phone number or email in it is hidden until a paid booking: from the other person (your message), or from you. */
+  contactHidden?: 'from_you' | 'from_them' }
 /** What a payment call answers: paid, waiting for the bank's check, or (as an error, 402) failed. */
 export interface PayResponse { payment: PaymentView; booking?: Booking; options?: FeaturedOption[]; plans?: string[] }
 let modeOnce: Promise<PaymentsMode> | null = null;

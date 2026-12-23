@@ -287,4 +287,6 @@ export const ES: Record<string, string> = {
   '{who} booked {pkg} on {day} with instant book. It is confirmed once they pay, within {hours} hours.': '{who} reservó {pkg} para el {day} con reserva inmediata. Queda confirmada cuando pague, dentro de {hours} horas.',
   '{name}, {n} hour': '{name}, {n} hora',
   '{name}, {n} hours': '{name}, {n} horas',
+  '[number hidden]': '[número oculto]',
+  '[email hidden]': '[correo oculto]',
 };

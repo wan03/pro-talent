@@ -703,3 +703,5 @@ fieldset.plain { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
 .addon-pick .input.sm { width: 5em; }
 .addon-edit { align-items: flex-end; gap: 8px 12px; border-top: 1px solid var(--line); padding-top: 8px; margin-bottom: 8px; }
 .addon-edit .field.grow { min-width: 12em; }
+/* A note under a message whose phone number or email is hidden until a booking is paid. */
+.msg .contact-note { display: block; margin-top: 4px; font-size: .8em; opacity: .85; font-style: italic; }

@@ -4,6 +4,7 @@ import { getCookie, setCookie } from 'hono/cookie';
 import { AccountDeleteSchema } from '@tt/contract';
 import { busyId, setEmail, threadsOf, type BookingRec } from '../store.ts';
 import { type App, type Ctx } from '../context.ts';
+import { contactsShared, msgOut } from './messages.ts';
 import { reqLang, tr, trn, type Lang } from '../i18n.ts';
 
 const OPEN: ReadonlySet<BookingRec['status']> = new Set(['requested', 'quoted', 'accepted']);
@@ -55,7 +56,8 @@ export function register(app: App, ctx: Ctx) {
       bookingsOfYourProfiles: asPro.map((b) => bookingFor(b, 'provider')),
       conversations: await Promise.all(threads.map(async (t) => ({
         id: t.id, with: s.profiles.get(t.profileId)?.name ?? null, bookingId: t.bookingId,
-        messages: (await tables.messages.forThread(t.id)).map((m) => ({ from: nameOf(m.authorAccountId), body: m.body, at: m.at })),
+        // The other person's contact details stay hidden here too until a paid booking, as in the conversation.
+        messages: await (async (shared) => (await tables.messages.forThread(t.id)).map((m) => ({ from: nameOf(m.authorAccountId), body: m.hidden ? m.body : msgOut(m, 'en', a.id, shared).body, at: m.at })))(contactsShared(s, t)),
       }))),
       reviewsYouWrote: [...myBookingIds].flatMap((id) => s.reviews.where('booking_id', id)),
       recommendationsYouWrote: s.recommendations.filter((r) => r.authorAccountId === a.id).map(({ authorAccountId: _, ...r }) => r),

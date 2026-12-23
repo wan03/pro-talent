@@ -358,6 +358,9 @@ export function ThreadView({ id, onSent, canSend = true, youBlocked = false }: {
           if (m.hidden) return <div class={`msg removed ${mine ? 'me' : ''}`}>{t('Removed by the team')}<span class="at">{when}</span></div>;
           return (
             <div class={`msg ${mine ? 'me' : ''}`} data-private>{m.body}
+              {m.contactHidden && <span class="contact-note">{m.contactHidden === 'from_them'
+                ? t("They won't see the phone number or email until a booking is paid. Paying through the site is what protects you both.")
+                : t('Phone numbers and emails show once a booking is paid. Paying through the site is what protects you both.')}</span>}
               <span class="at">{when}{!mine && <> · <button type="button" class="link report-btn" onClick={() => setReporting(m.id)}>{t('Report')}</button></>}</span>
             </div>
           );

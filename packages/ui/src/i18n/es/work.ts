@@ -325,4 +325,6 @@ export const WORK: Record<string, string> = {
   "Add-ons": "Extras",
   "{price} each": "{price} cada uno",
   "How many of {name}": "Cuántos de {name}",
+  "They won't see the phone number or email until a booking is paid. Paying through the site is what protects you both.": "No verá el número ni el correo hasta que se pague una reserva. Pagar por el sitio es lo que los protege a los dos.",
+  "Phone numbers and emails show once a booking is paid. Paying through the site is what protects you both.": "Los números y correos se ven cuando se paga una reserva. Pagar por el sitio es lo que los protege a los dos.",
 };
