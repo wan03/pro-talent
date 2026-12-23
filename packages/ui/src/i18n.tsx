@@ -7,7 +7,7 @@
 //
 // The language is fixed for the life of the page: changing it saves the choice and reloads, so text computed once
 // (lists of options, labels in constants) is always in the right language too.
-import { ES } from './i18n/es/index.ts';
+import { ES, ES_DATA } from './i18n/es/index.ts';
 
 export const LANGS = ['en', 'es'] as const;
 export type Lang = (typeof LANGS)[number];
@@ -42,6 +42,10 @@ export function t(en: string, vars?: Record<string, string | number>): string {
 /** One or many: tn(3, '{n} booking', '{n} bookings') → "3 bookings"; {n} is filled in. */
 export function tn(n: number, one: string, other: string, vars?: Record<string, string | number>): string {
   return t(n === 1 ? one : other, { n, ...vars });
+}
+/** A name that comes from data (a category, plan or preset), in the page's language; unknown names stay as they are. */
+export function tData(name: string): string {
+  return lang === 'es' ? ES_DATA[name] ?? name : name;
 }
 /** Text in a given language, for the rare place that shows both. */
 export function tIn(l: Lang, en: string, vars?: Record<string, string | number>): string {

@@ -17,10 +17,10 @@ function keysIn(text: string): string[] {
 }
 
 /**
- * Screens whose every word is translated: the test fails on English left outside t() in them. A screen joins the
- * list when it's done, so a new English sentence can't slip in unnoticed.
+ * Screens whose every word is translated start with the line `// i18n: done`. The test then fails on any English
+ * left outside t() in them, so a new English sentence can't slip in unnoticed.
  */
-const TRANSLATED: string[] = ['i18n.tsx'];
+const isDone = (text: string) => /^\/\/ i18n: done\b/m.test(text);
 
 /** Text a person reads that isn't wrapped: JSX text, and the attributes screen readers and tooltips read. */
 function bareEnglish(text: string): string[] {
@@ -28,6 +28,17 @@ function bareEnglish(text: string): string[] {
   const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   for (const m of code.matchAll(/>([^<>{}]*[A-Za-z]{2}[^<>{}]*)</g)) { const s = m[1]!.trim(); if (s && !/^[\s&;#\w]*;$/.test(s)) out.push(s); }
   for (const m of code.matchAll(/\b(aria-label|title|placeholder|alt)="([^"]*[A-Za-z]{2}[^"]*)"/g)) out.push(`${m[1]}="${m[2]}"`);
+  // Sentences in quotes (a capital, then at least one more word) that aren't handed to t()/tn()/tIn(). A line that
+  // must stay English (a log line, a key compared against data) ends with `// i18n-ok`.
+  for (const line of text.split('\n')) {
+    if (/\/\/ i18n-ok\b|^\s*(import|export \* from|\/\/|\*)|console\./.test(line)) continue;
+    for (const m of line.matchAll(/(['"`])([A-Z][a-z']*[,.:!?]? [^'"`\n]*?)\1/g)) {
+      if (m[1] === '`' && m[2]!.includes('${')) { out.push(m[2]!); continue; }
+      const before = line.slice(0, m.index);
+      if (/\bt(?:In)?\(\s*(?:[a-z]+,\s*)?$|\btn\([^()]*$|\btData\($/.test(before)) continue;
+      out.push(m[2]!);
+    }
+  }
   return out;
 }
 
@@ -66,8 +77,13 @@ describe('languages', () => {
     expect(bad).toEqual([]);
   });
 
+  it('says how far the translation is', () => {
+    const done = sources.filter((f) => isDone(f.text)).length;
+    console.info(`i18n: ${done} of ${sources.length} source files marked done`);
+  });
+
   it('translated screens have no English left outside t()', () => {
-    const left = sources.filter((f) => TRANSLATED.includes(f.name)).flatMap((f) => bareEnglish(f.text).map((s) => `${f.name}: ${s}`));
+    const left = sources.filter((f) => isDone(f.text)).flatMap((f) => bareEnglish(f.text).map((s) => `${f.name}: ${s}`));
     expect(left).toEqual([]);
   });
 });
