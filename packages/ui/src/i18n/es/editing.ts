@@ -1,5 +1,6 @@
 // Editing a profile and joining (onboarding).
 export const EDITING: Record<string, string> = {
+  'editor field|About': 'Sobre ti',
   // edit-links.ts: the editor's tabs
   'Basics': 'Lo básico',
   'Photo and work': 'Foto y trabajos',
@@ -53,7 +54,6 @@ export const EDITING: Record<string, string> = {
   'e.g. Bilingual wedding photographer, South Tampa': 'p. ej. Fotógrafa bilingüe de bodas, South Tampa',
   "Where you're based": 'Dónde estás',
   'Distance and the {n}-mile local area are measured from here.': 'La distancia y la zona local de {n} millas se miden desde aquí.',
-  'About': 'Sobre ti',
   'Who you work with, what a day with you is like, how fast you deliver. A few lines is plenty.': 'Con quién trabajas, cómo es un día contigo, qué tan rápido entregas. Unas pocas líneas bastan.',
 
   // photo and work

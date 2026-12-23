@@ -21,6 +21,7 @@ function keysIn(text: string): string[] {
   const lit2 = String.raw`(['"])((?:\\.|(?!\3).)*?)\3`; // the second literal of tn(): its own quote is group 3
   for (const m of text.matchAll(new RegExp(String.raw`\bt(?:In)?\(\s*(?:[a-z]+,\s*)?` + lit, 'g'))) out.push(m[2]!);
   for (const m of text.matchAll(new RegExp(String.raw`\btn\([^,]+,\s*` + lit + String.raw`\s*,\s*` + lit2, 'g'))) out.push(m[2]!, m[4]!);
+  for (const m of text.matchAll(new RegExp(String.raw`\btc\(\s*` + lit + String.raw`\s*,\s*` + lit2, 'g'))) out.push(`${m[2]}|${m[4]}`);
   return out.map((k) => k.replace(/\\(['"\\])/g, '$1'));
 }
 
@@ -43,7 +44,7 @@ export function bareEnglish(text: string): string[] {
   const okLine = (n: ts.Node) => /\/\/ i18n-ok\b/.test(lines[sf.getLineAndCharacterOfPosition(n.getStart(sf)).line] ?? '');
   const sentence = (s: string) => /^[A-Z][a-z]*(?:'[a-z]+)?[,.:!?]? \S/.test(s);
   const callee = (n: ts.Node) => (ts.isCallExpression(n) ? n.expression.getText(sf) : '');
-  const wrapped = (n: ts.Node) => /^(t|tn|tIn|tData)$/.test(callee(n.parent));
+  const wrapped = (n: ts.Node) => /^(t|tn|tc|tIn|tData)$/.test(callee(n.parent));
   const inConsoleOrImport = (n: ts.Node): boolean => {
     for (let p: ts.Node | undefined = n.parent; p; p = p.parent) {
       if (ts.isImportDeclaration(p) || ts.isExportDeclaration(p)) return true;
@@ -103,8 +104,8 @@ describe('languages', () => {
   });
 
   it('finds the texts handed to t(), tIn() and tn()', () => {
-    const src = `t('Plain') t("Can't stop") tIn(lang, 'Other {x}') tn(n, '{n} booking', "{n} bookings") t(\`skip \${x}\`)`;
-    expect(keysIn(src)).toEqual(['Plain', "Can't stop", 'Other {x}', '{n} booking', '{n} bookings']);
+    const src = `t('Plain') t("Can't stop") tIn(lang, 'Other {x}') tn(n, '{n} booking', "{n} bookings") t(\`skip \${x}\`) tc('tab', 'About')`;
+    expect(keysIn(src)).toEqual(['Plain', "Can't stop", 'Other {x}', '{n} booking', '{n} bookings', 'tab|About']);
   });
 
   it('picks the saved choice, then the browser, then English', () => {

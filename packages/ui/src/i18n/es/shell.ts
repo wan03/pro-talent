@@ -1,5 +1,6 @@
 // The header, menus, sign-in, notices and the app frame.
 export const SHELL: Record<string, string> = {
+  'screen|Search': 'Búsqueda',
   // app.tsx: paused for today, can't reach the server
   '{name} is paused for today.': '{name} está en pausa por hoy.',
   "It's back at {time} ({day}), and this page will open by itself then. Nothing anyone did is lost.": 'Vuelve a las {time} ({day}) y esta página se abrirá sola. No se pierde nada de lo que alguien hizo.',
@@ -197,7 +198,6 @@ export const SHELL: Record<string, string> = {
   // trail.ts: names of screens a feedback note is about
   'Page {path}': 'Página {path}',
   'Home': 'Inicio',
-  'Search': 'Búsqueda',
   'Profile': 'Perfil',
   'Booking form': 'Formulario de reserva',
   'Profile editor': 'Editor de perfil',

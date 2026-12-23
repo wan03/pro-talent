@@ -1,6 +1,6 @@
 // Small shared pieces.
 // i18n: done
-import { LOCALE, t, tData, tn } from './i18n.tsx';
+import { LOCALE, t, tc, tData, tn } from './i18n.tsx';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { PortfolioItem, ProfileCard } from '@tt/contract/core';
@@ -67,7 +67,7 @@ export function TalentRow({ p }: { p: ProfileCard }) {
         <div class="talent-name">
           {p.name}
           {p.verified && <span class="verified" title={t('Verified: identity or business checked')}>✓</span>}
-          {p.featured && <Badge tone="accent">{t('Featured')}</Badge>}
+          {p.featured && <Badge tone="accent">{tc('badge', 'Featured')}</Badge>}
           {p.hasDeal && <Badge tone="good">{t('Deal')}</Badge>}
           {p.teaches && <Badge>{t('Teaches')}</Badge>}
           {p.access === 'preview' && <Badge tone="warn">{t('Other city')}</Badge>}

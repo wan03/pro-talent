@@ -5,7 +5,7 @@ import '@fontsource-variable/dm-sans/opsz.css';
 import '@fontsource-variable/fraunces/opsz.css';
 import '@tt/ui/styles.css';
 import './theme.css';
-import { AiBox, App, Badge, ClassesRow, LOCALE, TalentTile, href, money, t, tData, useLoad, useSession, get, type Brand } from '@tt/ui';
+import { AiBox, App, Badge, ClassesRow, LOCALE, TalentTile, href, money, t, tc, tData, useLoad, useSession, get, type Brand } from '@tt/ui';
 
 function Logo() {
   return (
@@ -103,7 +103,7 @@ function Home() {
         )}
         {gigs.data && gigs.data.length > 0 && (
           <section>
-            <div class="results-head"><h2>{t('Open gig calls')}</h2><a href="#/gigs">{t('All')}</a></div>
+            <div class="results-head"><h2>{t('Open gig calls')}</h2><a href="#/gigs">{tc('gig calls', 'All')}</a></div>
             <div class="list">
               {gigs.data.slice(0, 4).map((p) => (
                 <a class="deal-row" href="#/gigs">

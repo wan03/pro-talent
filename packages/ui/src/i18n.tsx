@@ -39,6 +39,13 @@ const fill = (s: string, vars?: Record<string, string | number>) =>
 export function t(en: string, vars?: Record<string, string | number>): string {
   return fill(DICTS[lang][en] ?? en, vars);
 }
+/**
+ * The same English meaning something else in one place: tc('profile heading', 'About'). English shows the text; the
+ * dictionaries key it as "profile heading|About", so each part can say it its own way.
+ */
+export function tc(context: string, en: string, vars?: Record<string, string | number>): string {
+  return fill(DICTS[lang][`${context}|${en}`] ?? en, vars);
+}
 /** One or many: tn(3, '{n} booking', '{n} bookings') → "3 bookings"; {n} is filled in. */
 export function tn(n: number, one: string, other: string, vars?: Record<string, string | number>): string {
   return t(n === 1 ? one : other, { n, ...vars });

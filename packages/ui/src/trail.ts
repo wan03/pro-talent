@@ -2,7 +2,7 @@
 // What the tester did just before a feedback note: pages, presses, choices, server calls, errors. Kept in memory in
 // this tab only, never what anyone typed. Sent only with a note they choose to send (docs/feedback.md).
 import type { FeedbackCall, FeedbackError, FeedbackStep, FeedbackWhere } from '@tt/contract/core';
-import { t } from './i18n.tsx';
+import { t, tc } from './i18n.tsx';
 
 const MAX = 40;
 // Kept in this tab's session storage too, so a reload doesn't lose what came before.
@@ -60,7 +60,7 @@ export function currentWhere(): FeedbackWhere {
 }
 export const onScreenMs = () => Date.now() - screenSince;
 const SCREEN_NAMES: Record<string, string> = {
-  home: t('Home'), search: t('Search'), p: t('Profile'), book: t('Booking form'), bookings: t('Bookings'), inbox: t('Messages'), gigs: t('Gig calls'),
+  home: t('Home'), search: tc('screen', 'Search'), p: t('Profile'), book: t('Booking form'), bookings: t('Bookings'), inbox: t('Messages'), gigs: t('Gig calls'),
   join: t('Join'), signin: t('Sign in'), me: t('Your profiles'), plans: t('Plans'), edit: t('Profile editor'), lists: t('Shortlists'),
   results: t('Team: results'), reports: t('Team: reports'), categories: t('Team: categories'), verify: t('Team: verification'),
   money: t('Team: money'), payments: t('Payments'), feedback: t('Team: feedback'),

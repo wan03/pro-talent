@@ -15,7 +15,7 @@ import { ClassesPanel, optionLine } from './lessons.tsx';
 import { EDIT_TABS as TABS, type EditTab as Tab } from './edit-links.ts';
 import { NextStep } from './setup.tsx';
 import { LanguagePicker } from './languages.tsx';
-import { t, tData, tn } from './i18n.tsx';
+import { t, tc, tData, tn } from './i18n.tsx';
 import type { ComponentChildren } from 'preact';
 
 const dollars = (c: number | null | undefined) => (c ? String(c / 100) : '');
@@ -97,7 +97,7 @@ function Basics({ p, done }: { p: ProfileFull; done: (p: ProfileFull) => void })
         </select>
         <span class="muted sm">{t('Distance and the {n}-mile local area are measured from here.', { n: s.ref.meta.radiusMi })}</span></label>
       <LanguagePicker value={f.languages} onChange={(languages) => setF({ ...f, languages })} />
-      <label class="field"><span>{t('About')}</span>
+      <label class="field"><span>{tc('editor field', 'About')}</span>
         <textarea class="input" rows={6} maxLength={3000} value={f.about} onInput={(e) => setF({ ...f, about: e.currentTarget.value })}
           placeholder={t('Who you work with, what a day with you is like, how fast you deliver. A few lines is plenty.')} /></label>
       <div class="row"><button class="btn" disabled={save.busy}>{t('Save')}</button><save.Note /></div>

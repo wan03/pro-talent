@@ -1,4 +1,4 @@
-import { LOCALE, t } from './i18n.tsx';
+import { LOCALE, t, tc } from './i18n.tsx';
 import { useState } from 'preact/hooks';
 // Team → Health: how much of Cloudflare's free daily allowance the app has used today, with warnings before a
 // limit (the live API stopped on 2026-12-22 when the day's database reads ran out, and nobody knew until someone opened the site).
@@ -41,7 +41,7 @@ export function HealthScreen() {
           ))}
         </div>
         <section><h2>{t('Last 30 days')}</h2>
-          <table class="ledger"><thead><tr><th>{t('Day (UTC)')}</th><th>{t('Requests')}</th><th>{t('Starts')}</th><th>{t('Rows read')}</th><th>{t('Rows written')}</th></tr></thead>
+          <table class="ledger"><thead><tr><th>{t('Day (UTC)')}</th><th>{t('Requests')}</th><th>{tc('usage', 'Starts')}</th><th>{t('Rows read')}</th><th>{t('Rows written')}</th></tr></thead>
             <tbody>{h.days.map((d: Health['days'][number]) => <tr><td>{d.day}</td><td>{n(d.requests)}</td><td>{n(d.starts)}</td><td>{n(d.rowsRead)}</td><td>{n(d.rowsWritten)}</td></tr>)}</tbody></table>
           <p class="muted sm">{t('A start is the server waking up after a quiet minute or two; each reads the saved records back.')}{h.bytes != null ? ` ${t('Database size: {mb} MB.', { mb: (h.bytes / 1024 / 1024).toFixed(1) })}` : ''} {t('Last save wrote {n} kinds of record in {ms} ms.', { n: h.lastSave.written, ms: h.lastSave.ms })}</p>
         </section>
