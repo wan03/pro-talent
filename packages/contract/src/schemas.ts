@@ -1,6 +1,6 @@
 // Runtime checks for request bodies. Both the fake server and the real backend validate with these.
 import { z } from 'zod';
-import { FEEDBACK_KINDS, FEEDBACK_STATUSES, FRONTENDS, FUNNEL, LANGUAGE_CODES, LESSON_AGES, LESSON_LEVELS, LESSON_WHERE, REPORT_REASONS, type FeedbackKind, type FeedbackStatus } from './types.ts';
+import { FEEDBACK_KINDS, FEEDBACK_STATUSES, FRONTENDS, FUNNEL, LANGUAGE_CODES, LESSON_AGES, LESSON_AGES_OPEN, LESSON_LEVELS, LESSON_WHERE, REPORT_REASONS, type FeedbackKind, type FeedbackStatus } from './types.ts';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const point = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
@@ -132,7 +132,8 @@ export const PackageEditSchema = z.object({
     .nullable().optional(),
 });
 export const LessonInfoSchema = z.object({
-  level: z.enum(LESSON_LEVELS), ages: z.enum(LESSON_AGES),
+  level: z.enum(LESSON_LEVELS),
+  ages: z.enum(LESSON_AGES).refine((a) => LESSON_AGES_OPEN.includes(a), { message: 'Lessons are for adults 18 and older for now' }),
   where: z.array(z.enum(Object.keys(LESSON_WHERE) as [keyof typeof LESSON_WHERE])).min(1).max(3),
 });
 export const ServiceEditSchema = z.object({

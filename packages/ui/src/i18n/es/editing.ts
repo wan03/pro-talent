@@ -258,4 +258,5 @@ export const EDITING: Record<string, string> = {
   'Extend your featured spot': 'Extiende tu lugar destacado',
   'Extended': 'Extendido',
   'You are featured': 'Ya estás destacado',
+  'Adults, 18 and older. Lessons for children come later.': 'Adultos, de 18 años en adelante. Las clases para niños vendrán más adelante.',
 };

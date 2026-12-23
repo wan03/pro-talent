@@ -28,7 +28,7 @@ const limitWords = (l: Lang, what: LimitedAction): string => ({
 } satisfies Record<LimitedAction, string>)[what];
 import { MemoryFeedbackStore, type FeedbackStore } from './feedback.ts';
 import { mailerFor, noticeMail, simpleMail, type Mail } from './mail.ts';
-import { fmtDayIn, fmtTimeIn, reqLang, sayOf, tr, trText, type Lang, type Say } from './i18n.ts';
+import { fmtDayIn, fmtTimeIn, lineLabel, reqLang, sayOf, tr, trText, type Lang, type Say } from './i18n.ts';
 
 export interface Env {
   LOCAL_RADIUS_MI?: string;
@@ -375,8 +375,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
     const v = { amount: dollars(p.totalCents), pro: proName, day: fmtDay(b.eventDate, l), time: b.startTime ? fmtTime(b.startTime, l) : '', hours: RELEASE_HOURS };
     const lines = [
       b.startTime ? tr(l, 'You paid {amount} for {pro} on {day} at {time}. The booking is confirmed.', v) : tr(l, 'You paid {amount} for {pro} on {day}. The booking is confirmed.', v),
-      // The price lines' labels come from the contract's pricing, in English.
-      p.lines.map((x) => `${x.label}: ${dollars(x.amountCents)}`).join('\n') + `\n${tr(l, 'Total')}: ${dollars(p.totalCents)}`,
+      p.lines.map((x) => `${lineLabel(l, x)}: ${dollars(x.amountCents)}`).join('\n') + `\n${tr(l, 'Total')}: ${dollars(p.totalCents)}`,
       tr(l, 'The money is held until the job is done; {pro} is paid {hours} hours after marking it done, unless you report a problem first.', v),
       ...(b.cancelTerms ? [cancelTermsText(b.cancelTerms, l)] : []),
     ];

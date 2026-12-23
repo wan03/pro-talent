@@ -84,9 +84,12 @@ export const isLanguage = (x: unknown): x is LanguageCode => typeof x === 'strin
 
 export const LESSON_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'All levels'] as const;
 export const LESSON_AGES = ['Kids', 'Teens', 'Adults', 'All ages'] as const;
+export type LessonAge = (typeof LESSON_AGES)[number];
+/** Who a lesson can be for now: adults only at launch; lessons for children come later with a parent's consent step. */
+export const LESSON_AGES_OPEN: readonly LessonAge[] = ['Adults'];
 export const LESSON_WHERE = { studio: 'At their place', student: 'At yours', online: 'Online' } as const;
 export type LessonWhere = keyof typeof LESSON_WHERE;
-export interface LessonInfo { level: (typeof LESSON_LEVELS)[number]; ages: (typeof LESSON_AGES)[number]; where: LessonWhere[] }
+export interface LessonInfo { level: (typeof LESSON_LEVELS)[number]; ages: LessonAge; where: LessonWhere[] }
 
 /** One group class on one day. Students book a seat; it pays like a booking, with no accept step. */
 export interface LessonClass {
@@ -224,7 +227,15 @@ export type LineKind =
   | 'package' | 'quote' | 'travel_fee' | 'flight' | 'hotel' | 'rental'
   | 'deal_discount' | 'platform_fee';
 
-export interface BookingLine { kind: LineKind; label: string; amountCents: Cents; refId?: Id }
+export interface BookingLine {
+  kind: LineKind;
+  /** In English, as it was priced. Screens and emails build theirs from `of` in the reader's language (lineLabel). */
+  label: string;
+  amountCents: Cents; refId?: Id;
+  /** What the label says, in parts: a count (quantity, miles, days, nights or percent) and the name it counts. Lines
+   * priced before 2026-12-23 have none and show `label`. */
+  of?: { n?: number; name?: string; travelIncluded?: boolean; trip?: boolean };
+}
 
 export interface PriceBreakdown {
   lines: BookingLine[];

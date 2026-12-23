@@ -304,4 +304,13 @@ export const WORK: Record<string, string> = {
   "Deleting…": "Eliminando…",
   "Delete my account": "Eliminar mi cuenta",
   "Keep my account": "Conservar mi cuenta",
+  "Quoted price": "Precio cotizado",
+  "{what} (travel included)": "{what} (traslado incluido)",
+  "Travel ({mi} mi)": "Traslado ({mi} mi)",
+  "Trip booking fee ({pct}%)": "Tarifa por reservar el viaje ({pct}%)",
+  "Flight (round trip)": "Vuelo (ida y vuelta)",
+  "{name} × {n} day": "{name} × {n} día",
+  "{name} × {n} days": "{name} × {n} días",
+  "Hotel × {n} night": "Hotel × {n} noche",
+  "Hotel × {n} nights": "Hotel × {n} noches",
 };

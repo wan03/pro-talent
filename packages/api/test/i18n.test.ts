@@ -3,11 +3,11 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TAMPA } from '@tt/contract';
+import { priceBooking, TAMPA, type TravelPolicy } from '@tt/contract';
 import { createApp } from '../src/app.ts';
 import { buildSeed } from '../src/seed/people.ts';
 import { ES } from '../src/i18n/es.ts';
-import { tr, trn } from '../src/i18n.ts';
+import { lineLabel, nameIn, tr, trn } from '../src/i18n.ts';
 import type { Store } from '../src/store.ts';
 
 /** A quoted string whose quote is capture group `g` (its text is group g + 1). */
@@ -192,5 +192,21 @@ describe('emails in the recipient’s language', () => {
     expect(subj('known@example.com')).toBe(esSubject);
     expect(subj('new@example.com')).toBe(esSubject);
     expect(subj('other@example.com')).toBe('{code} is your TampaTalent code');
+  });
+});
+
+describe('price lines and names', () => {
+  it('a price reads in the reader\'s language, from its parts; an old line keeps its English label', () => {
+    const policy = { freeRadiusMi: 10, flatFeeCents: 2000, feePerMiCents: 100, selfCoveredUpliftPct: 10 } as TravelPolicy;
+    const p = priceBooking({ pkg: { id: 'k', name: 'Full day', priceCents: 100000 }, quantity: 2, travel: { policy, distanceMi: 32.4, choice: 'client_covers' },
+      rentals: [{ item: { id: 'r', name: 'PA system', dayPriceCents: 5000 }, days: 3 }], trip: { flightCents: 30000, hotelCents: 15000, nights: 1 } as never });
+    expect(p.lines.map((x) => lineLabel('es', x))).toEqual(['Full day × 2', 'Traslado (32 mi)', 'PA system × 3 días', 'Tarifa de servicio (10%)', 'Vuelo (ida y vuelta)', 'Hotel × 1 noche', 'Tarifa por reservar el viaje (5%)']);
+    expect(p.lines.map((x) => lineLabel('en', x))).toEqual(p.lines.map((x) => x.label));
+    expect(lineLabel('es', { kind: 'travel_fee', label: 'Travel (9 mi)', amountCents: 100 })).toBe('Travel (9 mi)');
+  });
+  it('names from data are in Spanish; place names stay', () => {
+    expect(nameIn('es', 'Photography')).toBe('Fotografía');
+    expect(nameIn('es', 'Ybor City')).toBe('Ybor City');
+    expect(nameIn('en', 'Photography')).toBe('Photography');
   });
 });

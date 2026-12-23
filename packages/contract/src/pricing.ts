@@ -45,6 +45,7 @@ export function priceBooking(i: PriceInput): PriceBreakdown {
     label: `${i.pkg ? i.pkg.name : 'Quoted price'}${qty > 1 ? ` × ${qty}` : ''}${selfCovered ? ' (travel included)' : ''}`,
     amountCents: service,
     refId: i.pkg?.id,
+    of: { n: qty, ...(i.pkg ? { name: i.pkg.name } : {}), ...(selfCovered ? { travelIncluded: true } : {}) },
   });
 
   let discount: Cents = 0;
@@ -65,7 +66,7 @@ export function priceBooking(i: PriceInput): PriceBreakdown {
     const extra = Math.max(0, i.travel.distanceMi - i.travel.policy.freeRadiusMi);
     if (extra > 0) {
       travelFee = i.travel.policy.flatFeeCents + Math.round(extra * i.travel.policy.feePerMiCents);
-      lines.push({ kind: 'travel_fee', label: `Travel (${Math.round(i.travel.distanceMi)} mi)`, amountCents: travelFee });
+      lines.push({ kind: 'travel_fee', label: `Travel (${Math.round(i.travel.distanceMi)} mi)`, amountCents: travelFee, of: { n: Math.round(i.travel.distanceMi) } });
     }
   }
 
@@ -74,22 +75,22 @@ export function priceBooking(i: PriceInput): PriceBreakdown {
     const days = Math.max(1, Math.floor(r.days));
     const amt = r.item.dayPriceCents * days;
     rentals += amt;
-    lines.push({ kind: 'rental', label: `${r.item.name} × ${days} day${days > 1 ? 's' : ''}`, amountCents: amt, refId: r.item.id });
+    lines.push({ kind: 'rental', label: `${r.item.name} × ${days} day${days > 1 ? 's' : ''}`, amountCents: amt, refId: r.item.id, of: { n: days, name: r.item.name } });
   }
 
   const providerCents = service - discount + travelFee + rentals;
   let platformFeeCents = pct(providerCents, PLATFORM_FEE_PCT);
-  lines.push({ kind: 'platform_fee', label: `Service fee (${PLATFORM_FEE_PCT}%)`, amountCents: platformFeeCents });
+  lines.push({ kind: 'platform_fee', label: `Service fee (${PLATFORM_FEE_PCT}%)`, amountCents: platformFeeCents, of: { n: PLATFORM_FEE_PCT } });
 
   let tripCents: Cents = 0;
   if (i.trip && i.travel?.choice === 'client_covers') {
     const hotel = i.trip.hotelCents * i.trip.nights;
     tripCents = i.trip.flightCents + hotel;
-    lines.push({ kind: 'flight', label: 'Flight (round trip)', amountCents: i.trip.flightCents });
-    lines.push({ kind: 'hotel', label: `Hotel × ${i.trip.nights} night${i.trip.nights > 1 ? 's' : ''}`, amountCents: hotel });
+    lines.push({ kind: 'flight', label: 'Flight (round trip)', amountCents: i.trip.flightCents, of: {} });
+    lines.push({ kind: 'hotel', label: `Hotel × ${i.trip.nights} night${i.trip.nights > 1 ? 's' : ''}`, amountCents: hotel, of: { n: i.trip.nights } });
     const cut = pct(tripCents, TRIP_FEE_PCT);
     platformFeeCents += cut;
-    lines.push({ kind: 'platform_fee', label: `Trip booking fee (${TRIP_FEE_PCT}%)`, amountCents: cut });
+    lines.push({ kind: 'platform_fee', label: `Trip booking fee (${TRIP_FEE_PCT}%)`, amountCents: cut, of: { n: TRIP_FEE_PCT, trip: true } });
   }
 
   return { lines, providerCents, platformFeeCents, tripCents, totalCents: providerCents + platformFeeCents + tripCents };

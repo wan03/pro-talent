@@ -2,7 +2,7 @@
 // The real version sends the query to a model that returns the same shape.
 import type { Store } from './store.ts';
 import { LANGUAGES, type LanguageCode } from '@tt/contract';
-import { localeOf, tr, type Lang } from './i18n.ts';
+import { localeOf, nameIn, tr, type Lang } from './i18n.ts';
 
 /** A language's name in another language ("español", "criollo haitiano"); its English name if the platform has none. */
 const languageIn = (l: Lang, code: LanguageCode): string => {
@@ -61,31 +61,31 @@ const CATEGORY_WORDS: [RegExp, string][] = [
   [/wedding dj|dj for (a|my) wedding/, 'wedding-dj'],
   [/music video/, 'music-video'],
   [/reels?|tiktok|social (media|content)/, 'social-video'],
-  [/head ?shots?|portraits?/, 'portrait-photography'],
+  [/head ?shots?|portraits?|retratos?|fotos? de perfil/, 'portrait-photography'],
   [/(club|nightlife) (photo|photographer)s?/, 'nightlife-photography'],
-  [/(birthday|party|event) (photo|photographer)s?/, 'event-photography'],
+  [/(birthday|party|event) (photo|photographer)s?|fot[oó]graf[oa]s? (de|para) (la |mi |un |una )?(fiesta|evento|cumplea[nñ]os|quincea[nñ]era|quince)/, 'event-photography'],
   [/photo ?booth|360/, 'photo-booths'],
   [/photo(grapher|graphy)?s?\b|fot[oó]graf[oa]s?|fotograf[ií]a|\bfotos\b/, 'photography'],
-  [/video(grapher|graphy)?s?\b/, 'videography'],
-  [/beats?|producer/, 'beats'],
-  [/mix(ing)?|master(ing)?/, 'mixing-mastering'],
-  [/studio/, 'recording-studio'],
+  [/video(grapher|graphy)?s?\b|vide[oó]graf[oa]s?/, 'videography'],
+  [/beats?|producer|productor(a|es)?( musical| de m[uú]sica)?/, 'beats'],
+  [/mix(ing)?|master(ing)?|mezcla|masterizaci[oó]n/, 'mixing-mastering'],
+  [/studio|estudio( de grabaci[oó]n)?/, 'recording-studio'],
   [/flyers?/, 'flyers'],
   [/logo|branding/, 'branding'],
   [/make ?up|hair|maquillaje|peinado/, 'beauty'],
   [/\bdjs?\b/, 'djs'],
-  [/promoters?/, 'promoters'],
-  [/\bhost|\bmc\b/, 'hosts'],
+  [/promoters?|promotor(a|es)?/, 'promoters'],
+  [/\bhost|\bmc\b|animador(a|es)?|presentador(a|es)?|maestro de ceremonias/, 'hosts'],
   [/manager|management/, 'management'],
-  [/band|singer|live music/, 'live-music'],
+  [/band|singer|live music|banda|cantante|m[uú]sica en vivo|grupo musical|mariachi/, 'live-music'],
   [/food truck/, 'food-trucks'],
-  [/chef/, 'private-chef'],
+  [/chef|cociner[oa]/, 'private-chef'],
   [/cater(ing|er)|food|comida/, 'catering'],
   [/bartender|bar(tending)?\b|cantinero/, 'bartending'],
   [/speakers?|subs?\b|sound system|audio|bocinas|sonido/, 'audio-rental'],
   [/lights?|lighting|luces/, 'lighting-rental'],
-  [/camera|lens/, 'camera-rental'],
-  [/decor|balloon/, 'decor'],
+  [/camera|lens|c[aá]maras?|lentes?/, 'camera-rental'],
+  [/decor|balloon|globos/, 'decor'],
 ];
 
 // "bilingual", "que hable español", "speaks Portuguese": the language filter (PRD-4). Each whole phrase leaves the query.
@@ -138,10 +138,11 @@ export function interpret(query: string, s: Store, now = new Date(), l: Lang = '
   for (const [re, slug] of CATEGORY_WORDS) {
     if (re.test(q)) { category = slug; q = q.replace(re, ' '); break; }
   }
-  const money = /(under|below|less than|max|up to|budget( of)?)\s*\$?\s*(\d[\d,]*)(k)?/.exec(q);
+  // "under $2k", "up to 1,500", "hasta $2 mil", "menos de 1.500", "máximo 800 dólares".
+  const money = /\b(?:under|below|less than|max|up to|budget(?: of)?|hasta|menos de|por debajo de|no m[aá]s de|m[aá]ximo(?: de)?|presupuesto(?: de)?)\s*(?:us)?\$?\s*(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(k\b|mil\b)?(?:\s*(?:d[oó]lares|dollars|bucks))?/.exec(q);
   let maxPriceCents: number | undefined;
   if (money) {
-    maxPriceCents = Number(money[3]!.replace(/,/g, '')) * (money[4] ? 1000 : 1) * 100;
+    maxPriceCents = Number(money[1]!.replace(/[.,]/g, '')) * (money[2] ? 1000 : 1) * 100;
     q = q.replace(money[0], ' ');
   }
   let lang: LanguageCode | undefined;
@@ -158,10 +159,10 @@ export function interpret(query: string, s: Store, now = new Date(), l: Lang = '
 
   const cat = category ? s.categories.find((c) => c.slug === category) : undefined;
   if (lessons) said.push(tr(l, 'lessons'));
-  if (cat) said.push(cat.parentId ? `${s.categories.find((c) => c.id === cat.parentId)!.name}: ${cat.name}` : cat.name);
+  if (cat) said.push(cat.parentId ? `${nameIn(l, s.categories.find((c) => c.id === cat.parentId)!.name)}: ${nameIn(l, cat.name)}` : nameIn(l, cat.name));
   if (area) said.push(tr(l, 'in {area}', { area: s.areas.find((a) => a.slug === area)!.name }));
   if (maxPriceCents) said.push(tr(l, 'up to {amount}', { amount: `$${(maxPriceCents / 100).toLocaleString('en-US')}` }));
-  for (const [k, v] of Object.entries(attrs)) said.push(k === 'genre' || k === 'style' ? v : k === 'own_gear' ? tr(l, 'brings own gear') : tr(l, 'drone'));
+  for (const [k, v] of Object.entries(attrs)) said.push(k === 'genre' || k === 'style' ? nameIn(l, v) : k === 'own_gear' ? tr(l, 'brings own gear') : tr(l, 'drone'));
   if (lang) said.push(tr(l, 'speaks {language}', { language: l === 'en' ? LANGUAGES[lang].name : languageIn(l, lang) }));
   if (cityId) said.push(tr(l, 'based in {city}', { city: s.cities.find((c) => c.id === cityId)!.name }));
   if (when) said.push(tr(l, 'free on {day}', { day: new Date(`${when.date}T12:00:00Z`).toLocaleDateString(localeOf(l), { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) }));

@@ -30,12 +30,12 @@ describe('names from data', () => {
 
   it('every name shown to people has a Spanish entry', () => {
     const missing = [...names].filter(([n]) => !(n in DATA)).map(([n, where]) => `${where}: ${n}`);
-    expect(missing, 'add these to packages/ui/src/i18n/es/data.ts').toEqual([]);
+    expect(missing, 'add these to packages/contract/src/names-es.ts').toEqual([]);
   });
 
   it('every entry still names something (keeps the dictionary honest)', () => {
     const unused = Object.keys(DATA).filter((k) => !names.has(k));
-    expect(unused, 'remove these from packages/ui/src/i18n/es/data.ts').toEqual([]);
+    expect(unused, 'remove these from packages/contract/src/names-es.ts').toEqual([]);
   });
 
   it('no entry is left blank', () => {

@@ -9,7 +9,7 @@ import { act, get, say, type DealEdit, type RentalEdit, type ServiceEdit } from 
 import { go, href, useRoute, useSession } from './app.tsx';
 import { Avatar, Badge, Empty, Loading, PortfolioTile, Problem, date, money, useLoad } from './parts.tsx';
 import { Calendar } from './calendar.tsx';
-import { CANCEL_POLICIES, LESSON_AGES, LESSON_LEVELS, LESSON_WHERE, type CancelPolicyCode, type LessonInfo, type LessonType } from '@tt/contract/core';
+import { CANCEL_POLICIES, LESSON_LEVELS, LESSON_WHERE, type CancelPolicyCode, type LessonInfo, type LessonType } from '@tt/contract/core';
 import { ClassesPanel, optionLine } from './lessons.tsx';
 
 import { EDIT_TABS as TABS, type EditTab as Tab } from './edit-links.ts';
@@ -260,7 +260,7 @@ function ServiceForm({ p, svc, kind = 'gig', done, cancel }: { p: ProfileFull; s
   const toBody = (): ServiceEdit => ({
     categorySlug: f.categorySlug, title: f.title.trim(), description: f.description, pricingMode: lesson ? 'packages' : f.pricingMode as ServiceEdit['pricingMode'],
     fromCents: cents(f.from), attributes: f.attributes,
-    kind: f.kind, lesson: lesson ? f.lesson : null,
+    kind: f.kind, lesson: lesson ? { ...f.lesson, ages: 'Adults' } : null,
     packages: usesPackages ? f.packages.map((k) => ({
       name: k.name.trim(), priceCents: cents(k.price),
       durationMin: k.hours ? Math.round(Number(k.hours) * (lesson ? 1 : 60)) : null,
@@ -288,7 +288,7 @@ function ServiceForm({ p, svc, kind = 'gig', done, cancel }: { p: ProfileFull; s
       {lesson && (
         <div class="row wrap">
           <label class="field"><span>{t('Level')}</span><select class="input sm" value={f.lesson.level} onChange={(e) => setLesson({ level: e.currentTarget.value as LessonInfo['level'] })}>{LESSON_LEVELS.map((o) => <option value={o}>{tData(o)}</option>)}</select></label>
-          <label class="field"><span>{t('Who for')}</span><select class="input sm" value={f.lesson.ages} onChange={(e) => setLesson({ ages: e.currentTarget.value as LessonInfo['ages'] })}>{LESSON_AGES.map((o) => <option value={o}>{tData(o)}</option>)}</select></label>
+          <div class="field"><span>{t('Who for')}</span><p class="sm lesson-ages">{t('Adults, 18 and older. Lessons for children come later.')}</p></div>
           <fieldset class="lesson-where"><legend>{t('Where')}</legend><div class="row wrap">
             {(Object.keys(LESSON_WHERE) as (keyof typeof LESSON_WHERE)[]).map((w) => (
               <label class="check"><input type="checkbox" checked={f.lesson.where.includes(w)} onChange={(e) => setLesson({ where: e.currentTarget.checked ? [...f.lesson.where, w] : f.lesson.where.filter((x) => x !== w) })} /> {{ studio: t('At my place'), student: t("At the student's"), online: t('Online') }[w]}</label>

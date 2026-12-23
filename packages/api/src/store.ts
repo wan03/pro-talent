@@ -5,7 +5,7 @@ import type {
 } from '@tt/contract';
 import { MemoryRecords, type Records, type RecordSpec } from './db/records.ts';
 
-import type { AppLang } from '@tt/contract';
+import { LESSON_AGES_OPEN, type AppLang } from '@tt/contract';
 
 export interface Account {
   id: Id; displayName: string; homePoint: Point | null; homeCityId: Id; isAdmin: boolean;
@@ -218,6 +218,13 @@ export const blockedWith = (s: Pick<Store, 'blocks'>, a: Id) =>
  * them for every kind of talent (2026-12-23). Once per store: a profile without languages gets English, and Spanish
  * is added if any of its services said so; the detail leaves the categories and services. Says whether anything changed.
  */
+/** Lessons are for adults only at launch (2026-12-23): a lesson stored for another age becomes one for adults, once, at load. */
+export function upgradeLessonAges(s: Store): boolean {
+  let changed = false;
+  for (const x of s.services) if (x.lesson && !LESSON_AGES_OPEN.includes(x.lesson.ages)) { x.lesson.ages = 'Adults'; changed = true; }
+  return changed;
+}
+
 export function upgradeLanguages(s: Store): boolean {
   let changed = false;
   for (const c of s.categories) {

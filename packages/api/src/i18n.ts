@@ -10,7 +10,7 @@
 // that are kept (a conversation's system messages, notifications) are written in both languages when they happen,
 // so each reader sees their own; records from before this have only the English.
 import type { Context } from 'hono';
-import { appLangOf, type AppLang } from '@tt/contract';
+import { appLangOf, NAMES_ES, type AppLang, type BookingLine } from '@tt/contract';
 import { ES } from './i18n/es.ts';
 
 export type Lang = AppLang;
@@ -26,6 +26,29 @@ const fill = (s: string, vars?: Record<string, string | number>) =>
 export function tr(l: Lang, en: string, vars?: Record<string, string | number>): string {
   return fill(DICTS[l][en] ?? en, vars);
 }
+/** A price line's words in a language, from its parts (the app's lineLabel in book.tsx says the same). */
+export function lineLabel(l: Lang, x: BookingLine): string {
+  const o = x.of;
+  if (!o) return x.label;
+  const n = o.n ?? 1;
+  switch (x.kind) {
+    case 'package': case 'quote': {
+      const name = o.name ?? tr(l, 'Quoted price');
+      const what = n > 1 ? `${name} × ${n}` : name;
+      return o.travelIncluded ? tr(l, '{what} (travel included)', { what }) : what;
+    }
+    case 'travel_fee': return tr(l, 'Travel ({mi} mi)', { mi: n });
+    case 'rental': return trn(l, n, '{name} × {n} day', '{name} × {n} days', { name: o.name ?? '' });
+    case 'platform_fee': return o.trip ? tr(l, 'Trip booking fee ({pct}%)', { pct: n }) : tr(l, 'Service fee ({pct}%)', { pct: n });
+    case 'flight': return tr(l, 'Flight (round trip)');
+    case 'hotel': return trn(l, n, 'Hotel × {n} night', 'Hotel × {n} nights');
+    default: return x.label;
+  }
+}
+
+/** A name that comes from data (a category, a genre, a plan) in a language: the app's tData(). Place names stay. */
+export const nameIn = (l: Lang, name: string): string => (l === 'es' ? NAMES_ES[name] ?? name : name);
+
 /** One or many: trn(l, 3, one, other) → the second, with {n} filled in. */
 export function trn(l: Lang, n: number, one: string, other: string, vars?: Record<string, string | number>): string {
   return tr(l, n === 1 ? one : other, { n, ...vars });

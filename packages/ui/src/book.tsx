@@ -1,9 +1,9 @@
 // Request a booking: details on the left, the live price on the right (what they get, our fee, the trip).
 // i18n: done
-import { t, tData } from './i18n.tsx';
+import { t, tData, tn } from './i18n.tsx';
 import { moment, useWhere } from './feedback.tsx';
 import { useEffect, useState } from 'preact/hooks';
-import type { BookingRequest, ProfileFull } from '@tt/contract/core';
+import type { BookingLine, BookingRequest, ProfileFull } from '@tt/contract/core';
 import { act, get, say, track, type Preview } from './api.ts';
 import { go, href, useRoute, useSession } from './app.tsx';
 import { Avatar, Loading, Problem, date, money, useLoad } from './parts.tsx';
@@ -216,13 +216,34 @@ function BookForm({ p, serviceId, packageId, classId }: { p: ProfileFull; servic
   );
 }
 
+/** A price line's words in the reader's language, from its parts; lines priced before they had parts show their label
+ * (the service fee then reads from the current percent). The server's lineLabel (packages/api/src/i18n.ts) matches. */
+export function lineLabel(x: BookingLine, feePct: number): string {
+  const o = x.of;
+  if (!o) return x.kind === 'platform_fee' && !/trip/i.test(x.label) ? t('Service fee ({pct}%)', { pct: feePct }) : x.label;
+  const n = o.n ?? 1;
+  switch (x.kind) {
+    case 'package': case 'quote': {
+      const name = o.name ?? t('Quoted price');
+      const what = n > 1 ? `${name} × ${n}` : name;
+      return o.travelIncluded ? t('{what} (travel included)', { what }) : what;
+    }
+    case 'travel_fee': return t('Travel ({mi} mi)', { mi: n });
+    case 'rental': return tn(n, '{name} × {n} day', '{name} × {n} days', { name: o.name ?? '' });
+    case 'platform_fee': return o.trip ? t('Trip booking fee ({pct}%)', { pct: n }) : t('Service fee ({pct}%)', { pct: n });
+    case 'flight': return t('Flight (round trip)');
+    case 'hotel': return tn(n, 'Hotel × {n} night', 'Hotel × {n} nights');
+    default: return x.label;
+  }
+}
+
 export function PriceLines({ price }: { price: NonNullable<Preview['price']> }) {
   const s = useSession();
   return (
     <div class="lines">
       {price.lines.map((l) => (
         <div class={`line ${l.kind}`}>
-          <span>{l.kind === 'platform_fee' ? t('Service fee ({pct}%)', { pct: s.ref.meta.platformFeePct }) : l.label}</span>
+          <span>{lineLabel(l, s.ref.meta.platformFeePct)}</span>
           <span>{l.amountCents < 0 ? '−' : ''}{money(Math.abs(l.amountCents), { exact: true })}</span>
         </div>
       ))}

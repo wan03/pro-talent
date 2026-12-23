@@ -620,6 +620,23 @@ describe('AI search reads more', () => {
     expect(b.lang).toBe('es');
     expect(b.leftover).not.toMatch(/hable|espa/);
   });
+  it('reads budgets in English and Spanish, and says what it understood in the reader’s language', () => {
+    const s = buildSeed();
+    const cents = (q: string) => interpret(q, s, now).maxPriceCents;
+    expect(cents('dj under $2k')).toBe(200000);
+    expect(cents('photographer up to 1,500')).toBe(150000);
+    expect(cents('dj budget of 800')).toBe(80000);
+    expect(cents('dj hasta $2 mil')).toBe(200000);
+    expect(cents('fotógrafo por menos de 1.500 dólares')).toBe(150000);
+    expect(cents('banda máximo 900')).toBe(90000);
+    expect(cents('dj para 150 personas')).toBeUndefined();
+    const es = interpret('fotógrafo de bodas reggaetón hasta 2 mil que hable español', s, now, 'es');
+    expect(es.summary).toBe('Fotografía: Bodas, hasta $2,000, Latina, habla español');
+    expect(es.leftover ?? '').not.toMatch(/hasta|mil|d[oó]lares/);
+    expect(interpret('wedding photographer under 2k', s, now, 'en').summary).toBe('Photography: Wedding, up to $2,000');
+    for (const [q, slug] of [['videógrafo', 'videography'], ['animador para quinceañera', 'hosts'], ['música en vivo', 'live-music'], ['retratos', 'portrait-photography'], ['estudio de grabación', 'recording-studio']] as const)
+      expect(interpret(q, s, now, 'es').category, q).toBe(slug);
+  });
   it('a date drops talent who are busy that day', async () => {
     const { store, call } = setup();
     const day = store.busy.all()[0]!.date;
