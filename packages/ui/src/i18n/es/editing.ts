@@ -262,4 +262,10 @@ export const EDITING: Record<string, string> = {
   'Instant book': 'Reserva inmediata',
   'A free day books at once, with no accept step: the student pays right away. Group classes always book this way.': 'Un día libre se reserva al instante, sin que tengas que aceptar: el alumno paga en seguida. Las clases grupales siempre se reservan así.',
   'A free day books at once, with no accept step: the client pays right away. Keep your busy days current, since any day not crossed out can be booked.': 'Un día libre se reserva al instante, sin que tengas que aceptar: el cliente paga en seguida. Mantén al día tus días ocupados, porque cualquier día que no esté tachado se puede reservar.',
+  'Priced': 'Precio',
+  'For the package': 'Por el paquete',
+  'Per hour': 'Por hora',
+  'Price per hour ($)': 'Precio por hora ($)',
+  'Fewest hours': 'Mínimo de horas',
+  'Clients pick how many hours, {n} or more: at least {price}.': 'El cliente elige cuántas horas, {n} o más: desde {price}.',
 };

@@ -1,6 +1,6 @@
 // Runtime checks for request bodies. Both the fake server and the real backend validate with these.
 import { z } from 'zod';
-import { FEEDBACK_KINDS, FEEDBACK_STATUSES, FRONTENDS, FUNNEL, LANGUAGE_CODES, LESSON_AGES, LESSON_AGES_OPEN, LESSON_LEVELS, LESSON_WHERE, REPORT_REASONS, type FeedbackKind, type FeedbackStatus } from './types.ts';
+import { FEEDBACK_KINDS, FEEDBACK_STATUSES, FRONTENDS, FUNNEL, LANGUAGE_CODES, LESSON_AGES, LESSON_AGES_OPEN, LESSON_LEVELS, MAX_HOURS, LESSON_WHERE, REPORT_REASONS, type FeedbackKind, type FeedbackStatus } from './types.ts';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const point = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
@@ -130,6 +130,7 @@ export const PackageEditSchema = z.object({
   }).refine((x) => (x.type === 'pack' ? x.count >= 2 : x.count === 1), { message: 'A pack has 2 or more lessons; a single lesson or a class has 1', path: ['count'] })
     .refine((x) => x.type !== 'group' || !!x.seats, { message: 'How many seats', path: ['seats'] })
     .nullable().optional(),
+  hourly: z.object({ minHours: z.number().int().min(1).max(MAX_HOURS) }).nullable().optional(),
 });
 export const LessonInfoSchema = z.object({
   level: z.enum(LESSON_LEVELS),
@@ -151,6 +152,7 @@ export const ServiceEditSchema = z.object({
 }).refine((x) => x.pricingMode === 'quote' || x.packages.length > 0, { message: 'Packages need at least one package', path: ['packages'] })
   .refine((x) => x.kind !== 'lesson' || (!!x.lesson && x.pricingMode === 'packages' && x.packages.every((p) => !!p.lesson)), { message: 'Lessons need the level, who, where, and each option set', path: ['lesson'] })
   .refine((x) => x.kind === 'lesson' || x.packages.every((p) => !p.lesson), { message: 'Lesson options belong to a lesson service', path: ['packages'] })
+  .refine((x) => x.kind !== 'lesson' || x.packages.every((p) => !p.hourly), { message: 'Lessons are priced per lesson, not per hour', path: ['packages'] })
   .refine((x) => !x.instantBook || x.pricingMode !== 'quote', { message: 'Instant book needs packages with a price', path: ['instantBook'] });
 export const ClassNewSchema = z.object({
   serviceId: z.string().min(1), packageId: z.string().min(1),

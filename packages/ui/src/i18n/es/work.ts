@@ -317,4 +317,9 @@ export const WORK: Record<string, string> = {
   "{name} takes bookings on free days without an accept step. You pay now; the day is held for {hours} hours while you do. We hold the money until the job is done, then pay them.": "{name} acepta reservas en días libres sin tener que aprobarlas. Pagas ahora; el día queda apartado {hours} horas mientras pagas. Guardamos el dinero hasta que el trabajo esté hecho y luego le pagamos.",
   "Booked with instant book. If they don't pay by {time}, the day is free again.": "Reservado con reserva inmediata. Si no paga antes de las {time}, el día vuelve a quedar libre.",
   "Booked with instant book. Pay by {time} to keep the day.": "Reservado con reserva inmediata. Paga antes de las {time} para no perder el día.",
+  "{name}, {n} hour": "{name}, {n} hora",
+  "{name}, {n} hours": "{name}, {n} horas",
+  "{price}/hour": "{price}/hora",
+  "At least {n} hour.": "Mínimo {n} hora.",
+  "At least {n} hours.": "Mínimo {n} horas.",
 };

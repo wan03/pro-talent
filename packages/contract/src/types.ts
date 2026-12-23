@@ -55,7 +55,11 @@ export interface Package {
   name: string; priceCents: Cents; durationMin: number | null; includes: string[];
   /** Lessons only: what this option is. The price is for the whole option (a pack of 4 costs priceCents). */
   lesson?: LessonOption | null;
+  /** Priced per hour (gigs only): priceCents is the rate, and the client books at least minHours, up to MAX_HOURS. */
+  hourly?: { minHours: number } | null;
 }
+/** The most hours one booking of an hourly package can be. */
+export const MAX_HOURS = 24;
 
 // ---------- lessons ----------
 // A lesson service is taught by the same talent (a DJ teaching DJing). It books and pays like any booking; a pack pays
@@ -239,7 +243,7 @@ export interface BookingLine {
   amountCents: Cents; refId?: Id;
   /** What the label says, in parts: a count (quantity, miles, days, nights or percent) and the name it counts. Lines
    * priced before 2026-12-23 have none and show `label`. */
-  of?: { n?: number; name?: string; travelIncluded?: boolean; trip?: boolean };
+  of?: { n?: number; name?: string; hourly?: boolean; travelIncluded?: boolean; trip?: boolean };
 }
 
 export interface PriceBreakdown {

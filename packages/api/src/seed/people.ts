@@ -2,7 +2,7 @@
 // Names are made up; any match with a real person is accidental. Venues are real places (facts only).
 import type { Deal, LessonInfo, LessonOption, PortfolioItem, Post, Recommendation, RentalItem, Review, Service, TravelPolicy } from '@tt/contract';
 import { PHOTOS } from './photos.ts';
-import { priceBooking } from '@tt/contract';
+import { packageFrom, priceBooking } from '@tt/contract';
 import { addReview, busyId, upgradeLanguages, type Account, type BookingRec, type FeaturedSlot, type ProfileRec, type Store, type Thread } from '../store.ts';
 import { areas, cities, venues } from './places.ts';
 import { categories, categoryBySlug, descendants as descendantsOf } from './categories.ts';
@@ -31,7 +31,8 @@ const LAST = ['Okafor', 'Rivas', 'Bennett', 'Delgado', 'Whitaker', 'Montes', 'Pr
 const STAGE = ['Nova', 'Kairo', 'Mango', 'Static', 'Velvet', 'Riptide', 'Solstice', 'Bambú', 'Halo', 'Lowkey', 'Cypher', 'Marea', 'Juno', 'Tempo'];
 const BIZ_A = ['Bayline', 'Saltmarsh', 'Gulfside', 'Palmetto', 'Brick Street', 'Tidewater', 'Sunset Row', 'Riverwalk', 'Mangrove', 'Old Hyde'];
 
-type Pkg = [name: string, dollars: number, minutes: number | null, includes: string[]];
+/** An hourly package gives its minimum hours last; its dollars are the rate per hour. */
+type Pkg = [name: string, dollars: number, minutes: number | null, includes: string[], minHours?: number];
 interface Arch {
   cat: string; n: number; kind: 'person' | 'business'; naming: 'person' | 'stage' | 'biz';
   bizSuffix?: string[];
@@ -116,7 +117,7 @@ const archs: Arch[] = [
     attrs: () => ({ genre: 'Open format', own_gear: true, spanish: R.chance(0.6) }), captions: ['Grand entrance', 'First dance', 'Dance floor'] },
   { cat: 'private-event-dj', n: 1, kind: 'person', naming: 'stage', headline: ['DJ for private parties'], media: 'audio',
     about: 'Birthdays, pool parties and corporate events.', title: 'Private event DJ', mode: 'packages',
-    pkgs: [['3 hours', 450, 180, ['Sound system']], ['5 hours', 700, 300, ['Sound system', 'Lights']]],
+    pkgs: [['By the hour', 140, null, ['Sound system'], 3], ['5 hours', 700, 300, ['Sound system', 'Lights']]],
     attrs: () => ({ genre: 'Open format', own_gear: true }), captions: ['Pool party', 'Office party', '30th birthday'] },
   { cat: 'club-promoter', n: 2, kind: 'person', naming: 'person', headline: ['Club promoter, Ybor and Downtown', 'Nightlife promoter and host'],
     about: 'I fill rooms. Guest lists, tables and street teams.', title: 'Night promotion', mode: 'quote', from: 400,
@@ -153,7 +154,7 @@ const archs: Arch[] = [
     attrs: () => ({ cuisine: R.pick(['Mediterranean', 'Latin', 'Southern']) }), captions: ['Tasting menu', 'Dinner party', 'Dessert'] },
   { cat: 'bartending', n: 2, kind: 'person', naming: 'person', headline: ['Event bartender', 'Mobile bar and cocktails'],
     about: 'Licensed bartending for private events. You bring the alcohol, I bring the bar.', title: 'Bartending', mode: 'packages',
-    pkgs: [['4 hours', 300, 240, ['1 bartender']], ['Mobile bar', 700, 300, ['Bar setup', '2 bartenders', 'Signature cocktail']]],
+    pkgs: [['By the hour', 45, null, ['1 bartender'], 3], ['Mobile bar', 700, 300, ['Bar setup', '2 bartenders', 'Signature cocktail']]],
     captions: ['Signature cocktail', 'Mobile bar setup', 'Wedding bar'] },
   { cat: 'audio-rental', n: 1, kind: 'business', naming: 'biz', bizSuffix: ['Audio'], headline: ['Sound system rental'],
     about: 'Speakers, subs, mixers and mics. Delivery in Tampa Bay.', title: 'Audio rental', mode: 'quote', from: 75,
@@ -297,13 +298,14 @@ export function buildSeed(): Store {
 
     const cat = categoryBySlug.get(a.cat)!;
     const svcId = `svc-${p.id}`;
-    const packages = (a.pkgs ?? []).map(([n, d, m, inc], i) => ({
+    const packages = (a.pkgs ?? []).map(([n, d, m, inc, minHours], i) => ({
       id: `pkg-${p.id}-${i}`, serviceId: svcId, tier: (['basic', 'standard', 'premium'] as const)[i]!, name: n,
       priceCents: Math.round(d * (0.85 + R.next() * 0.3)) * 100, durationMin: m, includes: inc,
+      ...(minHours ? { hourly: { minHours } } : {}),
     }));
     s.services.push({
       id: svcId, profileId: p.id, categoryId: cat.id, title: a.title, description: a.about, pricingMode: a.mode,
-      fromCents: packages.length ? Math.min(...packages.map((x) => x.priceCents)) : (a.from ?? 0) * 100,
+      fromCents: packages.length ? Math.min(...packages.map(packageFrom)) : (a.from ?? 0) * 100,
       attributes: matchHeadline(p.headline, a.attrs ? a.attrs() : {}), packages,
     });
 
@@ -349,14 +351,15 @@ export function buildSeed(): Store {
       const requester = R.chance(0.5) ? R.pick(hirers) : R.pick(allAccounts.filter((x) => x.id !== p.ownerAccountId));
       const pkg = svc.packages.length ? R.pick(svc.packages) : undefined;
       const quoteCents = pkg ? undefined : Math.max(svc.fromCents, 20000) + R.int(0, 8) * 5000;
-      const price = priceBooking({ pkg, quoteCents });
+      const hours = pkg?.hourly?.minHours ?? null;
+      const price = priceBooking({ pkg, quoteCents, quantity: hours ?? 1 });
       const id = `bk-${p.id}-${i}`;
       const threadId = `th-${id}`;
       const date = `2026-${String(R.int(3, 10)).padStart(2, '0')}-${String(R.int(1, 28)).padStart(2, '0')}`;
       const venue = R.chance(0.6) ? R.pick(venues).id : null;
       const b: BookingRec = {
         id, status: 'completed', requesterAccountId: requester.id, providerProfileId: p.id, serviceId: svc.id,
-        packageId: pkg?.id ?? null, requestKind: pkg ? 'package' : 'quote', quantity: 1, eventDate: date, startTime: '20:00', hours: null,
+        packageId: pkg?.id ?? null, requestKind: pkg ? 'package' : 'quote', quantity: hours ?? 1, eventDate: date, startTime: '20:00', hours,
         venueId: venue, address: null, notes: null, price, threadId, createdAt: `${date}T12:00:00Z`, seed: true, trip: null,
       };
       s.bookings.set(id, b);

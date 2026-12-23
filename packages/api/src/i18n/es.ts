@@ -285,4 +285,6 @@ export const ES: Record<string, string> = {
   'It wasn\'t paid within {hours} hours, so the date was let go.': 'No se pagó en {hours} horas, así que se liberó la fecha.',
   'Booked with instant book: {pkg}, {day}. The day is held for {hours} hours while the client pays.': 'Reservado con reserva inmediata: {pkg}, {day}. El día queda apartado {hours} horas mientras el cliente paga.',
   '{who} booked {pkg} on {day} with instant book. It is confirmed once they pay, within {hours} hours.': '{who} reservó {pkg} para el {day} con reserva inmediata. Queda confirmada cuando pague, dentro de {hours} horas.',
+  '{name}, {n} hour': '{name}, {n} hora',
+  '{name}, {n} hours': '{name}, {n} horas',
 };

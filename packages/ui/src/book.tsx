@@ -8,7 +8,7 @@ import { act, get, say, track, type Preview } from './api.ts';
 import { go, href, useRoute, useSession } from './app.tsx';
 import { Avatar, Loading, Problem, date, money, useLoad } from './parts.tsx';
 import { Calendar } from './calendar.tsx';
-import { INSTANT_HOLD_HOURS, LESSON_WHERE } from '@tt/contract/core';
+import { INSTANT_HOLD_HOURS, LESSON_WHERE, MAX_HOURS } from '@tt/contract/core';
 import { clockTime, isLesson, optionLine } from './lessons.tsx';
 
 const tomorrowPlus = (d: number) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
@@ -44,11 +44,12 @@ function BookForm({ p, serviceId, packageId, classId }: { p: ProfileFull; servic
   // A lesson request picks a one-to-one option; group classes are booked from a class date.
   const options = lesson && !cls ? svc.packages.filter((x) => x.lesson?.type !== 'group') : svc.packages;
   const asQuote = !lesson && (svc.pricingMode === 'quote' || (svc.pricingMode === 'both' && !packageId));
+  const firstPkg = asQuote ? undefined : (options.find((x) => x.id === packageId) ?? options[0]);
   const [r, setR] = useState<BookingRequest>(cls
     ? { providerHandle: p.handle, serviceId: svc.id, classId: cls.id, packageId: cls.packageId, eventDate: cls.date, startTime: cls.startTime, quantity: 1 }
     : {
       providerHandle: p.handle, serviceId: svc.id,
-      packageId: asQuote ? undefined : (options.find((x) => x.id === packageId)?.id ?? options[0]?.id),
+      packageId: firstPkg?.id, ...(firstPkg?.hourly ? { hours: firstPkg.hourly.minHours } : {}),
       eventDate: searchedDay() ?? tomorrowPlus(lesson ? 3 : 14), startTime: lesson ? '18:00' : '20:00', quantity: 1,
     });
   const upd = (x: Partial<BookingRequest>) => setR((o) => ({ ...o, ...x }));
@@ -119,12 +120,17 @@ function BookForm({ p, serviceId, packageId, classId }: { p: ProfileFull; servic
           <fieldset><legend>{lesson ? t('Lessons') : t('Package')}</legend>
             <div class="pkg-pick">{options.map((x) => (
               <label class={`pkg-opt ${x.id === r.packageId ? 'on' : ''}`}>
-                <input type="radio" name="pkg" checked={x.id === r.packageId} onChange={() => upd({ packageId: x.id })} />
-                <b>{x.name}</b><span>{money(x.priceCents)}</span><span class="muted sm">{lesson ? optionLine(x) : x.includes.slice(0, 2).join(' · ')}</span>
+                <input type="radio" name="pkg" checked={x.id === r.packageId} onChange={() => upd({ packageId: x.id, hours: x.hourly ? Math.max(x.hourly.minHours, r.hours ?? 0) : undefined })} />
+                <b>{x.name}</b><span>{x.hourly ? t('{price}/hour', { price: money(x.priceCents) }) : money(x.priceCents)}</span><span class="muted sm">{lesson ? optionLine(x) : x.includes.slice(0, 2).join(' · ')}</span>
               </label>
             ))}</div>
             {lesson && svc.packages.some((x) => x.lesson?.type === 'group') && <p class="muted sm">{t('Group classes are booked from a class date on')} <a href={href(`/p/${p.handle}`)}>{t('their profile')}</a>.</p>}
-            {!lesson && pkg && (pkg.durationMin == null || p.deals.some((d) => d.kind === 'bundle')) && (
+            {!lesson && pkg?.hourly && (
+              <label class="field"><span>{t('Hours')}</span><input class="input sm" type="number" min={pkg.hourly.minHours} max={MAX_HOURS} required value={r.hours ?? pkg.hourly.minHours}
+                onInput={(e) => upd({ hours: Math.max(pkg.hourly!.minHours, Math.min(MAX_HOURS, Math.round(Number(e.currentTarget.value) || pkg.hourly!.minHours))) })} />
+                <span class="muted sm">{tn(pkg.hourly.minHours, 'At least {n} hour.', 'At least {n} hours.')}</span></label>
+            )}
+            {!lesson && pkg && !pkg.hourly && (pkg.durationMin == null || p.deals.some((d) => d.kind === 'bundle')) && (
               <label class="field"><span>{t('How many')}</span><input class="input sm" type="number" min={1} max={50} value={r.quantity} onInput={(e) => upd({ quantity: Math.max(1, Number(e.currentTarget.value) || 1) })} /></label>
             )}
           </fieldset>
@@ -228,7 +234,7 @@ export function lineLabel(x: BookingLine, feePct: number): string {
   switch (x.kind) {
     case 'package': case 'quote': {
       const name = o.name ?? t('Quoted price');
-      const what = n > 1 ? `${name} × ${n}` : name;
+      const what = o.hourly ? tn(n, '{name}, {n} hour', '{name}, {n} hours', { name }) : n > 1 ? `${name} × ${n}` : name;
       return o.travelIncluded ? t('{what} (travel included)', { what }) : what;
     }
     case 'travel_fee': return t('Travel ({mi} mi)', { mi: n });

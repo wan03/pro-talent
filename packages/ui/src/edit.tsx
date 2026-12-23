@@ -9,7 +9,7 @@ import { act, get, say, type DealEdit, type RentalEdit, type ServiceEdit } from 
 import { go, href, useRoute, useSession } from './app.tsx';
 import { Avatar, Badge, Empty, Loading, PortfolioTile, Problem, date, money, useLoad } from './parts.tsx';
 import { Calendar } from './calendar.tsx';
-import { CANCEL_POLICIES, LESSON_LEVELS, LESSON_WHERE, type CancelPolicyCode, type LessonInfo, type LessonType } from '@tt/contract/core';
+import { CANCEL_POLICIES, LESSON_LEVELS, MAX_HOURS, LESSON_WHERE, type CancelPolicyCode, type LessonInfo, type LessonType } from '@tt/contract/core';
 import { ClassesPanel, optionLine } from './lessons.tsx';
 
 import { EDIT_TABS as TABS, type EditTab as Tab } from './edit-links.ts';
@@ -229,8 +229,8 @@ function CancelPolicyPanel({ p, done }: { p: ProfileFull; done: (p: ProfileFull)
   );
 }
 
-interface PkgDraft { name: string; price: string; hours: string; includes: string; type: LessonType; count: string; seats: string }
-const blankPkg = (lesson: boolean, type: LessonType = 'single'): PkgDraft => ({ name: lesson ? { single: t('One lesson'), pack: t('Pack of 4'), group: t('Group class') }[type] : '', price: '', hours: lesson ? '60' : '', includes: '', type, count: type === 'pack' ? '4' : '1', seats: type === 'group' ? '8' : '' });
+interface PkgDraft { name: string; price: string; hours: string; includes: string; type: LessonType; count: string; seats: string; perHour: boolean; minHours: string }
+const blankPkg = (lesson: boolean, type: LessonType = 'single'): PkgDraft => ({ name: lesson ? { single: t('One lesson'), pack: t('Pack of 4'), group: t('Group class') }[type] : '', price: '', hours: lesson ? '60' : '', includes: '', type, count: type === 'pack' ? '4' : '1', seats: type === 'group' ? '8' : '', perHour: false, minHours: '3' });
 const draftOf = (svc?: Service, kind: 'gig' | 'lesson' = 'gig') => {
   const lesson = (svc?.kind ?? kind) === 'lesson';
   return {
@@ -243,6 +243,7 @@ const draftOf = (svc?: Service, kind: 'gig' | 'lesson' = 'gig') => {
       // Lessons are timed in minutes, gigs in hours.
       hours: x.durationMin ? String(lesson ? x.durationMin : x.durationMin / 60) : '',
       type: x.lesson?.type ?? 'single', count: String(x.lesson?.count ?? 1), seats: x.lesson?.seats ? String(x.lesson.seats) : '',
+      perHour: !!x.hourly, minHours: String(x.hourly?.minHours ?? 3),
     })) as PkgDraft[] : lesson ? [blankPkg(true)] : [],
   };
 };
@@ -263,7 +264,8 @@ function ServiceForm({ p, svc, kind = 'gig', done, cancel }: { p: ProfileFull; s
     kind: f.kind, lesson: lesson ? { ...f.lesson, ages: 'Adults' } : null, instantBook: usesPackages && f.instantBook,
     packages: usesPackages ? f.packages.map((k) => ({
       name: k.name.trim(), priceCents: cents(k.price),
-      durationMin: k.hours ? Math.round(Number(k.hours) * (lesson ? 1 : 60)) : null,
+      durationMin: k.hours && !(k.perHour && !lesson) ? Math.round(Number(k.hours) * (lesson ? 1 : 60)) : null,
+      hourly: !lesson && k.perHour ? { minHours: Math.min(MAX_HOURS, Math.max(1, Math.round(Number(k.minHours) || 1))) } : null,
       includes: k.includes.split('\n').map((x) => x.trim()).filter(Boolean),
       lesson: lesson ? { type: k.type, count: k.type === 'pack' ? Math.max(2, Number(k.count) || 2) : 1, ...(k.type === 'group' ? { seats: Math.max(2, Number(k.seats) || 2) } : {}) } : null,
     })) : [],
@@ -336,10 +338,19 @@ function ServiceForm({ p, svc, kind = 'gig', done, cancel }: { p: ProfileFull; s
                 </div>
               )}
               <label class="field"><span>{t('Name')}</span><input class="input sm" required maxLength={80} value={k.name} onInput={(e) => setPkg(i, { name: e.currentTarget.value })} placeholder={lesson ? t('e.g. Pack of 4') : t('e.g. Ceremony only')} /></label>
+              {!lesson && (
+                <fieldset class="choice"><legend>{t('Priced')}</legend>
+                  <label class={!k.perHour ? 'on' : ''}><input type="radio" name={`per-${svc?.id ?? 'new'}-${i}`} checked={!k.perHour} onChange={() => setPkg(i, { perHour: false })} />{t('For the package')}</label>
+                  <label class={k.perHour ? 'on' : ''}><input type="radio" name={`per-${svc?.id ?? 'new'}-${i}`} checked={k.perHour} onChange={() => setPkg(i, { perHour: true })} />{t('Per hour')}</label>
+                </fieldset>
+              )}
               <div class="row">
-                <label class="field"><span>{lesson ? (k.type === 'pack' ? t('Price for the pack ($)') : k.type === 'group' ? t('Price per seat ($)') : t('Price ($)')) : t('Price ($)')}</span><input class="input sm" required inputMode="decimal" value={k.price} onInput={(e) => setPkg(i, { price: e.currentTarget.value })} /></label>
-                <label class="field"><span>{lesson ? (k.type === 'pack' ? t('Minutes each') : t('Minutes')) : t('Hours')}</span><input class="input sm" inputMode="decimal" value={k.hours} onInput={(e) => setPkg(i, { hours: e.currentTarget.value })} placeholder="—" /></label>
+                <label class="field"><span>{lesson ? (k.type === 'pack' ? t('Price for the pack ($)') : k.type === 'group' ? t('Price per seat ($)') : t('Price ($)')) : k.perHour ? t('Price per hour ($)') : t('Price ($)')}</span><input class="input sm" required inputMode="decimal" value={k.price} onInput={(e) => setPkg(i, { price: e.currentTarget.value })} /></label>
+                {!lesson && k.perHour
+                  ? <label class="field"><span>{t('Fewest hours')}</span><input class="input sm" type="number" min={1} max={MAX_HOURS} required value={k.minHours} onInput={(e) => setPkg(i, { minHours: e.currentTarget.value })} /></label>
+                  : <label class="field"><span>{lesson ? (k.type === 'pack' ? t('Minutes each') : t('Minutes')) : t('Hours')}</span><input class="input sm" inputMode="decimal" value={k.hours} onInput={(e) => setPkg(i, { hours: e.currentTarget.value })} placeholder="—" /></label>}
               </div>
+              {!lesson && k.perHour && k.price && <span class="muted sm">{t('Clients pick how many hours, {n} or more: at least {price}.', { n: Number(k.minHours) || 1, price: money(cents(k.price) * (Number(k.minHours) || 1)) })}</span>}
               {lesson && k.price && <span class="muted sm">{optionLine({ id: '', serviceId: '', tier: 'basic', name: k.name, priceCents: cents(k.price), durationMin: Number(k.hours) || null, includes: [], lesson: { type: k.type, count: k.type === 'pack' ? Number(k.count) || 2 : 1, seats: Number(k.seats) || undefined } })}</span>}
               <label class="field"><span>{t("What's in it (one per line)")}</span><textarea class="input sm" rows={3} value={k.includes} onInput={(e) => setPkg(i, { includes: e.currentTarget.value })} placeholder={[t('4 hours'), t('300 edited photos'), t('Online gallery in 2 weeks')].join('\n')} /></label>
             </div>
@@ -361,7 +372,7 @@ function ServiceForm({ p, svc, kind = 'gig', done, cancel }: { p: ProfileFull; s
         {svc && p.services.length > 1 && <button type="button" class="link danger" onClick={() => save.run(async () => done(await act.deleteService(p.handle, svc.id)))}>{t('Delete service')}</button>}
         <save.Note />
       </div>
-      {svc && usesPackages && f.packages.some((k) => k.price) && <p class="muted sm">{t('People pay {price} and up, plus our {pct}% service fee on top. You keep your full price.', { price: money(Math.min(...f.packages.filter((k) => k.price).map((k) => cents(k.price)))), pct: s.ref.meta.platformFeePct })}</p>}
+      {svc && usesPackages && f.packages.some((k) => k.price) && <p class="muted sm">{t('People pay {price} and up, plus our {pct}% service fee on top. You keep your full price.', { price: money(Math.min(...f.packages.filter((k) => k.price).map((k) => (!lesson && k.perHour ? cents(k.price) * (Number(k.minHours) || 1) : cents(k.price))))), pct: s.ref.meta.platformFeePct })}</p>}
     </form>
   );
 }

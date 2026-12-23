@@ -110,6 +110,7 @@ function sayText(e: unknown): string {
     last_service: t('A profile needs at least one service.'),
     open_bookings: t('This service has open bookings. Finish or cancel them first.'),
     deal_unavailable: t("That deal has ended or doesn't apply to this service. Pick another or book without it."),
+    hours_out_of_range: t('Book at least their minimum hours, and no more than 24.'),
     already_applied: t('You already applied with this profile.'),
     own_post: t('That is your own gig call.'),
     featured_full: t('All featured spots in this category are taken right now. Try again when one ends.'),
@@ -226,7 +227,7 @@ export interface RentalEdit { categoryId: string; name: string; description: str
 export interface ServiceEdit {
   categorySlug: string; title: string; description: string; pricingMode: 'packages' | 'quote' | 'both'; fromCents: number;
   attributes: Record<string, string | number | boolean>;
-  packages: { name: string; priceCents: number; durationMin: number | null; includes: string[]; lesson?: LessonOption | null }[];
+  packages: { name: string; priceCents: number; durationMin: number | null; includes: string[]; lesson?: LessonOption | null; hourly?: { minHours: number } | null }[];
   kind?: 'gig' | 'lesson';
   lesson?: LessonInfo | null;
   instantBook?: boolean;

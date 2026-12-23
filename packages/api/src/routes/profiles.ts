@@ -3,6 +3,7 @@ import { type Context } from 'hono';
 import {
   PortfolioAddSchema, PortfolioEditSchema, ProfileEditSchema, ServiceEditSchema, UploadSchema, type Service, MessageSchema,
   RecommendationSchema, type ProfilePreview, type PortfolioComment,
+  packageFrom,
 } from '@tt/contract';
 import type { z } from 'zod';
 import { nextId, type ProfileRec, type Store } from '../store.ts';
@@ -54,11 +55,12 @@ export function register(app: App, ctx: Ctx) {
     const packages = b.pricingMode === 'quote' ? [] : b.packages.map((x, i) => ({
       // Same id for the same tier, so past bookings keep pointing at it.
       id: prev?.packages[i]?.id ?? `pkg-${id}-${i}`, serviceId: id, tier: (['basic', 'standard', 'premium'] as const)[i]!,
-      name: x.name, priceCents: x.priceCents, durationMin: x.durationMin, includes: x.includes,
+      name: x.name, priceCents: x.priceCents, durationMin: !lesson && x.hourly ? null : x.durationMin, includes: x.includes,
       ...(lesson && x.lesson ? { lesson: { type: x.lesson.type, count: x.lesson.count, ...(x.lesson.type === 'group' ? { seats: x.lesson.seats } : {}) } } : {}),
+      ...(!lesson && x.hourly ? { hourly: { minHours: x.hourly.minHours } } : {}),
     }));
-    // "From" for lessons is the cheapest single lesson or seat, not a whole pack.
-    const per = packages.map((x) => (x.lesson ? Math.round(x.priceCents / x.lesson.count) : x.priceCents));
+    // "From" is the least a booking costs: one lesson or seat, not a whole pack; an hourly package's minimum hours.
+    const per = packages.map(packageFrom);
     return {
       id, profileId: p.id, categoryId: cat.id, title: b.title, description: b.description, pricingMode: b.pricingMode,
       fromCents: per.length ? Math.min(...per) : b.fromCents, attributes, packages,

@@ -279,4 +279,5 @@ export const SHELL: Record<string, string> = {
   'Only the team can see this.': 'Solo el equipo puede ver esto.',
   'Only the person who wrote it, or the owner of the work, can remove it.': 'Solo quien lo escribió, o quien es dueño del trabajo, puede quitarlo.',
   'Something went wrong ({code}).': 'Algo salió mal ({code}).',
+  'Book at least their minimum hours, and no more than 24.': 'Reserva por lo menos sus horas mínimas, y no más de 24.',
 };

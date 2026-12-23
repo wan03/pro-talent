@@ -235,8 +235,10 @@ function ServiceBox({ p, svc, mine }: { p: ProfileFull; svc: Service; mine: bool
           <div class="tiers">{svc.packages.map((x, i) => <button class={i === tier ? 'on' : ''} onClick={() => setTier(i)}>{tierName(x)}</button>)}</div>
           {pkg && (
             <div class="pkg">
-              <div class="pkg-top"><b>{pkg.name}</b><b class="price">{money(pkg.priceCents)}</b></div>
-              {lesson ? <div class="muted sm">{optionLine(pkg)}</div> : pkg.durationMin && <div class="muted sm">{pkg.durationMin >= 60 ? tn(pkg.durationMin / 60, '{n} hour', '{n} hours') : `${pkg.durationMin} min`}</div>}
+              <div class="pkg-top"><b>{pkg.name}</b><b class="price">{pkg.hourly ? t('{price}/hour', { price: money(pkg.priceCents) }) : money(pkg.priceCents)}</b></div>
+              {lesson ? <div class="muted sm">{optionLine(pkg)}</div>
+                : pkg.hourly ? <div class="muted sm">{tn(pkg.hourly.minHours, '{n} hour minimum, you pick how many', '{n} hours minimum, you pick how many')}</div>
+                : pkg.durationMin && <div class="muted sm">{pkg.durationMin >= 60 ? tn(pkg.durationMin / 60, '{n} hour', '{n} hours') : `${pkg.durationMin} min`}</div>}
               <ul class="ticks">{pkg.includes.map((x) => <li>{x}</li>)}</ul>
             </div>
           )}

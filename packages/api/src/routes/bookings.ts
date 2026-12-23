@@ -3,7 +3,7 @@ import { type Context } from 'hono';
 import {
   BookingRequestSchema, QuoteSchema, ReviewSchema, distanceMi, priceBooking, type Point, type TravelOffer,
   PaySchema, dollars, ClassNewSchema, NextLessonSchema, type LessonClassMine, type LessonProgress, REFUND_FEE_ON_CLIENT_CANCEL,
-  CancelRequestSchema, CANCEL_ANSWER_HOURS, CANCEL_TERMS_VERSION, INSTANT_HOLD_HOURS,
+  CancelRequestSchema, CANCEL_ANSWER_HOURS, CANCEL_TERMS_VERSION, INSTANT_HOLD_HOURS, MAX_HOURS,
 } from '@tt/contract';
 import { MoneyError, RELEASE_HOURS, type CancelRule, type PaymentRec, type Split } from '@tt/payments';
 import type { z } from 'zod';
@@ -24,6 +24,7 @@ export function register(app: App, ctx: Ctx) {
     return { originCityId: p.cityId, destCityId: dest.id, flightCents: flight, hotelCents: 16000, nights: 1, provider: 'concourse', cutCents: 0 };
   };
 
+  const BAD_REQUEST = new Set<string | undefined>(['class_required', 'deal_unavailable', 'hours_out_of_range']);
   const priceFor = (c: Context<{ Bindings: Env }>, b: z.infer<typeof BookingRequestSchema>, requester: Account | null) => {
     const p = byHandle(b.providerHandle);
     if (!p) return { error: 'provider_not_found' as const };
@@ -47,19 +48,27 @@ export function register(app: App, ctx: Ctx) {
     // A deal that has ended, hasn't started, or belongs to another service is refused, not silently dropped.
     if (b.dealId && (!deal || !dealLive(deal) || (deal.serviceId && deal.serviceId !== svc.id))) return { error: 'deal_unavailable' as const };
     const trip = !lesson && b.bookTrip && choice === 'client_covers' ? tripFor(p, eventPoint) : null;
+    // An hourly package is booked by the hour: the hours are the quantity, at least its minimum. A bundle deal counts
+    // bookings, not hours, so it doesn't apply.
+    const hourly = !lesson && !cls ? pkg?.hourly : undefined;
+    if (hourly) {
+      const h = b.hours ?? hourly.minHours;
+      if (!Number.isInteger(h) || h < hourly.minHours || h > MAX_HOURS) return { error: 'hours_out_of_range' as const };
+      if (deal?.kind === 'bundle') return { error: 'deal_unavailable' as const };
+    }
     // A pack is one lesson booking; only class seats can be more than one (bringing a friend).
-    const quantity = lesson && !cls ? 1 : b.quantity;
+    const quantity = hourly ? (b.hours ?? hourly.minHours) : lesson && !cls ? 1 : b.quantity;
     const price = pkg ? priceBooking({
       pkg, quantity, travel: { policy: p.travel, distanceMi: dist, choice }, rentals, deal,
       requesterIsMember: hasPassport(requester), trip: trip ?? undefined,
     }) : null;
-    return { p, svc, pkg, price, trip, choice, dist, cls, lesson, quantity: quantity ?? 1 };
+    return { p, svc, pkg, price, trip, choice, dist, cls, lesson, quantity: quantity ?? 1, hours: hourly ? quantity! : b.hours ?? null };
   };
 
   app.post('/api/bookings/preview', async (c) => {
     const b = await body(c, BookingRequestSchema); if (b instanceof Response) return b;
     const r = priceFor(c, b, viewerAccount(c));
-    if ('error' in r) return c.json({ error: r.error }, r.error === 'outside_radius' ? 403 : r.error === 'class_required' || r.error === 'deal_unavailable' ? 400 : 404);
+    if ('error' in r) return c.json({ error: r.error }, r.error === 'outside_radius' ? 403 : BAD_REQUEST.has(r.error) ? 400 : 404);
     const left = r.cls ? seatsLeft(r.cls) : null;
     const me = viewerAccount(c);
     return c.json({ price: r.price, travelChoice: r.choice, distanceMi: Math.round(r.dist), trip: r.trip, requestKind: r.pkg ? 'package' : 'quote', instant: !r.cls && !!r.pkg && !!r.svc.instantBook, dateBusy: r.cls ? false : isBusy(r.p.id, b.eventDate), seatsLeft: left,
@@ -73,7 +82,7 @@ export function register(app: App, ctx: Ctx) {
     const b = await body(c, BookingRequestSchema); if (b instanceof Response) return b;
     const limited = await ctx.accountLimited(c, a, 'booking'); if (limited) return limited;
     const r = priceFor(c, b, a);
-    if ('error' in r) return c.json({ error: r.error }, r.error === 'outside_radius' ? 403 : r.error === 'class_required' || r.error === 'deal_unavailable' ? 400 : 404);
+    if ('error' in r) return c.json({ error: r.error }, r.error === 'outside_radius' ? 403 : BAD_REQUEST.has(r.error) ? 400 : 404);
     if (r.p.ownerAccountId === a.id) return c.json({ error: 'own_profile' }, 400);
     if (blockedBetween(s, a.id, r.p.ownerAccountId)) return c.json({ error: 'blocked' }, 403);
     if (r.cls) {
@@ -96,7 +105,7 @@ export function register(app: App, ctx: Ctx) {
       // A class seat needs no accept: the class is already set, so it goes straight to paying.
       id, status: r.cls || instant ? 'accepted' : 'requested',
       ...(instant ? { instant: true, payBy: new Date(clock() + INSTANT_HOLD_HOURS * 3600e3).toISOString() } : {}), requesterAccountId: a.id, providerProfileId: r.p.id, serviceId: r.svc.id, packageId: r.pkg?.id ?? null,
-      requestKind: r.pkg ? 'package' : 'quote', quantity: r.quantity, eventDate: day, startTime: start, hours: b.hours ?? null,
+      requestKind: r.pkg ? 'package' : 'quote', quantity: r.quantity, eventDate: day, startTime: start, hours: r.hours,
       venueId: r.lesson ? null : b.venueId ?? null, address: r.cls ? r.cls.place : b.address ?? null, notes: b.notes ?? null, price: r.price, threadId: thread.id,
       createdAt: new Date().toISOString(), seed: false, trip: r.trip,
       ...(r.lesson ? { kind: 'lesson' as const, lessons, classId: r.cls?.id ?? null } : {}),

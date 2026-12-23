@@ -1,5 +1,10 @@
 import type { BookingLine, Cents, Deal, Package, PriceBreakdown, RentalItem, TravelOffer, TravelPolicy } from './types.ts';
 
+/** The least a package costs, for "from" prices and budget filters: the minimum hours of an hourly one, one lesson
+ * of a pack. */
+export const packageFrom = (p: Pick<Package, 'priceCents' | 'hourly' | 'lesson'>): Cents =>
+  p.hourly ? p.priceCents * p.hourly.minHours : p.lesson ? Math.round(p.priceCents / p.lesson.count) : p.priceCents;
+
 /** Fiverr-style service fee paid by the requester on top of the talent's price. */
 export const PLATFORM_FEE_PCT = 10;
 /** Our cut on flight + hotel booked through us. Placeholder until the Concourse rates are known. */
@@ -9,7 +14,7 @@ const pct = (amount: Cents, p: number): Cents => Math.round((amount * p) / 100);
 
 export interface PriceInput {
   /** The package chosen, or a quoted amount for quote requests. */
-  pkg?: Pick<Package, 'id' | 'name' | 'priceCents'>;
+  pkg?: Pick<Package, 'id' | 'name' | 'priceCents' | 'hourly'>;
   quoteCents?: Cents;
   quantity?: number;
   travel?: {
@@ -42,10 +47,10 @@ export function priceBooking(i: PriceInput): PriceBreakdown {
   const service = unit * qty;
   lines.push({
     kind: i.pkg ? 'package' : 'quote',
-    label: `${i.pkg ? i.pkg.name : 'Quoted price'}${qty > 1 ? ` × ${qty}` : ''}${selfCovered ? ' (travel included)' : ''}`,
+    label: `${i.pkg ? i.pkg.name : 'Quoted price'}${i.pkg?.hourly ? `, ${qty} hour${qty > 1 ? 's' : ''}` : qty > 1 ? ` × ${qty}` : ''}${selfCovered ? ' (travel included)' : ''}`,
     amountCents: service,
     refId: i.pkg?.id,
-    of: { n: qty, ...(i.pkg ? { name: i.pkg.name } : {}), ...(selfCovered ? { travelIncluded: true } : {}) },
+    of: { n: qty, ...(i.pkg ? { name: i.pkg.name } : {}), ...(i.pkg?.hourly ? { hourly: true } : {}), ...(selfCovered ? { travelIncluded: true } : {}) },
   });
 
   let discount: Cents = 0;

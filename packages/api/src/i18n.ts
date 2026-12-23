@@ -34,7 +34,7 @@ export function lineLabel(l: Lang, x: BookingLine): string {
   switch (x.kind) {
     case 'package': case 'quote': {
       const name = o.name ?? tr(l, 'Quoted price');
-      const what = n > 1 ? `${name} × ${n}` : name;
+      const what = o.hourly ? trn(l, n, '{name}, {n} hour', '{name}, {n} hours', { name }) : n > 1 ? `${name} × ${n}` : name;
       return o.travelIncluded ? tr(l, '{what} (travel included)', { what }) : what;
     }
     case 'travel_fee': return tr(l, 'Travel ({mi} mi)', { mi: n });
