@@ -1,4 +1,5 @@
 // Header, location, prototype persona switcher, footer.
+// i18n: done
 import { lang, setLang, t, type Lang } from './i18n.tsx';
 import { FeedbackRoot, openFeedback } from './feedback.tsx';
 import { LEGAL_PAGES } from './legal.tsx';

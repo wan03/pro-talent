@@ -149,7 +149,6 @@ export const TEAM: Record<string, string> = {
   'None yet.': 'Aún no hay ninguno.',
   'Payouts': 'Pagos',
   'pays {when}': 'se paga el {when}',
-  'Payments': 'Cobros',
   '{amount} back': '{amount} devuelto',
   'Ledger': 'Libro contable',
   'Account': 'Cuenta',

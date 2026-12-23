@@ -1,3 +1,4 @@
+// i18n: done
 // Links into the profile editor. Kept apart from edit.tsx so screens that only link to it (a profile's owner card)
 // don't load the editor itself.
 import { go, href } from './app.tsx';

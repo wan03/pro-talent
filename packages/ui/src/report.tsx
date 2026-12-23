@@ -1,4 +1,5 @@
 // Reporting anything (a profile, a message, a review, a photo) and blocking a person.
+// i18n: done
 import { t, tData } from './i18n.tsx';
 import { useState } from 'preact/hooks';
 import { REPORT_REASONS, REPORT_REASONS_FOR, type ReportKind } from '@tt/contract/core';

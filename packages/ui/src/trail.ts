@@ -1,3 +1,4 @@
+// i18n: done
 // What the tester did just before a feedback note: pages, presses, choices, server calls, errors. Kept in memory in
 // this tab only, never what anyone typed. Sent only with a note they choose to send (docs/feedback.md).
 import type { FeedbackCall, FeedbackError, FeedbackStep, FeedbackWhere } from '@tt/contract/core';

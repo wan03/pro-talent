@@ -3,6 +3,12 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { ES } from '../src/i18n/es/index.ts';
+import { LEGAL } from '../src/i18n/es/data.ts';
+import { EDITING } from '../src/i18n/es/editing.ts';
+import { PROFILES } from '../src/i18n/es/profiles.ts';
+import { SHELL } from '../src/i18n/es/shell.ts';
+import { TEAM } from '../src/i18n/es/team.ts';
+import { WORK } from '../src/i18n/es/work.ts';
 import { pickLang, tIn } from '../src/i18n.tsx';
 
 const ROOTS = [join(__dirname, '../src'), join(__dirname, '../../../apps/pro/src')];
@@ -82,6 +88,18 @@ describe('languages', () => {
     expect(bareEnglish(code)).toEqual([]);
     const bad = ['<p class="x">Book now</p>', "<b>{mine ? 'Waiting for an answer' : t('Answer')}</b>", '<img alt="A photo" />'].join('\n');
     expect(bareEnglish(bad).sort()).toEqual(['Book now', 'Waiting for an answer', 'alt="A photo"']);
+  });
+
+  it('says the same thing the same way in every part', () => {
+    const parts = { SHELL, PROFILES, EDITING, WORK, TEAM, LEGAL } as Record<string, Record<string, string>>;
+    const seen = new Map<string, [string, string]>();
+    const clashes: string[] = [];
+    for (const [part, dict] of Object.entries(parts)) for (const [en, es] of Object.entries(dict)) {
+      const was = seen.get(en);
+      if (was && was[1] !== es) clashes.push(`"${en}": ${was[0]} "${was[1]}" vs ${part} "${es}"`);
+      else seen.set(en, [part, es]);
+    }
+    expect(clashes).toEqual([]);
   });
 
   it('finds the texts handed to t(), tIn() and tn()', () => {

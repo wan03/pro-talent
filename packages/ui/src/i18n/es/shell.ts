@@ -22,7 +22,6 @@ export const SHELL: Record<string, string> = {
   'Settings': 'Ajustes',
   'Plans': 'Planes',
   'Edit profile': 'Editar perfil',
-  'Saved': 'Guardados',
   'Payments': 'Pagos',
   'Terms and policies': 'Términos y políticas',
   'Team': 'Equipo',

@@ -1,3 +1,4 @@
+// i18n: done
 // Getting a new profile bookable (launch plan PRD-1): a price, an area, a photo, a way to get paid. Shown to the owner
 // on their profile and at the top of the editor, always pointing at the next thing to do.
 import { BOOKABLE_STEPS, type BookableStep, type ProfileFull } from '@tt/contract/core';

@@ -1,3 +1,4 @@
+// i18n: done
 // Editing your own profile: basics, photo and work, services and packages, travel and Passport cities.
 // Every save goes straight to the server and the screen shows what came back.
 import { moment, useWhere } from './feedback.tsx';

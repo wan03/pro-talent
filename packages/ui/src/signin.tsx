@@ -1,4 +1,5 @@
 // Sign in and join with a code sent by email. One step shared by both: type the code, or ask for a new one.
+// i18n: done
 import { t } from './i18n.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { act, get, say } from './api.ts';

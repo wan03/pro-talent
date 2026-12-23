@@ -1,4 +1,5 @@
 // Shared app shell: routing, the session (who and where), reference data. Each front end passes its Brand.
+// i18n: done
 import { LOCALE, t } from './i18n.tsx';
 import { createContext, type ComponentChildren, type FunctionComponent } from 'preact';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
