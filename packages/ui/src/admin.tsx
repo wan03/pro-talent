@@ -10,10 +10,14 @@ import { PAYOUT_STATUS } from './pay.tsx';
 export const FRONTEND_NAMES: Record<Frontend, string> = { pro: 'TampaTalent Pro', artist: 'Tampa Made', nightlife: 'Bay After Dark', local: 'Heard in Tampa', linked: 'Tampa & Beyond' };
 const PORTS: Record<Frontend, number> = { pro: 5174, artist: 5175, nightlife: 5176, local: 5177, linked: 5178 };
 
-/** Where each front end lives: the local dev ports, or the workers.dev previews. */
-export function frontendUrl(fe: Frontend) {
-  const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
-  return local ? `http://${location.hostname}:${PORTS[fe]}/` : `https://tampa-talent-${fe}.someone.workers.dev/`;
+/**
+ * Where each front end lives: the local dev ports; on workers.dev, the sibling Worker of the same environment
+ * (tampa-talent-<fe>[-staging|-prod].<account>.workers.dev, read from this page's own address); elsewhere, this site.
+ */
+export function frontendUrl(fe: Frontend, host = location.hostname, origin = location.origin) {
+  if (['127.0.0.1', 'localhost'].includes(host)) return `http://${host}:${PORTS[fe]}/`;
+  const m = /^tampa-talent-[a-z]+(-staging|-prod)?\.(.+\.workers\.dev)$/.exec(host);
+  return m ? `https://tampa-talent-${fe}${m[1] ?? ''}.${m[2]}/` : `${origin}/`;
 }
 const inviteUrl = (fe: Frontend, code: string) => `${frontendUrl(fe)}?near=tampa&invite=${encodeURIComponent(code)}`;
 

@@ -18,6 +18,7 @@ const CONTENT = [
   [/[Mm]ind[Bb]oost|brain-voice|\bcap-[0-9a-f]{12}\b|\bcont-[0-9a-f]{12}\b|\bimp-[0-9a-f]{12}\b/, 'private tooling name or id'],
   [/"[A-Z_]*(SHA256|SECRET|TOKEN|KEY|PASSWORD)[A-Z_]*"\s*:\s*"[^"]{8,}"/, 'secret or secret hash in config (use a Wrangler secret)'],
   [/\b(sk|rk)_(live|test)_[0-9A-Za-z]{10,}|\bwhsec_[0-9A-Za-z]{10,}|\bre_[0-9A-Za-z]{20,}/, 'API key'],
+  [/\.(?!someone\.|<account>\.)[a-z0-9-]+\.workers\.dev\b/, 'a Cloudflare account\'s workers.dev name (read it from the page\'s address or a setting)'],
   [/[A-Za-z0-9._%+-]+@(?!example\.(com|org|net)\b|users\.noreply\.github\.com\b|noreply\.anthropic\.com\b)[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[a-z]{2,}/, 'email address (use example.com)'],
 ];
 const MESSAGE = [
