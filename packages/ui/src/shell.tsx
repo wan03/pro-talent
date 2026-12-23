@@ -1,5 +1,5 @@
 // Header, location, prototype persona switcher, footer.
-import { lang, setLang, type Lang } from './i18n.tsx';
+import { lang, setLang, t, type Lang } from './i18n.tsx';
 import { FeedbackRoot, openFeedback } from './feedback.tsx';
 import { LEGAL_PAGES } from './legal.tsx';
 import type { ComponentChildren } from 'preact';
@@ -28,26 +28,26 @@ export function Shell({ children }: { children: ComponentChildren }) {
             {s.me.account && <Bell />}
             {s.me.account
               ? <div class="menu-wrap">
-                  <button class="me-btn" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label={`Your account: ${s.me.account.displayName.replace(/^Demo:\s*/, '')}`}>
+                  <button class="me-btn" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label={t('Your account: {name}', { name: s.me.account.displayName.replace(/^Demo:\s*/, '') })}>
                     <Avatar name={s.me.account.displayName.replace(/^Demo:\s*/, '')} url={null} size={32} />
                   </button>
                   {menu && <div class="menu" onClick={() => setMenu(false)}>
                     <div class="menu-who">{s.me.account.displayName}</div>
-                    <a href="#/bookings">Bookings</a>
-                    <a href="#/inbox">Messages</a>
-                    <a href="#/me">Your profiles</a>
-                    {s.me.account.plans.includes('business') && <a href="#/lists">Shortlists</a>}
-                    {s.me.account.isAdmin && <a href="#/results">Team: results, reports, categories</a>}
-                    {s.me.account.isAdmin && <a href="#/money">Team: money</a>}
-                    {s.me.account.isAdmin && <a href="#/feedback">Team: tester feedback</a>}
-                    <a href="#/plans">Plans</a>
-                    <a href="#/payments">Payments</a>
-                    <button onClick={async () => { await act.signout(); await s.refresh(); go('/'); }}>Sign out</button>
+                    <a href="#/bookings">{t('Bookings')}</a>
+                    <a href="#/inbox">{t('Messages')}</a>
+                    <a href="#/me">{t('Your profiles')}</a>
+                    {s.me.account.plans.includes('business') && <a href="#/lists">{t('Shortlists')}</a>}
+                    {s.me.account.isAdmin && <a href="#/results">{t('Team: results, reports, categories')}</a>}
+                    {s.me.account.isAdmin && <a href="#/money">{t('Team: money')}</a>}
+                    {s.me.account.isAdmin && <a href="#/feedback">{t('Team: tester feedback')}</a>}
+                    <a href="#/plans">{t('Plans')}</a>
+                    <a href="#/payments">{t('Payments')}</a>
+                    <button onClick={async () => { await act.signout(); await s.refresh(); go('/'); }}>{t('Sign out')}</button>
                   </div>}
                 </div>
               : <>
-                  <a class="btn ghost sm" href="#/signin">Sign in</a>
-                  <a class="btn sm" href="#/join">Join</a>
+                  <a class="btn ghost sm" href="#/signin">{t('Sign in')}</a>
+                  <a class="btn sm" href="#/join">{t('Join')}</a>
                 </>}
           </div>
         </div>
@@ -57,10 +57,10 @@ export function Shell({ children }: { children: ComponentChildren }) {
       <FeedbackRoot />
       <footer class="foot">
         <div class="wrap foot-row">
-          <span>{s.brand.name} · prototype · fictional people in real Tampa places</span>
-          <span class="muted">Star reviews come only from bookings made here. Payments are in test mode: no real money moves.</span>
+          <span>{t('{name} · prototype · fictional people in real Tampa places', { name: s.brand.name })}</span>
+          <span class="muted">{t('Star reviews come only from bookings made here. Payments are in test mode: no real money moves.')}</span>
         </div>
-        <nav class="wrap foot-links" aria-label="Policies">
+        <nav class="wrap foot-links" aria-label={t('Policies')}>
           {LEGAL_PAGES.map((x) => <a href={`#/legal/${x.slug}`}>{x.title}</a>)}
         </nav>
       </footer>
@@ -74,7 +74,7 @@ export function nearestPlaceLabel(pt: Point) {
   const area = [...s.ref.areas].sort((a, b) => distanceMi(a.center, pt) - distanceMi(b.center, pt))[0];
   if (area && distanceMi(area.center, pt) < 6) return `${area.name}, ${s.cityName(area.cityId)}`;
   const city = [...s.ref.cities].sort((a, b) => distanceMi(a.center, pt) - distanceMi(b.center, pt))[0];
-  return city ? city.name : 'you';
+  return city ? city.name : t('you');
 }
 
 function LocationChip() {
@@ -83,8 +83,8 @@ function LocationChip() {
   const label = place()?.label ?? nearestPlaceLabel(s.me.viewer.point);
   return (
     <>
-      <button class="loc-chip" onClick={() => setOpen(true)} title={`Talent within ${s.me.viewer.radiusMi} miles counts as local`}>
-        <span aria-hidden>⌖</span> Near {label} <span class="muted">· change</span>
+      <button class="loc-chip" onClick={() => setOpen(true)} title={t('Talent within {mi} miles counts as local', { mi: s.me.viewer.radiusMi })}>
+        <span aria-hidden>⌖</span> {t('Near {label}', { label })} <span class="muted">· {t('change')}</span>
       </button>
       {open && <LocationDialog onClose={() => setOpen(false)} />}
     </>
@@ -96,22 +96,22 @@ function useDeviceLocation(onDone: () => void) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const run = () => {
-    if (!navigator.geolocation) { setErr('This browser cannot share location. Pick an area instead.'); return; }
+    if (!navigator.geolocation) { setErr(t('This browser cannot share location. Pick an area instead.')); return; }
     setBusy(true); setErr('');
     navigator.geolocation.getCurrentPosition(async (pos) => {
       const point = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      setPlace({ point, label: 'your location', how: 'device' });
+      setPlace({ point, label: t('your location'), how: 'device' });
       await s.refresh();
       setPlace({ point, label: labelFor(s, point), how: 'device' });
       setBusy(false); onDone();
-    }, () => { setBusy(false); setErr('Location was not shared. Pick an area instead.'); }, { timeout: 10000, maximumAge: 600000 });
+    }, () => { setBusy(false); setErr(t('Location was not shared. Pick an area instead.')); }, { timeout: 10000, maximumAge: 600000 });
   };
   return { run, busy, err };
 }
 function labelFor(s: ReturnType<typeof useSession>, pt: Point) {
   const area = [...s.ref.areas].sort((a, b) => distanceMi(a.center, pt) - distanceMi(b.center, pt))[0];
   if (area && distanceMi(area.center, pt) < 6) return area.name;
-  return [...s.ref.cities].sort((a, b) => distanceMi(a.center, pt) - distanceMi(b.center, pt))[0]?.name ?? 'you';
+  return [...s.ref.cities].sort((a, b) => distanceMi(a.center, pt) - distanceMi(b.center, pt))[0]?.name ?? t('you');
 }
 
 function LocationDialog({ onClose }: { onClose: () => void }) {
@@ -119,21 +119,21 @@ function LocationDialog({ onClose }: { onClose: () => void }) {
   const dev = useDeviceLocation(() => { onClose(); location.reload(); });
   const pick = async (point: Point, label: string) => { setPlace({ point, label, how: 'picked' }); onClose(); location.reload(); };
   return (
-    <Modal title="Where are you looking?" onClose={onClose}>
-      <p class="muted">You see and book talent within {s.me.viewer.radiusMi} miles. Talent with Passport who chose your city counts as local too.</p>
-      <button class="btn wide" onClick={dev.run} disabled={dev.busy}>{dev.busy ? 'Finding you…' : 'Use my location'}</button>
+    <Modal title={t('Where are you looking?')} onClose={onClose}>
+      <p class="muted">{t('You see and book talent within {mi} miles. Talent with Passport who chose your city counts as local too.', { mi: s.me.viewer.radiusMi })}</p>
+      <button class="btn wide" onClick={dev.run} disabled={dev.busy}>{dev.busy ? t('Finding you…') : t('Use my location')}</button>
       {dev.err && <p class="problem">{dev.err}</p>}
       <div class="pick-list">
         {s.ref.cities.map((c) => (
           <div class="pick-city">
-            <button class="pick" onClick={() => pick(c.center, c.name)}><b>{c.name}</b>{!c.launched && <span class="muted sm"> · not launched</span>}</button>
+            <button class="pick" onClick={() => pick(c.center, c.name)}><b>{c.name}</b>{!c.launched && <span class="muted sm"> · {t('not launched')}</span>}</button>
             <div class="pick-areas">
               {s.ref.areas.filter((a) => a.cityId === c.id).map((a) => <button class="chip" onClick={() => pick(a.center, a.name)}>{a.name}</button>)}
             </div>
           </div>
         ))}
       </div>
-      {place() && <button class="btn ghost wide" onClick={() => { setPlace(null); onClose(); location.reload(); }}>Forget my choice</button>}
+      {place() && <button class="btn ghost wide" onClick={() => { setPlace(null); onClose(); location.reload(); }}>{t('Forget my choice')}</button>}
     </Modal>
   );
 }
@@ -145,15 +145,15 @@ function LocationPrompt() {
   const dev = useDeviceLocation(() => { setHidden(true); location.reload(); });
   if (hidden) return null;
   const guess = nearestPlaceLabel(s.me.viewer.point);
-  const how = s.me.viewer.source === 'ip' ? 'from your internet connection' : 'by default';
+  const how = s.me.viewer.source === 'ip' ? t('from your internet connection') : t('by default');
   return (
     <div class="loc-prompt">
       <div class="wrap loc-prompt-row">
-        <span>Showing talent near <b>{guess}</b> ({how}). Is that right?</span>
+        <span>{t('Showing talent near')} <b>{guess}</b> ({how}). {t('Is that right?')}</span>
         <span class="loc-actions">
-          <button class="btn sm" onClick={dev.run} disabled={dev.busy}>{dev.busy ? 'Finding you…' : 'Use my location'}</button>
-          <button class="btn ghost sm" onClick={() => { setPlace({ point: s.me.viewer.point, label: guess, how: 'picked' }); setHidden(true); }}>Yes, {guess}</button>
-          <button class="x" aria-label="Not now" onClick={() => { sessionStorage.setItem('tt.locask', 'no'); setHidden(true); }}>×</button>
+          <button class="btn sm" onClick={dev.run} disabled={dev.busy}>{dev.busy ? t('Finding you…') : t('Use my location')}</button>
+          <button class="btn ghost sm" onClick={() => { setPlace({ point: s.me.viewer.point, label: guess, how: 'picked' }); setHidden(true); }}>{t('Yes, {place}', { place: guess })}</button>
+          <button class="x" aria-label={t('Not now')} onClick={() => { sessionStorage.setItem('tt.locask', 'no'); setHidden(true); }}>×</button>
         </span>
         {dev.err && <span class="problem sm">{dev.err}</span>}
       </div>
@@ -170,7 +170,7 @@ const ICON = {
   light: <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="4.5" fill="currentColor" /><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>,
   dark: <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="currentColor" /></svg>,
 };
-const MODE_LOOK: Record<Mode, [preact.JSX.Element, string]> = { auto: [ICON.auto, 'Auto (follows your device)'], light: [ICON.light, 'Light'], dark: [ICON.dark, 'Dark'] };
+const MODE_LOOK: Record<Mode, [preact.JSX.Element, string]> = { auto: [ICON.auto, t('Auto (follows your device)')], light: [ICON.light, t('Light')], dark: [ICON.dark, t('Dark')] };
 function readMode(): Mode { try { const m = localStorage.getItem('tt.theme'); return m === 'light' || m === 'dark' ? m : 'auto'; } catch { return 'auto'; } }
 function applyMode(m: Mode) {
   if (m === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = m;
@@ -181,7 +181,7 @@ function ThemeButton() {
   const next = MODES[(MODES.indexOf(mode) + 1) % MODES.length]!;
   const [icon, label] = MODE_LOOK[mode];
   return (
-    <button class="theme-btn" title={`Theme: ${label}. Tap for ${MODE_LOOK[next][1].split(' (')[0]}.`} aria-label={`Theme: ${label}. Switch to ${MODE_LOOK[next][1]}`}
+    <button class="theme-btn" title={t('Theme: {label}. Tap for {next}.', { label, next: MODE_LOOK[next][1].split(' (')[0]! })} aria-label={t('Theme: {label}. Switch to {next}', { label, next: MODE_LOOK[next][1] })}
       onClick={() => { applyMode(next); setMode(next); }}>{icon}</button>
   );
 }
@@ -189,13 +189,15 @@ function ThemeButton() {
 /** English ⇄ Español. Shows the language it switches to, written in that language, so either reader finds it. */
 function LangButton({ signedIn }: { signedIn: boolean }) {
   const other: Lang = lang === 'es' ? 'en' : 'es';
+  const name = other === 'es' ? 'Cambiar a español' : 'Switch to English'; // i18n-ok: written in the language it switches to
   return (
-    <button class="lang-btn" lang={other} aria-label={other === 'es' ? 'Cambiar a español' : 'Switch to English'}
+    <button class="lang-btn" lang={other} aria-label={name}
       onClick={() => setLang(other, signedIn ? act.setLang : undefined)}>{other === 'es' ? 'ES' : 'EN'}</button>
   );
 }
 
 // ---------- prototype: switch persona ----------
+const DEMO = 'Demo: '; // i18n-ok: the prefix demo accounts' names carry in the data
 const seenTour = () => { try { return localStorage.getItem('tt.tour') === '1'; } catch { return true; } };
 const markTour = () => { try { localStorage.setItem('tt.tour', '1'); } catch { /* */ } };
 
@@ -207,13 +209,13 @@ function DemoBar() {
   return (
     <div class="demo-bar">
       <div class="wrap demo-row">
-        <span><b>Prototype</b> · <span class="wide-only">fake data · </span>{s.me.account ? <>viewing as <b>{s.me.account.displayName}</b></> : 'signed out'}</span>
-        <span class="demo-links"><button class="link" onClick={() => openFeedback()}>Feedback</button><button class="link" onClick={() => { setTour(true); setHint(false); markTour(); }}>How to try it</button><button class="link" onClick={() => setOpen(true)}>Switch person</button></span>
+        <span><b>{t('Prototype')}</b> · <span class="wide-only">{t('fake data')} · </span>{s.me.account ? <>{t('viewing as')} <b>{s.me.account.displayName}</b></> : t('signed out')}</span>
+        <span class="demo-links"><button class="link" onClick={() => openFeedback()}>{t('Feedback')}</button><button class="link" onClick={() => { setTour(true); setHint(false); markTour(); }}>{t('How to try it')}</button><button class="link" onClick={() => setOpen(true)}>{t('Switch person')}</button></span>
       </div>
       {hint && !(s.me.account && !s.me.account.displayName.startsWith('Demo:') && s.me.account.profiles.every((x) => !x.seed)) && (
         <div class="wrap tour-hint">
-          <span>First time here? Try it as someone hiring, as talent, or as a venue.</span>
-          <span class="row"><button class="btn sm" onClick={() => { setTour(true); setHint(false); markTour(); }}>Show me</button><button class="link sm" onClick={() => { setHint(false); markTour(); }}>Not now</button></span>
+          <span>{t('First time here? Try it as someone hiring, as talent, or as a venue.')}</span>
+          <span class="row"><button class="btn sm" onClick={() => { setTour(true); setHint(false); markTour(); }}>{t('Show me')}</button><button class="link sm" onClick={() => { setHint(false); markTour(); }}>{t('Not now')}</button></span>
         </div>
       )}
       {open && <PersonaDialog onClose={() => setOpen(false)} />}
@@ -236,21 +238,21 @@ function TourDialog({ onClose }: { onClose: () => void }) {
   };
   if (team) return <TeamKeyDialog {...team} onClose={onClose} />;
   const ROLES: [string, string, (a: { id: string; displayName: string }) => boolean, string][] = [
-    ['Someone hiring in Tampa', 'Search in plain English, book with a date, message, review.', (a) => a.displayName.includes('hiring in Tampa'), '/'],
-    ['Talent: a wedding photographer', 'Your bookings, messages, and the profile editor (prices, calendar, deals, verification).', (a) => a.id === 'acc-1', '/me'],
-    ['A venue manager (Business)', 'Gig calls with applicants, shortlists with notes.', (a) => a.displayName.includes('Business'), '/lists'],
-    ['Someone in Miami', 'Tampa talent are look-only from there; Passport opens them.', (a) => a.displayName.includes('in Miami'), '/search'],
-    ['The team', 'Results by version, invite links, reports, verification, categories.', (a) => a.displayName.includes('admin'), '/results'],
+    [t('Someone hiring in Tampa'), t('Search in plain English, book with a date, message, review.'), (a) => a.displayName.includes('hiring in Tampa'), '/'],
+    [t('Talent: a wedding photographer'), t('Your bookings, messages, and the profile editor (prices, calendar, deals, verification).'), (a) => a.id === 'acc-1', '/me'],
+    [t('A venue manager (Business)'), t('Gig calls with applicants, shortlists with notes.'), (a) => a.displayName.includes('Business'), '/lists'],
+    [t('Someone in Miami'), t('Tampa talent are look-only from there; Passport opens them.'), (a) => a.displayName.includes('in Miami'), '/search'],
+    [t('The team'), t('Results by version, invite links, reports, verification, categories.'), (a) => a.displayName.includes('admin'), '/results'],
   ];
   return (
-    <Modal title="How to try it" onClose={onClose}>
-      <p class="muted">Everything works: bookings, messages, posts, profiles and paying. Payments are in test mode: pick the card ending 4242 and it always goes through, and no real money moves. Nothing is sent, and the people are made up.</p>
+    <Modal title={t('How to try it')} onClose={onClose}>
+      <p class="muted">{t('Everything works: bookings, messages, posts, profiles and paying. Payments are in test mode: pick the card ending 4242 and it always goes through, and no real money moves. Nothing is sent, and the people are made up.')}</p>
       {err && <p class="problem sm">{err}</p>}
-      <b class="sm">Be someone</b>
+      <b class="sm">{t('Be someone')}</b>
       <div class="tour-roles">
-        {ROLES.map(([t, d, m, r]) => <button class="persona tour-role" disabled={!list.data} onClick={() => as(m, r)}><b>{t}</b><span class="muted sm">{d}</span></button>)}
+        {ROLES.map(([who, d, m, r]) => <button class="persona tour-role" disabled={!list.data} onClick={() => as(m, r)}><b>{who}</b><span class="muted sm">{d}</span></button>)}
       </div>
-      <p class="muted sm">"Switch person" at the top changes who you are at any time.</p>
+      <p class="muted sm">{t('"Switch person" at the top changes who you are at any time.')}</p>
     </Modal>
   );
 }
@@ -270,26 +272,23 @@ function PersonaDialog({ onClose }: { onClose: () => void }) {
   const demo = list.data?.filter((a) => a.displayName.startsWith('Demo:')) ?? [];
   const talent = list.data?.filter((a) => !a.displayName.startsWith('Demo:')) ?? [];
   return (
-    <Modal title="See it as someone else" onClose={onClose}>
+    <Modal title={t('See it as someone else')} onClose={onClose}>
       <div class="switch-help muted sm">
-        <p>This test version has no passwords: instead of signing in, tap a person below and the site shows it as they
-          see it, with their bookings, messages and profile. Everyone here is made up.</p>
-        <p>You can be someone who hires, or one of the talent who owns a profile. Anything you do (a booking, a
-          message, a change to a profile) is shared with everyone trying it, and the site starts fresh now and then.
-          Come back here with "Switch person" at the top to be someone else; real sign-in replaces this at launch.</p>
+        <p>{t('This test version has no passwords: instead of signing in, tap a person below and the site shows it as they see it, with their bookings, messages and profile. Everyone here is made up.')}</p>
+        <p>{t('You can be someone who hires, or one of the talent who owns a profile. Anything you do (a booking, a message, a change to a profile) is shared with everyone trying it, and the site starts fresh now and then. Come back here with "Switch person" at the top to be someone else; real sign-in replaces this at launch.')}</p>
       </div>
       {err && <p class="problem">{err}</p>}
-      <div class="persona-group"><b class="sm">Hiring</b>
-        <span class="muted sm">Passport sees talent in other cities; Business has a venue's tools (gig calls, shortlists).</span>
-        {demo.map((a) => <button class="persona" onClick={() => pick(a.id)}>{a.displayName.replace('Demo: ', '')}{a.plans.length ? <span class="muted sm"> · {a.plans.join(', ')}</span> : null}</button>)}
+      <div class="persona-group"><b class="sm">{t('Hiring')}</b>
+        <span class="muted sm">{t("Passport sees talent in other cities; Business has a venue's tools (gig calls, shortlists).")}</span>
+        {demo.map((a) => <button class="persona" onClick={() => pick(a.id)}>{a.displayName.replace(DEMO, '')}{a.plans.length ? <span class="muted sm"> · {a.plans.join(', ')}</span> : null}</button>)}
       </div>
-      <div class="persona-group"><b class="sm">Talent (owns a profile)</b>
-        <span class="muted sm">See their requests and messages, and edit prices, calendar, deals and the rest.</span>
+      <div class="persona-group"><b class="sm">{t('Talent (owns a profile)')}</b>
+        <span class="muted sm">{t('See their requests and messages, and edit prices, calendar, deals and the rest.')}</span>
         <div class="persona-scroll">
           {talent.map((a) => <button class="persona" onClick={() => pick(a.id)}>{a.displayName}<span class="muted sm"> · {a.profiles.join(', ')}</span></button>)}
         </div>
       </div>
-      <a class="btn ghost wide" href={href('/join')} onClick={onClose}>Or join as someone new</a>
+      <a class="btn ghost wide" href={href('/join')} onClick={onClose}>{t('Or join as someone new')}</a>
     </Modal>
   );
 }
@@ -304,18 +303,18 @@ function TeamKeyDialog({ id, name, route, onClose }: { id: string; name: string;
     e.preventDefault(); if (!key.trim()) return;
     setBusy(true); setErr('');
     try { await act.login(id, name, key.trim()); await s.refresh(); onClose(); if (route) go(route); } catch (x) {
-      setErr(x instanceof ApiError && x.code === 'team_key_wrong' ? "That key isn't right." : say(x));
+      setErr(x instanceof ApiError && x.code === 'team_key_wrong' ? t("That key isn't right.") : say(x));
     } finally { setBusy(false); }
   };
   return (
-    <Modal title="The team's view" onClose={onClose}>
+    <Modal title={t("The team's view")} onClose={onClose}>
       <form onSubmit={submit} class="stack">
-        <p class="muted">The team's view shows testers' feedback, results and the money tools, so it needs the team key.</p>
-        <label class="field"><span>Team key</span>
+        <p class="muted">{t("The team's view shows testers' feedback, results and the money tools, so it needs the team key.")}</p>
+        <label class="field"><span>{t('Team key')}</span>
           <input class="input" type="password" autocomplete="current-password" value={key} onInput={(e) => setKey((e.target as HTMLInputElement).value)} autoFocus />
         </label>
         {err && <p class="problem sm" role="alert">{err}</p>}
-        <button class="btn wide" type="submit" disabled={busy || !key.trim()}>{busy ? 'Checking…' : 'Open the team view'}</button>
+        <button class="btn wide" type="submit" disabled={busy || !key.trim()}>{busy ? t('Checking…') : t('Open the team view')}</button>
       </form>
     </Modal>
   );

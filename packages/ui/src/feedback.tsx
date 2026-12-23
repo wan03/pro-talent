@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { FEEDBACK_KINDS, type FeedbackFace, type FeedbackIn, type FeedbackKind, type FeedbackPointed, type FeedbackWhere } from '@tt/contract/core';
 import { api, say } from './api.ts';
+import { t } from './i18n.tsx';
 import { useSession } from './app.tsx';
 import { currentWhere, onScreenMs, setWhere, startTrail, step, trailNow, visitStart } from './trail.ts';
 
@@ -19,10 +20,10 @@ export function useWhere(w: Omit<FeedbackWhere, 'route'> | null) {
 interface Tester { id: string; name: string }
 const TESTER_KEY = 'tt.tester';
 function readTester(): Tester {
-  try { const t = JSON.parse(localStorage.getItem(TESTER_KEY) ?? 'null') as Tester | null; if (t?.id) return t; } catch { /* */ }
-  const t = { id: crypto.randomUUID(), name: '' };
-  try { localStorage.setItem(TESTER_KEY, JSON.stringify(t)); } catch { /* */ }
-  return t;
+  try { const x = JSON.parse(localStorage.getItem(TESTER_KEY) ?? 'null') as Tester | null; if (x?.id) return x; } catch { /* */ }
+  const x = { id: crypto.randomUUID(), name: '' };
+  try { localStorage.setItem(TESTER_KEY, JSON.stringify(x)); } catch { /* */ }
+  return x;
 }
 const saveTester = (t: Tester) => { try { localStorage.setItem(TESTER_KEY, JSON.stringify(t)); } catch { /* */ } };
 
@@ -107,8 +108,10 @@ export function moment(key: string, label: string) {
 }
 
 const FACES: { v: FeedbackFace; e: string; say: string }[] = [
-  { v: 1, e: '😞', say: 'Very bad' }, { v: 2, e: '🙁', say: 'Bad' }, { v: 3, e: '😐', say: 'OK' }, { v: 4, e: '🙂', say: 'Good' }, { v: 5, e: '😀', say: 'Great' },
+  { v: 1, e: '😞', say: t('Very bad') }, { v: 2, e: '🙁', say: t('Bad') }, { v: 3, e: '😐', say: t('OK') }, { v: 4, e: '🙂', say: t('Good') }, { v: 5, e: '😀', say: t('Great') },
 ];
+/** The kinds of note, as the tester reads them (FEEDBACK_KINDS keeps the English the team sees). */
+const KIND_LABEL: Record<FeedbackKind, string> = { bug: t('Bug'), confusing: t('Confusing'), idea: t('Idea'), like: t('Like it') };
 
 /** Open the feedback panel from anywhere (the prototype bar's link). */
 export const openFeedback = (preset?: { moment?: string; face?: FeedbackFace }) => dispatchEvent(new CustomEvent('tt-feedback', { detail: preset ?? {} }));
@@ -128,7 +131,7 @@ export function FeedbackRoot() {
   }, []);
   return (
     <div data-feedback-ui>
-      {!open && <button class="fb-tab" onClick={() => setOpen({})} aria-label="Send feedback about this page">Feedback</button>}
+      {!open && <button class="fb-tab" onClick={() => setOpen({})} aria-label={t('Send feedback about this page')}>{t('Feedback')}</button>}
       {ask && !open && <MomentPrompt label={ask.label} onClose={() => setAsk(null)} onMore={(face) => { setAsk(null); setOpen({ moment: ask.label, face }); }} />}
       {open && <FeedbackPanel preset={open} onClose={() => setOpen(null)} />}
     </div>
@@ -137,23 +140,23 @@ export function FeedbackRoot() {
 
 function MomentPrompt({ label, onClose, onMore }: { label: string; onClose: () => void; onMore: (face?: FeedbackFace) => void }) {
   const [sent, setSent] = useState<FeedbackFace | null>(null);
-  useEffect(() => { const t = setTimeout(onClose, sent ? 12_000 : 25_000); return () => clearTimeout(t); }, [sent]);
+  useEffect(() => { const timer = setTimeout(onClose, sent ? 12_000 : 25_000); return () => clearTimeout(timer); }, [sent]);
   const send = async (face: FeedbackFace) => {
     setSent(face);
     await submit({ face, moment: label, text: '', kind: null, pointed: null, screenshot: null, voice: null }).catch(() => { /* a one-tap answer never blocks */ });
   };
   return (
-    <div class="fb-moment" role="dialog" aria-label="How was that?">
-      <button class="x" onClick={onClose} aria-label="Close">×</button>
+    <div class="fb-moment" role="dialog" aria-label={t('How was that?')}>
+      <button class="x" onClick={onClose} aria-label={t('Close')}>×</button>
       {!sent
         ? <>
-            <div class="fb-moment-q"><b>How was that?</b> <span class="muted">{label}</span></div>
+            <div class="fb-moment-q"><b>{t('How was that?')}</b> <span class="muted">{label}</span></div>
             <div class="fb-faces">{FACES.map((f) => <button class="fb-face" onClick={() => send(f.v)} aria-label={f.say} title={f.say}>{f.e}</button>)}</div>
-            <button class="link sm" onClick={() => onMore()}>Tell us more</button>
+            <button class="link sm" onClick={() => onMore()}>{t('Tell us more')}</button>
           </>
         : <>
-            <div class="fb-moment-q"><b>Thanks!</b> <span class="muted">Anything to add?</span></div>
-            <button class="btn ghost sm" onClick={() => onMore(sent)}>Add a note</button>
+            <div class="fb-moment-q"><b>{t('Thanks!')}</b> <span class="muted">{t('Anything to add?')}</span></div>
+            <button class="btn ghost sm" onClick={() => onMore(sent)}>{t('Add a note')}</button>
           </>}
     </div>
   );
@@ -162,9 +165,9 @@ function MomentPrompt({ label, onClose, onMore }: { label: string; onClose: () =
 type Draft = Pick<FeedbackIn, 'face' | 'kind' | 'text' | 'moment' | 'pointed' | 'screenshot' | 'voice'>;
 let frontendNow: FeedbackIn['frontend'] = 'pro';
 async function submit(d: Draft) {
-  const t = readTester();
+  const tester = readTester();
   const body: FeedbackIn = {
-    ...d, testerId: t.id, testerName: t.name, where: currentWhere(), trail: trailNow(), device: device(),
+    ...d, testerId: tester.id, testerName: tester.name, where: currentWhere(), trail: trailNow(), device: device(),
     frontend: frontendNow, build: BUILD, near: near(), onScreenMs: onScreenMs(), visitMs: Date.now() - visitStart,
   };
   return api<{ id: string }>('/feedback', { method: 'POST', json: body });
@@ -206,44 +209,44 @@ function FeedbackPanel({ preset, onClose }: { preset: { moment?: string; face?: 
   if (pointing) return <PointPicker onPick={(p) => { setPointed(p); setPointing(false); }} onCancel={() => setPointing(false)} />;
   return (
     <div class="fb-back" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div class="fb-panel" role="dialog" aria-modal="true" aria-label="Send feedback">
-        <div class="modal-head"><b>{preset.moment ? 'How was that?' : 'Feedback'}</b><button class="x" onClick={onClose} aria-label="Close">×</button></div>
+      <div class="fb-panel" role="dialog" aria-modal="true" aria-label={t('Send feedback')}>
+        <div class="modal-head"><b>{preset.moment ? t('How was that?') : t('Feedback')}</b><button class="x" onClick={onClose} aria-label={t('Close')}>×</button></div>
         {done
-          ? <p class="fb-thanks">Thanks{tester.name ? `, ${tester.name}` : ''}! We read every one.</p>
+          ? <p class="fb-thanks">{tester.name ? t('Thanks, {name}! We read every one.', { name: tester.name }) : t('Thanks! We read every one.')}</p>
           : <>
-              <p class="fb-where muted">About: <b>{preset.moment ?? where.label}</b></p>
-              <div class="fb-row" role="group" aria-label="How is this part?">
-                <span class="fb-label">How is this part?</span>
+              <p class="fb-where muted">{t('About:')} <b>{preset.moment ?? where.label}</b></p>
+              <div class="fb-row" role="group" aria-label={t('How is this part?')}>
+                <span class="fb-label">{t('How is this part?')}</span>
                 <div class="fb-faces">{FACES.map((f) => <button type="button" class={`fb-face ${face === f.v ? 'on' : ''}`} aria-pressed={face === f.v} aria-label={f.say} title={f.say} onClick={() => setFace(face === f.v ? null : f.v)}>{f.e}</button>)}</div>
               </div>
-              <div class="fb-row" role="group" aria-label="What kind of note?">
-                {(Object.keys(FEEDBACK_KINDS) as FeedbackKind[]).map((k) => <button type="button" class={`chip ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(kind === k ? null : k)}>{FEEDBACK_KINDS[k]}</button>)}
+              <div class="fb-row" role="group" aria-label={t('What kind of note?')}>
+                {(Object.keys(FEEDBACK_KINDS) as FeedbackKind[]).map((k) => <button type="button" class={`chip ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(kind === k ? null : k)}>{KIND_LABEL[k]}</button>)}
               </div>
-              <label class="field"><span>What happened, or what did you expect?</span>
-                <textarea ref={box} class="input" rows={4} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} placeholder="Say it however it comes. Short is fine." /></label>
+              <label class="field"><span>{t('What happened, or what did you expect?')}</span>
+                <textarea ref={box} class="input" rows={4} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} placeholder={t('Say it however it comes. Short is fine.')} /></label>
               <VoiceNote value={voice} onChange={setVoice} />
               <div class="fb-row">
-                <button type="button" class="btn ghost sm" onClick={() => setPointing(true)}>{pointed ? 'Point at something else' : 'Point at it on the page'}</button>
-                {pointed && <span class="muted sm">“{pointed.text || pointed.selector}” <button class="link sm" onClick={() => setPointed(null)}>remove</button></span>}
+                <button type="button" class="btn ghost sm" onClick={() => setPointing(true)}>{pointed ? t('Point at something else') : t('Point at it on the page')}</button>
+                {pointed && <span class="muted sm">“{pointed.text || pointed.selector}” <button class="link sm" onClick={() => setPointed(null)}>{t('remove')}</button></span>}
               </div>
               <div class="fb-shot">
-                <label class="check"><input type="checkbox" checked={useShot} onChange={(e) => setUseShot((e.target as HTMLInputElement).checked)} /> Include a picture of the screen</label>
-                {useShot && (base === 'taking' ? <p class="muted sm">Taking the picture…</p> : shotUrl ? <img src={shotUrl} alt="The picture that will be sent, with what you typed blurred" /> : <p class="muted sm">The picture didn't work on this device; the note still goes.</p>)}
+                <label class="check"><input type="checkbox" checked={useShot} onChange={(e) => setUseShot((e.target as HTMLInputElement).checked)} /> {t('Include a picture of the screen')}</label>
+                {useShot && (base === 'taking' ? <p class="muted sm">{t('Taking the picture…')}</p> : shotUrl ? <img src={shotUrl} alt={t('The picture that will be sent, with what you typed blurred')} /> : <p class="muted sm">{t("The picture didn't work on this device; the note still goes.")}</p>)}
               </div>
-              {!tester.name && <label class="field"><span>Your first name, so we know who said it</span>
+              {!tester.name && <label class="field"><span>{t('Your first name, so we know who said it')}</span>
                 <input class="input" value={tester.name} onInput={(e) => setTester({ ...tester, name: (e.target as HTMLInputElement).value.slice(0, 60) })} autocomplete="given-name" /></label>}
-              <details class="fb-what"><summary>What gets sent with it</summary>
+              <details class="fb-what"><summary>{t('What gets sent with it')}</summary>
                 <ul>
-                  <li>This page ({where.label}) and what's on it, as the server has it right now.</li>
-                  <li>Who you're viewing as{s.me.account ? ` (${s.me.account.displayName})` : ''}, your name, and your device and screen size.</li>
-                  <li>Your last steps here: pages, buttons, choices, and any errors. Never what you typed.</li>
-                  <li>The picture and the voice note, if you add them. Typed fields are blurred in the picture.</li>
+                  <li>{t("This page ({page}) and what's on it, as the server has it right now.", { page: where.label })}</li>
+                  <li>{s.me.account ? t("Who you're viewing as ({name}), your name, and your device and screen size.", { name: s.me.account.displayName }) : t("Who you're viewing as, your name, and your device and screen size.")}</li>
+                  <li>{t('Your last steps here: pages, buttons, choices, and any errors. Never what you typed.')}</li>
+                  <li>{t('The picture and the voice note, if you add them. Typed fields are blurred in the picture.')}</li>
                 </ul>
               </details>
               {err && <p class="problem">{err}</p>}
               <div class="row">
-                <button class="btn" disabled={!ready || sending} onClick={send}>{sending ? 'Sending…' : 'Send'}</button>
-                {!ready && <span class="muted sm">Write something, pick a face, or record a note.</span>}
+                <button class="btn" disabled={!ready || sending} onClick={send}>{sending ? t('Sending…') : t('Send')}</button>
+                {!ready && <span class="muted sm">{t('Write something, pick a face, or record a note.')}</span>}
               </div>
             </>}
       </div>
@@ -256,14 +259,14 @@ function PointPicker({ onPick, onCancel }: { onPick: (p: FeedbackPointed) => voi
   const under = (x: number, y: number) => document.elementsFromPoint(x, y).find((el) => !el.closest('[data-feedback-ui]') && el !== document.body && el !== document.documentElement) ?? null;
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && onCancel(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
   return (
-    <div class="fb-picker" role="dialog" aria-label="Tap the thing you mean"
+    <div class="fb-picker" role="dialog" aria-label={t('Tap the thing you mean')}
       onPointerMove={(e) => setBox(under(e.clientX, e.clientY)?.getBoundingClientRect() ?? null)}
       onClick={(e) => {
         const el = under(e.clientX, e.clientY); if (!el) return;
         const r = el.getBoundingClientRect();
         onPick({ selector: selectorOf(el), text: ((el as HTMLElement).innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 120), rect: { x: r.x, y: r.y, w: r.width, h: r.height } });
       }}>
-      <div class="fb-picker-tip">Tap the thing you mean <button class="btn ghost sm" onClick={(e) => { e.stopPropagation(); onCancel(); }}>Cancel</button></div>
+      <div class="fb-picker-tip">{t('Tap the thing you mean')} <button class="btn ghost sm" onClick={(e) => { e.stopPropagation(); onCancel(); }}>{t('Cancel')}</button></div>
       {box && <div class="fb-picker-box" style={{ left: box.x - 3, top: box.y - 3, width: box.width + 6, height: box.height + 6 }} />}
     </div>
   );
@@ -277,8 +280,8 @@ function VoiceNote({ value, onChange }: { value: FeedbackIn['voice']; onChange: 
   const started = useRef(0);
   useEffect(() => {
     if (!rec) return;
-    const t = setInterval(() => { const s = (Date.now() - started.current) / 1000; setSecs(s); if (s >= MAX_VOICE_S) rec.stop(); }, 250);
-    return () => clearInterval(t);
+    const timer = setInterval(() => { const s = (Date.now() - started.current) / 1000; setSecs(s); if (s >= MAX_VOICE_S) rec.stop(); }, 250);
+    return () => clearInterval(timer);
   }, [rec]);
   useEffect(() => () => { if (rec?.state === 'recording') rec.stop(); }, [rec]);
   if (typeof MediaRecorder === 'undefined') return null;
@@ -286,12 +289,12 @@ function VoiceNote({ value, onChange }: { value: FeedbackIn['voice']; onChange: 
     setErr('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t));
+      const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => MediaRecorder.isTypeSupported(m));
       const r = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32_000 });
       const chunks: Blob[] = [];
       r.ondataavailable = (e) => chunks.push(e.data);
       r.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
+        stream.getTracks().forEach((track) => track.stop());
         const seconds = Math.round((Date.now() - started.current) / 1000);
         const fr = new FileReader();
         fr.onload = () => onChange({ dataUrl: String(fr.result), seconds });
@@ -299,16 +302,16 @@ function VoiceNote({ value, onChange }: { value: FeedbackIn['voice']; onChange: 
         setRec(null);
       };
       started.current = Date.now(); setSecs(0); r.start(); setRec(r);
-    } catch { setErr("The microphone isn't available. Typing works too."); }
+    } catch { setErr(t("The microphone isn't available. Typing works too.")); }
   };
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   return (
     <div class="fb-row fb-voice">
       {rec
-        ? <><span class="fb-rec" aria-live="polite">● Recording {mmss(secs)} / {mmss(MAX_VOICE_S)}</span><button type="button" class="btn sm" onClick={() => rec.stop()}>Stop</button></>
+        ? <><span class="fb-rec" aria-live="polite">● {t('Recording {time} / {max}', { time: mmss(secs), max: mmss(MAX_VOICE_S) })}</span><button type="button" class="btn sm" onClick={() => rec.stop()}>{t('Stop')}</button></>
         : value
-          ? <><audio controls src={value.dataUrl} /><button type="button" class="link sm" onClick={() => onChange(null)}>Remove</button></>
-          : <button type="button" class="btn ghost sm" onClick={start}>🎙 Record a voice note instead</button>}
+          ? <><audio controls src={value.dataUrl} /><button type="button" class="link sm" onClick={() => onChange(null)}>{t('Remove')}</button></>
+          : <button type="button" class="btn ghost sm" onClick={start}>🎙 {t('Record a voice note instead')}</button>}
       {err && <span class="muted sm">{err}</span>}
     </div>
   );

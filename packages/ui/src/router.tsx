@@ -1,4 +1,5 @@
 // Every front end mounts <App brand={…} />: same screens, its own Home, look and words.
+import { t } from './i18n.tsx';
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { SessionProvider, useRoute, useSession, type Brand } from './app.tsx';
@@ -26,7 +27,7 @@ function later<P extends object>(load: () => Promise<ComponentType<P>>): Compone
       });
     }, []);
     if (got) { const C = got; return <C {...props} />; }
-    if (failed) return <Empty title="This page didn't load">Check your connection, then <a href="" onClick={() => location.reload()}>try again</a>.</Empty>;
+    if (failed) return <Empty title={t("This page didn't load")}>{t('Check your connection, then')} <a href="" onClick={() => location.reload()}>{t('try again')}</a>.</Empty>;
     return <Loading />;
   };
 }
@@ -57,10 +58,10 @@ const LegalScreen = later(() => import('./legal.tsx').then((m) => m.LegalScreen)
 
 /** Tab titles; a profile and a search name themselves (useTitle). */
 const TITLES: Record<string, string> = {
-  book: 'Book', bookings: 'Bookings', inbox: 'Messages', gigs: 'Gig calls', join: 'Join', signin: 'Sign in', me: 'Settings',
-  plans: 'Plans', edit: 'Edit profile', lists: 'Saved', payments: 'Payments', legal: 'Terms and policies',
-  results: 'Team', reports: 'Team · Reports', people: 'Team · People', categories: 'Team · Categories', verify: 'Team · Verification',
-  money: 'Team · Money', feedback: 'Team · Feedback', health: 'Team · Health', log: 'Team · Log',
+  book: t('Book'), bookings: t('Bookings'), inbox: t('Messages'), gigs: t('Gig calls'), join: t('Join'), signin: t('Sign in'), me: t('Settings'),
+  plans: t('Plans'), edit: t('Edit profile'), lists: t('Saved'), payments: t('Payments'), legal: t('Terms and policies'),
+  results: t('Team'), reports: t('Team · Reports'), people: t('Team · People'), categories: t('Team · Categories'), verify: t('Team · Verification'),
+  money: t('Team · Money'), feedback: t('Team · Feedback'), health: t('Team · Health'), log: t('Team · Log'),
 };
 
 function Screens() {
@@ -95,7 +96,7 @@ function Screens() {
     case 'log': return <TeamLogScreen />;
     case 'legal': return <LegalScreen page={b} />;
     case 'email-off': return <EmailOffScreen />;
-    default: return <Empty title="Page not found"><a href="#/">Go home</a></Empty>;
+    default: return <Empty title={t('Page not found')}><a href="#/">{t('Go home')}</a></Empty>;
   }
 }
 
