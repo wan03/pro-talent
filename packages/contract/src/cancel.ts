@@ -43,9 +43,15 @@ export const cancelPolicy = (code: CancelPolicyCode | null | undefined): CancelP
 
 const days = (n: number) => (n === 1 ? '1 day' : `${n} days`);
 
-/** One sentence a client reads before paying. */
-export function cancelTermsText(t: CancelTerms): string {
+/** One sentence a client reads before paying, in English or Spanish (the server's emails and the app share it). */
+export function cancelTermsText(t: CancelTerms, lang: 'en' | 'es' = 'en'): string {
+  if (lang === 'es') return cancelTermsTextEs(t);
   const late = t.lateKeepPct >= 100 ? 'no refund' : `${100 - t.lateKeepPct}% of the price back`;
   const fee = REFUND_FEE_ON_CLIENT_CANCEL ? '' : ' The service fee is not refunded.';
   return `Cancel more than ${days(t.fullRefundDays)} before the date for the full price back; after that, ${late}.${fee} If the pro cancels, you get everything back.`;
+}
+
+/** Spanish for cancelTermsText. Filled in with the translation (until then, the English). */
+function cancelTermsTextEs(t: CancelTerms): string {
+  return cancelTermsText(t, 'en');
 }
