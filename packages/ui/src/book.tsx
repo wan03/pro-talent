@@ -1,4 +1,6 @@
 // Request a booking: details on the left, the live price on the right (what they get, our fee, the trip).
+// i18n: done
+import { t, tData } from './i18n.tsx';
 import { moment, useWhere } from './feedback.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import type { BookingRequest, ProfileFull } from '@tt/contract/core';
@@ -27,9 +29,9 @@ export function BookScreen({ handle }: { handle: string }) {
 function SignInFirst({ handle }: { handle: string }) {
   return (
     <div class="narrow">
-      <h1>Join to send a request</h1>
-      <p class="muted">Free. One account books talent and, if you want, offers your own work.</p>
-      <div class="row"><a class="btn" href={href('/join', { next: `/book/${handle}` })}>Join</a><a class="btn ghost" href={href('/signin', { next: `/book/${handle}` })}>Sign in</a></div>
+      <h1>{t('Join to send a request')}</h1>
+      <p class="muted">{t('Free. One account books talent and, if you want, offers your own work.')}</p>
+      <div class="row"><a class="btn" href={href('/join', { next: `/book/${handle}` })}>{t('Join')}</a><a class="btn ghost" href={href('/signin', { next: `/book/${handle}` })}>{t('Sign in')}</a></div>
     </div>
   );
 }
@@ -53,7 +55,7 @@ function BookForm({ p, serviceId, packageId, classId }: { p: ProfileFull; servic
   const pkgName = svc.packages.find((x) => x.id === r.packageId)?.name;
   useWhere({
     screen: 'book',
-    label: [cls ? 'Taking a seat' : lesson ? 'Requesting a lesson' : 'Booking request', p.name, svc.title, cls?.title ?? pkgName ?? (asQuote ? 'custom quote' : '')].filter(Boolean).join(' · '),
+    label: [cls ? t('Taking a seat') : lesson ? t('Requesting a lesson') : t('Booking request'), p.name, svc.title, cls?.title ?? pkgName ?? (asQuote ? t('custom quote') : '')].filter(Boolean).join(' · '),
     ids: { profileHandle: p.handle, serviceId: svc.id, ...(r.packageId ? { packageId: r.packageId } : {}), ...(cls ? { classId: cls.id } : {}) },
     state: { kind: cls ? 'class seat' : lesson ? 'lesson' : asQuote ? 'quote' : 'package', date: r.eventDate ?? null, seats: r.quantity ?? null, travel: r.travelChoice ?? null },
   });
@@ -82,7 +84,7 @@ function BookForm({ p, serviceId, packageId, classId }: { p: ProfileFull; servic
       track(s.brand.frontend, 'booking_request', { handle: p.handle, kind: b.requestKind, lesson: lesson || undefined, seat: !!cls || undefined });
       // A seat needs no accept: straight to paying for it.
       go(`/bookings/${b.id}`, cls ? { pay: '1' } : { sent: '1' });
-      if (!cls) moment(lesson ? 'lesson-requested' : 'booking-requested', lesson ? 'Sending a lesson request' : 'Sending a booking request');
+      if (!cls) moment(lesson ? 'lesson-requested' : 'booking-requested', lesson ? t('Sending a lesson request') : t('Sending a booking request'));
     } catch (x) { setErr(say(x)); setSending(false); }
   };
 
@@ -95,69 +97,69 @@ function BookForm({ p, serviceId, packageId, classId }: { p: ProfileFull; servic
     <form class="book" onSubmit={submit}>
       <div class="book-main">
         <a class="back" href={href(`/p/${p.handle}`)}>← {p.name}</a>
-        <h1>{cls ? 'Take a seat' : lesson ? 'Request a lesson' : asQuote ? 'Ask for a quote' : 'Request booking'}</h1>
+        <h1>{cls ? t('Take a seat') : lesson ? t('Request a lesson') : asQuote ? t('Ask for a quote') : t('Request booking')}</h1>
         <div class="who"><Avatar name={p.name} url={p.avatarUrl} size={40} /> <b>{p.name}</b> · {svc.title}</div>
 
         {cls && (
-          <fieldset><legend>The class</legend>
+          <fieldset><legend>{t('The class')}</legend>
             <ul class="facts">
-              <li><b>{cls.title}</b> · {money(cls.priceCents)} a seat</li>
-              <li>{date(cls.date)} at {clockTime(cls.startTime)}</li>
+              <li><b>{cls.title}</b> · {t('{price} a seat', { price: money(cls.priceCents) })}</li>
+              <li>{t('{date} at {time}', { date: date(cls.date), time: clockTime(cls.startTime) })}</li>
               <li>{cls.place}</li>
-              {seatsLeft != null && <li>{seatsLeft > 0 ? `${seatsLeft} of ${cls.seats} seats left` : 'Full'}</li>}
+              {seatsLeft != null && <li>{seatsLeft > 0 ? t('{n} of {total} seats left', { n: seatsLeft, total: cls.seats }) : t('Full')}</li>}
             </ul>
-            {pv?.inClass && <p class="good-note">You already have a seat in this class. <a href={href(`/bookings/${pv.inClass}`)}>See it</a></p>}
-            <label class="field"><span>How many seats</span><input class="input sm" type="number" min={1} max={Math.max(1, seatsLeft ?? 1)} value={r.quantity} onInput={(e) => upd({ quantity: Math.max(1, Math.min(seatsLeft ?? 1, Number(e.currentTarget.value) || 1)) })} />
-              <span class="muted sm">Bringing someone? Take a seat for them too.</span></label>
+            {pv?.inClass && <p class="good-note">{t('You already have a seat in this class.')} <a href={href(`/bookings/${pv.inClass}`)}>{t('See it')}</a></p>}
+            <label class="field"><span>{t('How many seats')}</span><input class="input sm" type="number" min={1} max={Math.max(1, seatsLeft ?? 1)} value={r.quantity} onInput={(e) => upd({ quantity: Math.max(1, Math.min(seatsLeft ?? 1, Number(e.currentTarget.value) || 1)) })} />
+              <span class="muted sm">{t('Bringing someone? Take a seat for them too.')}</span></label>
           </fieldset>
         )}
 
         {!cls && !asQuote && options.length > 0 && (
-          <fieldset><legend>{lesson ? 'Lessons' : 'Package'}</legend>
+          <fieldset><legend>{lesson ? t('Lessons') : t('Package')}</legend>
             <div class="pkg-pick">{options.map((x) => (
               <label class={`pkg-opt ${x.id === r.packageId ? 'on' : ''}`}>
                 <input type="radio" name="pkg" checked={x.id === r.packageId} onChange={() => upd({ packageId: x.id })} />
                 <b>{x.name}</b><span>{money(x.priceCents)}</span><span class="muted sm">{lesson ? optionLine(x) : x.includes.slice(0, 2).join(' · ')}</span>
               </label>
             ))}</div>
-            {lesson && svc.packages.some((x) => x.lesson?.type === 'group') && <p class="muted sm">Group classes are booked from a class date on <a href={href(`/p/${p.handle}`)}>their profile</a>.</p>}
+            {lesson && svc.packages.some((x) => x.lesson?.type === 'group') && <p class="muted sm">{t('Group classes are booked from a class date on')} <a href={href(`/p/${p.handle}`)}>{t('their profile')}</a>.</p>}
             {!lesson && pkg && (pkg.durationMin == null || p.deals.some((d) => d.kind === 'bundle')) && (
-              <label class="field"><span>How many</span><input class="input sm" type="number" min={1} max={50} value={r.quantity} onInput={(e) => upd({ quantity: Math.max(1, Number(e.currentTarget.value) || 1) })} /></label>
+              <label class="field"><span>{t('How many')}</span><input class="input sm" type="number" min={1} max={50} value={r.quantity} onInput={(e) => upd({ quantity: Math.max(1, Number(e.currentTarget.value) || 1) })} /></label>
             )}
           </fieldset>
         )}
 
-        {!cls && <fieldset><legend>{lesson && pkg?.lesson?.type === 'pack' ? 'First lesson' : 'When'}</legend>
-          {lesson && pkg?.lesson?.type === 'pack' && <p class="muted sm">Pick the first lesson. You set the rest together, one at a time, on the booking.</p>}
+        {!cls && <fieldset><legend>{lesson && pkg?.lesson?.type === 'pack' ? t('First lesson') : t('When')}</legend>
+          {lesson && pkg?.lesson?.type === 'pack' && <p class="muted sm">{t('Pick the first lesson. You set the rest together, one at a time, on the booking.')}</p>}
           <div class="row">
-            <label class="field"><span>Date</span><input class="input" type="date" required min={tomorrowPlus(1)} value={r.eventDate} onInput={(e) => upd({ eventDate: e.currentTarget.value })} /></label>
-            {busyDays && <Calendar busy={busyDays} selected={r.eventDate} min={tomorrowPlus(1)} onPick={(d) => upd({ eventDate: d })} label={`When ${p.name} is free`} />}
-            {pv?.dateBusy && <p class="problem sm">{p.name} isn't available on that day. Pick a day that isn't crossed out.</p>}
-            <label class="field"><span>Start</span><input class="input" type="time" value={r.startTime} onInput={(e) => upd({ startTime: e.currentTarget.value || undefined })} /></label>
-            {asQuote && <label class="field"><span>Hours</span><input class="input sm" type="number" min={1} max={48} value={r.hours ?? ''} onInput={(e) => upd({ hours: Number(e.currentTarget.value) || undefined })} /></label>}
+            <label class="field"><span>{t('Date')}</span><input class="input" type="date" required min={tomorrowPlus(1)} value={r.eventDate} onInput={(e) => upd({ eventDate: e.currentTarget.value })} /></label>
+            {busyDays && <Calendar busy={busyDays} selected={r.eventDate} min={tomorrowPlus(1)} onPick={(d) => upd({ eventDate: d })} label={t('When {name} is free', { name: p.name })} />}
+            {pv?.dateBusy && <p class="problem sm">{t("{name} isn't available on that day. Pick a day that isn't crossed out.", { name: p.name })}</p>}
+            <label class="field"><span>{t('Start')}</span><input class="input" type="time" value={r.startTime} onInput={(e) => upd({ startTime: e.currentTarget.value || undefined })} /></label>
+            {asQuote && <label class="field"><span>{t('Hours')}</span><input class="input sm" type="number" min={1} max={48} value={r.hours ?? ''} onInput={(e) => upd({ hours: Number(e.currentTarget.value) || undefined })} /></label>}
           </div>
         </fieldset>}
 
         {lesson && !cls && svc.lesson && (
-          <fieldset><legend>Where</legend>
-            <p class="sm">{svc.lesson.where.map((w) => LESSON_WHERE[w]).join(', ')}. Say which in the note below.</p>
-            {svc.lesson.where.includes('student') && <label class="field"><span>Your address, if they come to you</span><input class="input" value={r.address ?? ''} onInput={(e) => upd({ address: e.currentTarget.value || undefined })} placeholder="Shared only with them once they accept" /></label>}
+          <fieldset><legend>{t('Where')}</legend>
+            <p class="sm">{svc.lesson.where.map((w) => tData(LESSON_WHERE[w])).join(', ')}. {t('Say which in the note below.')}</p>
+            {svc.lesson.where.includes('student') && <label class="field"><span>{t('Your address, if they come to you')}</span><input class="input" value={r.address ?? ''} onInput={(e) => upd({ address: e.currentTarget.value || undefined })} placeholder={t('Shared only with them once they accept')} /></label>}
           </fieldset>
         )}
 
-        {!lesson && <fieldset><legend>Where</legend>
-          <label class="field"><span>Venue</span>
+        {!lesson && <fieldset><legend>{t('Where')}</legend>
+          <label class="field"><span>{t('Venue')}</span>
             <select class="input" value={r.venueId ?? ''} onChange={(e) => upd({ venueId: e.currentTarget.value || undefined, eventPoint: undefined })}>
-              <option value="">Somewhere else / private</option>
+              <option value="">{t('Somewhere else / private')}</option>
               {tampaVenues.map((v) => <option value={v.id}>{v.name}{v.areaId ? ` · ${s.areaName(v.areaId)}` : ''}</option>)}
             </select>
           </label>
           {!r.venueId && (
             <>
-              <label class="field"><span>Address or area</span><input class="input" value={r.address ?? ''} onInput={(e) => upd({ address: e.currentTarget.value || undefined })} placeholder="Shared only with them once they accept" /></label>
-              <label class="field"><span>Which area (for travel)</span>
+              <label class="field"><span>{t('Address or area')}</span><input class="input" value={r.address ?? ''} onInput={(e) => upd({ address: e.currentTarget.value || undefined })} placeholder={t('Shared only with them once they accept')} /></label>
+              <label class="field"><span>{t('Which area (for travel)')}</span>
                 <select class="input" onChange={(e) => { const a = s.ref.areas.find((x) => x.id === e.currentTarget.value); upd({ eventPoint: a?.center }); }}>
-                  <option value="">Near me</option>
+                  <option value="">{t('Near me')}</option>
                   {s.ref.areas.map((a) => <option value={a.id}>{a.name} · {s.cityName(a.cityId)}</option>)}
                 </select>
               </label>
@@ -165,49 +167,49 @@ function BookForm({ p, serviceId, packageId, classId }: { p: ProfileFull; servic
           )}
           {travelling && p.travel.travelMode === 'client_covers' && pv && (
             <div class="note">
-              {Math.round(pv.distanceMi)} miles from {p.name}. Their travel fee is in the price.
-              {pv.distanceMi >= 150 && <label class="check"><input type="checkbox" checked={!!r.bookTrip} onChange={(e) => upd({ bookTrip: e.currentTarget.checked, travelChoice: 'client_covers' })} /> Book their flight and hotel here too</label>}
+              {t('{n} miles from {name}. Their travel fee is in the price.', { n: Math.round(pv.distanceMi), name: p.name })}
+              {pv.distanceMi >= 150 && <label class="check"><input type="checkbox" checked={!!r.bookTrip} onChange={(e) => upd({ bookTrip: e.currentTarget.checked, travelChoice: 'client_covers' })} /> {t('Book their flight and hotel here too')}</label>}
             </div>
           )}
         </fieldset>}
 
         {!lesson && p.rentals.length > 0 && (
-          <fieldset><legend>Add their gear</legend>
+          <fieldset><legend>{t('Add their gear')}</legend>
             {p.rentals.map((x) => (
-              <label class="check"><input type="checkbox" checked={r.rentalItemIds?.includes(x.id)} onChange={(e) => upd({ rentalItemIds: e.currentTarget.checked ? [...(r.rentalItemIds ?? []), x.id] : r.rentalItemIds?.filter((i) => i !== x.id) })} /> {x.name} · {money(x.dayPriceCents)}/day</label>
+              <label class="check"><input type="checkbox" checked={r.rentalItemIds?.includes(x.id)} onChange={(e) => upd({ rentalItemIds: e.currentTarget.checked ? [...(r.rentalItemIds ?? []), x.id] : r.rentalItemIds?.filter((i) => i !== x.id) })} /> {x.name} · {t('{price}/day', { price: money(x.dayPriceCents) })}</label>
             ))}
           </fieldset>
         )}
 
         {p.deals.length > 0 && !asQuote && !cls && (
-          <fieldset><legend>Deal</legend>
-            <label class="check"><input type="radio" name="deal" checked={!r.dealId} onChange={() => upd({ dealId: undefined })} /> No deal</label>
-            {p.deals.map((d) => <label class="check"><input type="radio" name="deal" checked={r.dealId === d.id} onChange={() => upd({ dealId: d.id })} /> {d.title}{d.kind === 'member_only' && !s.me.viewer.hasPassport ? <span class="muted sm"> · members only</span> : null}</label>)}
+          <fieldset><legend>{t('Deal')}</legend>
+            <label class="check"><input type="radio" name="deal" checked={!r.dealId} onChange={() => upd({ dealId: undefined })} /> {t('No deal')}</label>
+            {p.deals.map((d) => <label class="check"><input type="radio" name="deal" checked={r.dealId === d.id} onChange={() => upd({ dealId: d.id })} /> {d.title}{d.kind === 'member_only' && !s.me.viewer.hasPassport ? <span class="muted sm"> · {t('members only')}</span> : null}</label>)}
           </fieldset>
         )}
 
-        <fieldset><legend>{asQuote ? 'What you need' : lesson && !cls ? 'About you' : 'Anything they should know'}</legend>
+        <fieldset><legend>{asQuote ? t('What you need') : lesson && !cls ? t('About you') : t('Anything they should know')}</legend>
           <textarea class="input" rows={4} required={asQuote} value={r.notes ?? ''} onInput={(e) => upd({ notes: e.currentTarget.value || undefined })}
-            placeholder={asQuote ? 'The event, how many people, the vibe, your budget.' : lesson && !cls ? 'What you want to learn, what you know already, and where you want the lessons.' : 'Optional'} />
+            placeholder={asQuote ? t('The event, how many people, the vibe, your budget.') : lesson && !cls ? t('What you want to learn, what you know already, and where you want the lessons.') : t('Optional')} />
         </fieldset>
       </div>
 
       <aside class="book-side">
         <div class="price-card">
-          <b>{asQuote ? 'How a quote works' : 'Price'}</b>
+          <b>{asQuote ? t('How a quote works') : t('Price')}</b>
           {pvErr ? <Problem error={pvErr} /> : null}
           {asQuote
-            ? <p class="muted">{p.name} replies with a price. Nothing is charged until you accept it and pay.{svc.fromCents ? ` Usually from ${money(svc.fromCents)}.` : ''}</p>
+            ? <p class="muted">{t('{name} replies with a price. Nothing is charged until you accept it and pay.', { name: p.name })}{svc.fromCents ? ` ${t('Usually from {price}.', { price: money(svc.fromCents) })}` : ''}</p>
             : pv?.price
               ? <PriceLines price={pv.price} />
               : <Loading />}
           {err && <p class="problem">{err}</p>}
-          <button class="btn wide" disabled={sending || !!pv?.dateBusy || !!pv?.inClass || (seatsLeft != null && seatsLeft < (r.quantity ?? 1))}>{sending ? 'Sending…' : cls ? 'Continue to pay' : asQuote ? 'Send quote request' : 'Send request'}</button>
+          <button class="btn wide" disabled={sending || !!pv?.dateBusy || !!pv?.inClass || (seatsLeft != null && seatsLeft < (r.quantity ?? 1))}>{sending ? t('Sending…') : cls ? t('Continue to pay') : asQuote ? t('Send quote request') : t('Send request')}</button>
           <p class="muted sm">{cls
-            ? `You pay now to hold the seat. We hold the money until the class is done, then pay ${p.name}. If they call it off, you get it all back.`
+            ? t('You pay now to hold the seat. We hold the money until the class is done, then pay {name}. If they call it off, you get it all back.', { name: p.name })
             : lesson && pkg?.lesson?.type === 'pack'
-              ? `They accept or message you first. You pay for the pack after they accept; we hold it and pay ${p.name} one lesson at a time, after each is done. Lessons you don't use come back to you.`
-              : 'They accept, decline or message you first. You pay only after they accept. We hold the money until the job is done, then pay them.'}</p>
+              ? t("They accept or message you first. You pay for the pack after they accept; we hold it and pay {name} one lesson at a time, after each is done. Lessons you don't use come back to you.", { name: p.name })
+              : t('They accept, decline or message you first. You pay only after they accept. We hold the money until the job is done, then pay them.')}</p>
         </div>
       </aside>
     </form>
@@ -220,12 +222,12 @@ export function PriceLines({ price }: { price: NonNullable<Preview['price']> }) 
     <div class="lines">
       {price.lines.map((l) => (
         <div class={`line ${l.kind}`}>
-          <span>{l.kind === 'platform_fee' ? `Service fee (${s.ref.meta.platformFeePct}%)` : l.label}</span>
+          <span>{l.kind === 'platform_fee' ? t('Service fee ({pct}%)', { pct: s.ref.meta.platformFeePct }) : l.label}</span>
           <span>{l.amountCents < 0 ? '−' : ''}{money(Math.abs(l.amountCents), { exact: true })}</span>
         </div>
       ))}
-      <div class="line total"><span>Total</span><span>{money(price.totalCents, { exact: true })}</span></div>
-      <div class="muted sm">{money(price.providerCents, { exact: true })} goes to them. The service fee keeps bookings protected and reviews verified.</div>
+      <div class="line total"><span>{t('Total')}</span><span>{money(price.totalCents, { exact: true })}</span></div>
+      <div class="muted sm">{t('{amount} goes to them. The service fee keeps bookings protected and reviews verified.', { amount: money(price.providerCents, { exact: true }) })}</div>
     </div>
   );
 }
