@@ -59,9 +59,14 @@ How a release goes, so a bad one is quick to spot and undo:
    Backups shows it), so there is always a point from just before the change.
 4. **Ship a Durable Object class change alone** (see below): a rollback can't cross one.
 
+The workflow needs, in the repository's Actions settings: the secrets `CLOUDFLARE_API_TOKEN` (a token allowed to
+edit Workers) and `CLOUDFLARE_ACCOUNT_ID`, and the variables `STAGING_URL` and `PRODUCTION_URL` for the live check.
+Staging can also be deployed from a signed-in machine: `SITE_URL=<staging address> node scripts/deploy.mjs staging`.
+
 *Tried:* here, as a dry run (`node scripts/deploy.mjs staging --dry-run`, the same for production): both Workers
 bundle, the production API has no demo parts, and the script refuses uncommitted changes and production outside
-CI. *For real:* waits on the GitHub repo and the staging Workers.
+CI. *For real:* staging deployed from a machine on 2026-12-23, tagged with its commit; the site and `/api/meta`
+answered. Through GitHub: waits on the secrets above.
 
 ## A bad deploy
 

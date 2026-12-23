@@ -15,7 +15,7 @@ not optional, and a deploy without them shows up at once.
 | 1 | **Email connected**: `MAIL_PROVIDER=live`, `RESEND_API_KEY`, `BREVO_API_KEY`, `MAIL_FROM` on the domain | Sign-in is by emailed code; the live site refuses the test outbox | A team member signs in on the live site and the code arrives |
 | 2 | **Stripe live**: the live secret (or restricted) key and the webhook signing secret, the webhook pointed at the live site | The live API refuses the test processor | The $1 check below |
 | 3 | **`MONEY_ENV=production`** (already in `packages/api/wrangler.jsonc`) | Picks live money | `wrangler.jsonc`, and Team → Money says live |
-| 4 | **The domain** on the production site Worker; `PUBLIC_URL` (links in emails) and the repository's `SITE_URL` set to it | Email links and the after-deploy check use it | The deploy's own check says the site answers |
+| 4 | **The domain** on the production site Worker; `PUBLIC_URL` (links in emails) and the repository variable `PRODUCTION_URL` set to it | Email links and the after-deploy check use it | The deploy's own check says the site answers |
 | 5 | **`TEAM_EMAILS`**: the team's sign-in emails, comma-separated | Who gets Team screens and alerts | Each team member signs in and sees Team |
 | 6 | **Legal pages filled in**: company name, address, contact email, copyright agent; a lawyer has read them | Stripe and the law ask for them | `/#/legal/*` shows no blanks |
 | 7 | **The rehearsal passed on staging**: wipe, the busy-day script, the payments walk-through on Stripe test mode, a restore, a rollback | Each runbook tried for real once | Its notes, with dates |
