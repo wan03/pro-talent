@@ -1,4 +1,5 @@
 // The bell in the header: what happened to you (requests, replies, comments), newest first.
+import { LOCALE } from './i18n.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import type { Notification } from '@tt/contract/core';
 import { act, get } from './api.ts';
@@ -11,7 +12,7 @@ const ago = (at: string) => {
   const h = Math.round(m / 60);
   if (h < 24) return `${h} h ago`;
   const d = Math.round(h / 24);
-  return d < 14 ? `${d} d ago` : new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return d < 14 ? `${d} d ago` : new Date(at).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' });
 };
 const ICON: Record<Notification['kind'], string> = { booking: '📅', message: '💬', application: '🙋', reply: '↩', comment: '💭', recommendation: '👍', review: '★', alert: '⚠' };
 

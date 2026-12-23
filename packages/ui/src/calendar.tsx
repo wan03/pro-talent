@@ -1,5 +1,6 @@
 // A month calendar for availability: busy days crossed out, booked days marked, a chosen day highlighted.
 // Used read-only on profiles, to pick a date when booking, and to mark busy days in the profile editor.
+import { LOCALE } from './i18n.tsx';
 import { useState } from 'preact/hooks';
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -30,7 +31,7 @@ export function Calendar({ busy, booked, selected, onPick, months = 1, min = tod
           const lead = new Date(Date.UTC(y, mo, 1)).getUTCDay();
           return (
             <div class="cal-month">
-              <b class="cal-title">{m.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</b>
+              <b class="cal-title">{m.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' })}</b>
               <div class="cal-grid">
                 {WEEK.map((w) => <span class="cal-wd">{w}</span>)}
                 {Array.from({ length: lead }, () => <span />)}

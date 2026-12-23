@@ -1,4 +1,5 @@
 // The one way front ends talk to the backend. Same calls against the fake server and the real one.
+import { lang } from './i18n.tsx';
 import * as trail from './trail.ts';
 import type {
   FeedbackNote, FeedbackStatus, CancelPolicyCode, Blocked, ReportKind, BackupPointView, AdminAccount,
@@ -44,6 +45,7 @@ export function setPlace(p: ChosenPlace | null) { chosen = p; write(POINT_KEY, p
 // ---------- the call ----------
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const headers = new Headers(init.headers);
+  headers.set('x-lang', lang); // server messages and new accounts follow the page's language
   if (chosen) headers.set('x-viewer-point', `${chosen.point.lat},${chosen.point.lng}`);
   let body = init.body;
   if (init.json !== undefined) { headers.set('content-type', 'application/json'); body = JSON.stringify(init.json); }
@@ -134,7 +136,7 @@ function sayText(e: unknown): string {
 
 // ---------- typed endpoints ----------
 export interface Me {
-  account: { id: string; displayName: string; plans: string[]; isAdmin?: boolean; profiles: ProfileCard[] } | null;
+  account: { id: string; displayName: string; plans: string[]; isAdmin?: boolean; lang?: 'en' | 'es'; profiles: ProfileCard[] } | null;
   viewer: { point: Point; source: ViewerSource; radiusMi: number; hasPassport: boolean };
   /** The demo build: made-up people, Switch person, the tour. False on the production site. */
   demo?: boolean;
@@ -246,6 +248,7 @@ export async function shrink(file: File, max = 1600): Promise<string> {
 }
 
 export const act = {
+  setLang: (l: 'en' | 'es') => api<{ lang: 'en' | 'es' }>('/me/lang', { method: 'PUT', json: { lang: l } }),
   resetDemo: () => api<{ ok: true }>('/admin/demo/reset', { method: 'POST' }),
   feedbackUpdate: (id: string, patch: { status?: FeedbackStatus; teamNote?: string }) => api<FeedbackNote>(`/admin/feedback/${id}`, { method: 'PATCH', json: patch }),
   login: async (id: string, name?: string, key?: string) => { const r = await api('/demo/login/' + id, { method: 'POST', ...(key ? { json: { key } } : {}) }); trail.step('persona', name ?? id); return r; },

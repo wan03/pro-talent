@@ -1,3 +1,4 @@
+import { LOCALE } from './i18n.tsx';
 import { useState } from 'preact/hooks';
 // Team → Health: how much of Cloudflare's free daily allowance the app has used today, with warnings before a
 // limit (the live API stopped on 2026-12-22 when the day's database reads ran out, and nobody knew until someone opened the site).
@@ -8,7 +9,7 @@ import { Modal, useLoad } from './parts.tsx';
 
 const LABEL = { requests: 'Requests to the server', rowsRead: 'Database rows read', rowsWritten: 'Database rows written' } as const;
 type K = keyof typeof LABEL;
-const n = (x: number) => x.toLocaleString('en-US');
+const n = (x: number) => x.toLocaleString(LOCALE);
 
 export function HealthScreen() {
   const s = useSession();
@@ -16,7 +17,7 @@ export function HealthScreen() {
   if (!s.me.account?.isAdmin) return <NotTeam />;
   const h = r.data;
   const worst = h ? Math.max(...(Object.keys(LABEL) as K[]).map((k) => h.today.percent[k])) : 0;
-  const back = h ? new Date(h.resetsAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+  const back = h ? new Date(h.resetsAt).toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' }) : '';
   return (
     <div class="results">
       <TeamTabs on="health" />
@@ -58,7 +59,7 @@ function Alerts() {
       <h2 id="alerts-title">Alerts</h2>
       <p class="muted sm">Sent to every team account, in the app and by email, at most once a day each: a daily limit at 50%, 80% and used up, the ledger and the payment processor disagreeing (checked nightly), 10 server errors within an hour.</p>
       {r.error ? <p class="problem">{say(r.error)}</p> : !r.data ? null : !r.data.length ? <p>No alerts so far.</p> : (
-        <ul class="alerts">{r.data.map((x) => <li><time datetime={x.at} class="muted sm">{new Date(x.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time> {x.text}</li>)}</ul>
+        <ul class="alerts">{r.data.map((x) => <li><time datetime={x.at} class="muted sm">{new Date(x.at).toLocaleString(LOCALE, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time> {x.text}</li>)}</ul>
       )}
     </section>
   );
@@ -73,7 +74,7 @@ function Backups() {
   const [err, setErr] = useState('');
   const [undo, setUndo] = useState('');
   const d = r.data;
-  const when = (at: string) => new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const when = (at: string) => new Date(at).toLocaleString(LOCALE, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return (
     <section class="backups">
       <h2>Backup points</h2>
@@ -128,7 +129,7 @@ function Outbox() {
           {open && (r.data?.length ? (
             <div class="table-wrap" tabIndex={0} role="region" aria-label="Emails">
               <table class="table"><thead><tr><th>When</th><th>To</th><th>Subject</th></tr></thead>
-                <tbody>{r.data.map((e) => <tr><td>{new Date(e.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>{e.to}</td><td>{e.subject}</td></tr>)}</tbody>
+                <tbody>{r.data.map((e) => <tr><td>{new Date(e.at).toLocaleString(LOCALE, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>{e.to}</td><td>{e.subject}</td></tr>)}</tbody>
               </table>
             </div>
           ) : <p class="muted sm">{r.loading ? 'Loading…' : 'No emails yet.'}</p>)}

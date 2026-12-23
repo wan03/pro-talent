@@ -88,6 +88,12 @@ export const AccountDeleteSchema = z.object({ confirm: z.literal('DELETE') });
 export const EmailChangeSchema = z.object({ email: CodeRequestSchema.shape.email });
 export const EmailChangeVerifySchema = z.object({ email: CodeRequestSchema.shape.email, code: z.string().regex(/^\d{6}$/) });
 export const EmailPrefsSchema = z.object({ messages: z.boolean(), activity: z.boolean() });
+/** The languages the app is written in (the UI's i18n and the server's emails). */
+export const APP_LANGS = ['en', 'es'] as const;
+export type AppLang = (typeof APP_LANGS)[number];
+export const LangPrefSchema = z.object({ lang: z.enum(APP_LANGS) });
+/** The app's language from a request's x-lang header; English when missing or unknown. */
+export const appLangOf = (h: string | null | undefined): AppLang => ((APP_LANGS as readonly string[]).includes(h ?? '') ? h as AppLang : 'en');
 export const EmailOffSchema = z.object({ a: z.string().max(100), t: z.string().regex(/^[0-9a-f]{32}$/), topic: z.enum(['messages', 'activity']) });
 
 // ---------- editing your own profile ----------

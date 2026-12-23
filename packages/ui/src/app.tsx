@@ -1,4 +1,5 @@
 // Shared app shell: routing, the session (who and where), reference data. Each front end passes its Brand.
+import { LOCALE } from './i18n.tsx';
 import { createContext, type ComponentChildren, type FunctionComponent } from 'preact';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import type { Category, Frontend } from '@tt/contract/core';
@@ -107,7 +108,7 @@ export function SessionProvider({ brand, children }: { brand: Brand; children: C
   if (err && paused) return (
     <div class="boot">
       <Logo />
-      <p><b>{brand.name} is paused for today.</b> It's back at {paused.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} ({paused.toLocaleDateString('en-US', { weekday: 'long' })}), and this page will open by itself then. Nothing anyone did is lost.</p>
+      <p><b>{brand.name} is paused for today.</b> It's back at {paused.toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' })} ({paused.toLocaleDateString(LOCALE, { weekday: 'long' })}), and this page will open by itself then. Nothing anyone did is lost.</p>
       <p class="muted sm">The site runs on a free plan with a daily allowance, and today's is used up.</p>
       <button class="btn ghost" onClick={() => setTries((n) => n + 1)}>Check now</button>
     </div>

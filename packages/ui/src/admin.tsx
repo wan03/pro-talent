@@ -1,5 +1,6 @@
 // The team's screens: results (the same funnel on all five front ends, invite links), reports, categories.
 // The deciding number is talent sign-ups per 100 visits.
+import { LOCALE } from './i18n.tsx';
 import { useState } from 'preact/hooks';
 import { FRONTENDS, REPORT_REASONS, type AdminMoney, type Category, type Frontend, type FunnelRow, type Results } from '@tt/contract/core';
 import { act, get, say } from './api.ts';
@@ -299,7 +300,7 @@ export function MoneyScreen() {
         <div><span class="muted sm">Our costs</span><b>{exact(sum('expense:'))}</b></div>
       </div>
       {!m.livemode && <section class="card">
-        <b>Test clock</b> <span class="muted sm">{new Date(m.clock).toLocaleString('en-US')}{m.clockAheadHours ? ` (${m.clockAheadHours} h ahead)` : ''}</span>
+        <b>Test clock</b> <span class="muted sm">{new Date(m.clock).toLocaleString(LOCALE)}{m.clockAheadHours ? ` (${m.clockAheadHours} h ahead)` : ''}</span>
         <p class="muted sm">Move time forward to see payouts go out after the 72 h window, chargebacks arrive 3 days after a disputed test card, and plans renew. It moves for everyone testing.</p>
         <div class="row">{([[24, '+1 day'], [72, '+3 days'], [24 * 7, '+1 week'], [24 * 31, '+1 month']] as const).map(([h, l]) => <button class="btn ghost sm" disabled={busy} onClick={() => run(() => act.clock(h))}>{l}</button>)}</div>
       </section>}
@@ -333,7 +334,7 @@ export function MoneyScreen() {
       </section>
       <section><h2>Payouts</h2>
         {m.payouts.length ? <div class="list">{m.payouts.slice(0, 40).map((x) => (
-          <div class="pay-row"><div><b>{x.talentName}</b> <span class="muted">· {exact(x.amountCents)}{x.releaseAt && x.status === 'scheduled' ? ` · pays ${new Date(x.releaseAt).toLocaleString('en-US')}` : ''}</span></div><Badge tone={PAYOUT_STATUS[x.status][1]}>{PAYOUT_STATUS[x.status][0]}</Badge></div>
+          <div class="pay-row"><div><b>{x.talentName}</b> <span class="muted">· {exact(x.amountCents)}{x.releaseAt && x.status === 'scheduled' ? ` · pays ${new Date(x.releaseAt).toLocaleString(LOCALE)}` : ''}</span></div><Badge tone={PAYOUT_STATUS[x.status][1]}>{PAYOUT_STATUS[x.status][0]}</Badge></div>
         ))}</div> : <p class="muted">None yet.</p>}
       </section>
       <section><h2>Payments</h2>
@@ -347,7 +348,7 @@ export function MoneyScreen() {
         </tbody></table>
         <details><summary>Last {m.entries.length} entries</summary>
           <table class="ledger"><tbody>{m.entries.map((e) => (
-            <tr><td class="sm">{new Date(e.at).toLocaleString('en-US')}<br /><b>{e.memo}</b></td><td class="sm mono">{e.lines.map((l) => <div>{l.amountCents > 0 ? 'Dr' : 'Cr'} {l.account} {exact(Math.abs(l.amountCents))}</div>)}</td></tr>
+            <tr><td class="sm">{new Date(e.at).toLocaleString(LOCALE)}<br /><b>{e.memo}</b></td><td class="sm mono">{e.lines.map((l) => <div>{l.amountCents > 0 ? 'Dr' : 'Cr'} {l.account} {exact(Math.abs(l.amountCents))}</div>)}</td></tr>
           ))}</tbody></table>
         </details>
       </section>
@@ -399,7 +400,7 @@ export function TeamLogScreen() {
           <table class="table">
             <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Result</th></tr></thead>
             <tbody>{r.data.map((x) => (
-              <tr><td>{new Date(x.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>{x.who}</td><td>{ACTION[x.action] ?? x.action} <span class="muted sm">{x.target.replace('/api/admin/', '')}</span></td>
+              <tr><td>{new Date(x.at).toLocaleString(LOCALE, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>{x.who}</td><td>{ACTION[x.action] ?? x.action} <span class="muted sm">{x.target.replace('/api/admin/', '')}</span></td>
                 <td>{x.status < 400 ? <Badge tone="good">Done</Badge> : <Badge tone="warn">{`Refused (${x.status})`}</Badge>}</td></tr>
             ))}</tbody>
           </table>

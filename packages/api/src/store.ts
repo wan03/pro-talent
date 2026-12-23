@@ -5,6 +5,8 @@ import type {
 } from '@tt/contract';
 import { MemoryRecords, type Records, type RecordSpec } from './db/records.ts';
 
+import type { AppLang } from '@tt/contract';
+
 export interface Account {
   id: Id; displayName: string; homePoint: Point | null; homeCityId: Id; isAdmin: boolean;
   plans: Set<Plan['code']>; seed: boolean; email?: string;
@@ -16,6 +18,8 @@ export interface Account {
   pausedAt?: string; pausedNote?: string;
   /** Set when the person deleted their account: what's left is a nameless placeholder that money records point at. */
   deletedAt?: string;
+  /** The language they use the app in: their emails and notices follow it. Unset means English. */
+  lang?: AppLang;
 }
 /** Emails a person can turn off. */
 export type EmailTopic = 'messages' | 'activity';

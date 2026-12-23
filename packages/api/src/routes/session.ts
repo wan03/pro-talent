@@ -19,7 +19,7 @@ export function register(app: App, ctx: Ctx) {
     const a = viewerAccount(c);
     const v = viewerPoint(c);
     return c.json({
-      account: a && { id: a.id, displayName: a.displayName, plans: [...a.plans], isAdmin: a.isAdmin, profiles: visible().filter((p) => p.ownerAccountId === a.id).map((p) => card(c, p)) },
+      account: a && { id: a.id, displayName: a.displayName, plans: [...a.plans], isAdmin: a.isAdmin, lang: a.lang ?? 'en', profiles: visible().filter((p) => p.ownerAccountId === a.id).map((p) => card(c, p)) },
       viewer: { ...v, radiusMi: radius(c), hasPassport: hasPassport(a) },
       demo: ctx.demo,
     });

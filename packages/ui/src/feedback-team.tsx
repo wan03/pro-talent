@@ -1,4 +1,5 @@
 // The team reads tester notes: where they were, what they did just before, the picture, the voice note.
+import { LOCALE } from './i18n.tsx';
 import { useState } from 'preact/hooks';
 import { FEEDBACK_KINDS, FEEDBACK_STATUSES, type FeedbackNote, type FeedbackStatus } from '@tt/contract/core';
 import { act, get, say } from './api.ts';
@@ -8,7 +9,7 @@ import { Badge, Empty, Loading, Problem, useLoad } from './parts.tsx';
 
 const FACE = ['', '😞', '🙁', '😐', '🙂', '😀'];
 const ago = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : ms < 3600_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 3600_000)} h`);
-const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = (iso: string) => new Date(iso).toLocaleString(LOCALE, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export function FeedbackScreen() {
   const s = useSession();

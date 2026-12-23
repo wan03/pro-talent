@@ -1,4 +1,5 @@
 // Bookings (both sides), messages, and the booking steps: request → quote → accept → confirm → done → review.
+import { LOCALE } from './i18n.tsx';
 import { moment, useWhere } from './feedback.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { REFUND_FEE_ON_CLIENT_CANCEL, cancelPolicy, cancelTermsText, type Booking, type BookingStatus } from '@tt/contract/core';
@@ -12,7 +13,7 @@ import { BlockButton, ReportDialog } from './report.tsx';
 import type { CancelPreview } from './api.ts';
 
 /** Today: 3:40 PM · this year: Nov 12 · older: 11/12/25 */
-const shortWhen = (at: string) => { const d = new Date(at); const now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : d.getFullYear() === now.getFullYear() ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : d.toLocaleDateString('en-US'); };
+const shortWhen = (at: string) => { const d = new Date(at); const now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' }) : d.getFullYear() === now.getFullYear() ? d.toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' }) : d.toLocaleDateString(LOCALE); };
 /** 20:00 → 8:00 PM */
 const clock = (t: string) => { const [h, m] = t.split(':').map(Number); return `${((h! + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h! < 12 ? 'AM' : 'PM'}`; };
 
@@ -201,7 +202,7 @@ export function BookingDetail({ id }: { id: string }) {
 /** Where the money is, for this booking, in words. */
 function MoneyState({ b, prov }: { b: Booking; prov: boolean }) {
   const { payment: p, payout: po } = b.money!;
-  const at = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const at = (iso: string) => new Date(iso).toLocaleString(LOCALE, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const parts = b.money!.payouts ?? [];
   // A pack paid lesson by lesson: one line per part.
   if (parts.length > 1 || parts.some((x) => x.label)) {
@@ -323,7 +324,7 @@ export function ThreadView({ id, onSent, canSend = true, youBlocked = false }: {
         {all.map((m) => {
           if (m.kind === 'system') return <div class="msg sys">{m.body}</div>;
           const mine = m.authorAccountId === s.me.account?.id;
-          const when = new Date(m.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+          const when = new Date(m.at).toLocaleString(LOCALE, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
           if (m.hidden) return <div class={`msg removed ${mine ? 'me' : ''}`}>Removed by the team<span class="at">{when}</span></div>;
           return (
             <div class={`msg ${mine ? 'me' : ''}`} data-private>{m.body}
@@ -367,7 +368,7 @@ function CancelRequestBox({ b, prov, busy, step }: { b: Booking & { role: string
       <div class="card cancel-request" role="region" aria-label="Request to cancel">
         <b>{who} asked to cancel</b>
         <p class="sm">{money(r.refundCents, { exact: true })} of {mine && !prov ? `${b.providerName}'s` : prov ? 'your' : 'the'} price back to {prov ? 'the client' : 'you'}{b.price!.tripCents > 0 ? ', and the trip fee' : ''}. “{r.reason}”</p>
-        <p class="muted sm">{mine ? 'Waiting for an answer' : 'Answer'} by {by.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. No answer counts as yes.{r.by === 'talent' ? ' It counts as a cancellation by the pro.' : ''}</p>
+        <p class="muted sm">{mine ? 'Waiting for an answer' : 'Answer'} by {by.toLocaleString(LOCALE, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. No answer counts as yes.{r.by === 'talent' ? ' It counts as a cancellation by the pro.' : ''}</p>
         <div class="row">
           {mine
             ? <button class="btn ghost" disabled={busy} onClick={() => step('cancel-request/withdraw')}>Take it back</button>

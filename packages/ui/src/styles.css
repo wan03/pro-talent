@@ -513,6 +513,8 @@ p a, .muted a, .center a { text-decoration: underline; text-underline-offset: 2p
 .theme-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; border: 1px solid var(--line);
   background: var(--surface); color: var(--ink); font-size: 16px; line-height: 1; }
 .theme-btn:hover { border-color: var(--brand); }
+.lang-btn { min-width: 36px; height: 36px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: inherit; font: 600 13px/1 inherit; cursor: pointer; }
+.lang-btn:hover { border-color: var(--brand); }
 
 /* ---------- payments ---------- */
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }

@@ -3,7 +3,7 @@
 // for 30 days. Asking for a code never says whether an account exists.
 import type { Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
-import { CodeRequestSchema, CodeVerifySchema, EmailChangeSchema, EmailChangeVerifySchema, EmailOffSchema, EmailPrefsSchema } from '@tt/contract';
+import { CodeRequestSchema, CodeVerifySchema, EmailChangeSchema, EmailChangeVerifySchema, EmailOffSchema, EmailPrefsSchema, LangPrefSchema, appLangOf } from '@tt/contract';
 import { accountByEmail, nextId, setEmail, type Account } from '../store.ts';
 import { type App, type Ctx, type Env, randomToken, sameText, sha256Hex } from '../context.ts';
 import { DAILY_LIMIT, MailError, WARN_AT, emailChangeCodeMail, mailerFor, simpleMail, signInCodeMail, type Mail } from '../mail.ts';
@@ -100,6 +100,7 @@ export function register(app: App, ctx: Ctx) {
       if (!b.signup) return c.json({ error: 'needs_signup', message: 'No account uses this email yet. Tell us your name to join.' }, 409);
       const v = viewerPoint(c).point;
       a = { id: nextId(s, 'acc'), displayName: b.signup.displayName, homePoint: v, homeCityId: nearestCity(v).id, isAdmin: false, plans: new Set(), seed: false };
+      if (appLangOf(c.req.header('x-lang')) !== 'en') a.lang = appLangOf(c.req.header('x-lang'));
       setEmail(s, a, b.email);
       s.accounts.set(a.id, a);
       if (b.signup.offer) {
@@ -167,6 +168,13 @@ export function register(app: App, ctx: Ctx) {
     const b = await body(c, EmailPrefsSchema); if (b instanceof Response) return b;
     a.emailOff = [...(b.messages ? [] : ['messages' as const]), ...(b.activity ? [] : ['activity' as const])];
     return c.json(prefsOf(a));
+  });
+  // ---------- the language they use the app in ----------
+  app.put('/api/me/lang', async (c) => {
+    const a = viewerAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
+    const b = await body(c, LangPrefSchema); if (b instanceof Response) return b;
+    if (b.lang === 'en') delete a.lang; else a.lang = b.lang;
+    return c.json({ lang: a.lang ?? 'en' });
   });
   // From the link in an email: no sign-in, the account's own random token instead.
   app.post('/api/email/off', async (c) => {

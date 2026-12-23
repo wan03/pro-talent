@@ -1,4 +1,5 @@
 // Header, location, prototype persona switcher, footer.
+import { lang, setLang, type Lang } from './i18n.tsx';
 import { FeedbackRoot, openFeedback } from './feedback.tsx';
 import { LEGAL_PAGES } from './legal.tsx';
 import type { ComponentChildren } from 'preact';
@@ -22,6 +23,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
           <nav class="nav">{nav.map((n) => <a href={`#${n.to}`}>{n.label}</a>)}</nav>
           <div class="top-right">
             <LocationChip />
+            <LangButton signedIn={!!s.me.account} />
             {s.brand.themes && <ThemeButton />}
             {s.me.account && <Bell />}
             {s.me.account
@@ -181,6 +183,15 @@ function ThemeButton() {
   return (
     <button class="theme-btn" title={`Theme: ${label}. Tap for ${MODE_LOOK[next][1].split(' (')[0]}.`} aria-label={`Theme: ${label}. Switch to ${MODE_LOOK[next][1]}`}
       onClick={() => { applyMode(next); setMode(next); }}>{icon}</button>
+  );
+}
+
+/** English ⇄ Español. Shows the language it switches to, written in that language, so either reader finds it. */
+function LangButton({ signedIn }: { signedIn: boolean }) {
+  const other: Lang = lang === 'es' ? 'en' : 'es';
+  return (
+    <button class="lang-btn" lang={other} aria-label={other === 'es' ? 'Cambiar a español' : 'Switch to English'}
+      onClick={() => setLang(other, signedIn ? act.setLang : undefined)}>{other === 'es' ? 'ES' : 'EN'}</button>
   );
 }
 

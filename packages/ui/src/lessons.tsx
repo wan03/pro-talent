@@ -1,5 +1,6 @@
 // Lessons: how an option reads, the group classes on a profile and the home page, the teacher's class planner, and
 // a lesson booking's progress (a pack is paid lesson by lesson; either side sets the next date).
+import { LOCALE } from './i18n.tsx';
 import { useState } from 'preact/hooks';
 import { LESSON_WHERE, type Booking, type LessonClass, type Package, type ProfileCard, type ProfileFull, type Service } from '@tt/contract/core';
 import { act, get, say } from './api.ts';
@@ -70,7 +71,7 @@ export function ClassesRow() {
       <div class="class-tiles">
         {list.data.map(({ cls, profile }: { cls: LessonClass; profile: ProfileCard }) => (
           <a class="class-tile card" href={href(`/book/${profile.handle}`, { service: cls.serviceId, class: cls.id })}>
-            <span class="class-when"><b>{new Date(`${cls.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</b> · {clockTime(cls.startTime)}</span>
+            <span class="class-when"><b>{new Date(`${cls.date}T12:00:00`).toLocaleDateString(LOCALE, { weekday: 'short', month: 'short', day: 'numeric' })}</b> · {clockTime(cls.startTime)}</span>
             <b>{cls.title}</b>
             <span class="row sm"><Avatar name={profile.name} url={profile.avatarUrl} size={24} /> {profile.name}</span>
             <span class="row sm"><b>{money(cls.priceCents)}</b><SeatsLeft c={cls} /></span>

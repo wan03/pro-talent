@@ -1,5 +1,6 @@
 // Paying on the site, and getting paid. In test mode people pick one of Stripe's test cards from buttons, never typing a
 // number; when real payments are on, the processor's own card form takes this place and we never see card numbers.
+import { LOCALE } from './i18n.tsx';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { PaymentView, PayoutStatus, PayoutsPage } from '@tt/contract/core';
@@ -8,7 +9,7 @@ import { href, useSession } from './app.tsx';
 import { Badge, Empty, Loading, Modal, Problem, date, money, useLoad } from './parts.tsx';
 
 const exact = (c: number) => money(c, { exact: true });
-const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = (iso: string) => new Date(iso).toLocaleString(LOCALE, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** A strip that says plainly that no real money moves. */
 export function TestMoney({ children }: { children?: ComponentChildren }) {

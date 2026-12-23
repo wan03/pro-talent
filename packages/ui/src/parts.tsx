@@ -1,4 +1,5 @@
 // Small shared pieces.
+import { LOCALE } from './i18n.tsx';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { PortfolioItem, ProfileCard } from '@tt/contract/core';
@@ -7,9 +8,9 @@ import { say as sayErr } from './api.ts';
 import { languageList } from './languages.tsx';
 
 export const money = (cents: number | null | undefined, opts: { exact?: boolean } = {}) =>
-  cents == null ? '' : `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: opts.exact && cents % 100 ? 2 : 0, maximumFractionDigits: opts.exact ? 2 : 0 })}`;
+  cents == null ? '' : `$${(cents / 100).toLocaleString(LOCALE, { minimumFractionDigits: opts.exact && cents % 100 ? 2 : 0, maximumFractionDigits: opts.exact ? 2 : 0 })}`;
 
-export const date = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+export const date = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric', year: 'numeric' });
 
 /** Load once per dependency change; `reload` re-runs it. */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
