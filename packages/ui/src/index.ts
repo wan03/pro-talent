@@ -12,3 +12,4 @@ export * from './business.tsx';
 export * from './lessons.tsx';
 export { useWhere, moment, openFeedback } from './feedback.tsx';
 export { App } from './router.tsx';
+export { LOCALE, lang, t, tData, tn } from './i18n.tsx';
