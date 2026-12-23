@@ -51,7 +51,11 @@ export function cancelTermsText(t: CancelTerms, lang: 'en' | 'es' = 'en'): strin
   return `Cancel more than ${days(t.fullRefundDays)} before the date for the full price back; after that, ${late}.${fee} If the pro cancels, you get everything back.`;
 }
 
-/** Spanish for cancelTermsText. Filled in with the translation (until then, the English). */
+const dias = (n: number) => (n === 1 ? '1 día' : `${n} días`);
+
+/** Spanish for cancelTermsText: the same numbers and the same rule about the service fee. */
 function cancelTermsTextEs(t: CancelTerms): string {
-  return cancelTermsText(t, 'en');
+  const late = t.lateKeepPct >= 100 ? 'no hay reembolso' : `se devuelve el ${100 - t.lateKeepPct}% del precio`;
+  const fee = REFUND_FEE_ON_CLIENT_CANCEL ? '' : ' La tarifa de servicio no se reembolsa.';
+  return `Cancela más de ${dias(t.fullRefundDays)} antes de la fecha y se te devuelve el precio completo; después, ${late}.${fee} Si el profesional cancela, se te devuelve todo.`;
 }
