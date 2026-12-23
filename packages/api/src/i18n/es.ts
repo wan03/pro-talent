@@ -289,4 +289,8 @@ export const ES: Record<string, string> = {
   '{name}, {n} hours': '{name}, {n} horas',
   '[number hidden]': '[número oculto]',
   '[email hidden]': '[correo oculto]',
+  'You cancelled within {days} days of the date, so a {fee} fee comes out of your next payout. If something serious happened, write to the team: they can waive it.': 'Cancelaste a {days} días o menos de la fecha, así que se descuenta un cargo de {fee} de tu próximo pago. Si pasó algo grave, escríbele al equipo: puede perdonarlo.',
+  'This fee was already taken from a payout. To give it back, pay it to them another way.': 'Este cargo ya se descontó de un pago. Para devolverlo, págaselo de otra forma.',
+  'The team waived the {fee} late-cancel fee.': 'El equipo perdonó el cargo de {fee} por cancelar tarde.',
+  'A fee is a positive amount.': 'Un cargo es una cantidad positiva.',
 };

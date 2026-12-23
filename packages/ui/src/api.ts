@@ -156,7 +156,7 @@ export interface Msg { id: string; threadId: string; authorAccountId: string | n
 export interface PayResponse { payment: PaymentView; booking?: Booking; options?: FeaturedOption[]; plans?: string[] }
 let modeOnce: Promise<PaymentsMode> | null = null;
 export interface Preview { price: PriceBreakdown | null; travelChoice: string; distanceMi: number; trip: TravelOffer | null; requestKind: 'package' | 'quote'; /** Instant book: it goes straight to paying. */ instant?: boolean; dateBusy?: boolean; seatsLeft?: number | null; /** Your own seat in this class already, if you have one. */ inClass?: string | null }
-export interface CancelPreview { refundCents: number; talentKeepsCents: number; paid: boolean; lessons?: LessonProgress | null; lateLesson?: boolean }
+export interface CancelPreview { refundCents: number; talentKeepsCents: number; paid: boolean; lessons?: LessonProgress | null; lateLesson?: boolean; /** The talent's late-cancel fee, if they cancel now. */ lateFeeCents?: number }
 
 export const get = {
   feedback: () => api<FeedbackNote[]>('/admin/feedback'),
@@ -296,6 +296,7 @@ export const act = {
   problem: (bookingId: string, note: string) => api<Booking>(`/bookings/${bookingId}/problem`, { method: 'POST', json: { note } }),
   setupBank: (h: string, routing: string, account: string) => api<PayoutsPage>(`/me/profiles/${encodeURIComponent(h)}/payouts/bank`, { method: 'POST', json: { routing, account } }),
   clock: (hours: number) => api<AdminMoney>('/admin/money/clock', { method: 'POST', json: { hours } }),
+  waiveLateFee: (bookingId: string) => api<AdminMoney>(`/admin/money/late-fees/${bookingId}/waive`, { method: 'POST' }),
   payoutAction: (bookingId: string, action: 'release' | 'keep' | 'refund', refundCents?: number) => api<AdminMoney>(`/admin/money/payouts/${bookingId}`, { method: 'POST', json: { action, refundCents } }),
   decideDispute: (id: string, outcome: 'won' | 'lost') => api<AdminMoney>(`/admin/money/disputes/${id}`, { method: 'POST', json: { outcome } }),
 

@@ -319,6 +319,8 @@ export interface Booking {
   cancelledBy?: 'client' | 'talent' | null;
   cancelAgreed?: boolean;
   cancelledAt?: string | null;
+  /** The talent cancelled a paid gig close to the date: the flat fee they owe, and whether the team waived it. */
+  lateCancelFee?: { cents: Cents; at: string; waived?: boolean } | null;
   /** Booked with instant book: no accept step, and the day is held until `payBy` for the client to pay. */
   instant?: boolean;
   payBy?: string | null;
@@ -509,6 +511,8 @@ export interface PayoutView {
   /** For a lesson pack paid one lesson at a time: "Lesson 2 of 4". */
   label?: string | null;
   releaseAt: string | null; paidAt: string | null; holdReason: 'problem' | 'dispute' | null; reversedCents: Cents;
+  /** Taken out of it for a late-cancel fee they owed. */
+  deductedCents?: Cents;
 }
 export interface BookingMoney {
   payment: PaymentView | null;
@@ -537,6 +541,8 @@ export interface AdminMoney {
   payouts: (PayoutView & { talentName: string; handle: string })[];
   disputes: { id: Id; reason: string; amountCents: Cents; status: 'open' | 'won' | 'lost'; openedAt: string; bookingId: Id | null; payerName: string }[];
   entries: { id: Id; at: string; memo: string; lines: { account: string; amountCents: Cents }[] }[];
+  /** Late-cancel fees talent still owe, newest first, for the team to waive if they see a reason. */
+  lateFees: { bookingId: Id; talentName: string; handle: string; eventDate: string; cents: Cents; owedNowCents: Cents; at: string }[];
 }
 
 // ---------- tester feedback (docs/feedback.md) ----------

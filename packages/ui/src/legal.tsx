@@ -4,7 +4,7 @@
 // (legal/es/*.md) are courtesy translations of the English ones, with the same placeholders.
 // i18n: done
 import type { ComponentChildren } from 'preact';
-import { CANCEL_POLICIES, CANCEL_POLICY_CODES, DEFAULT_CANCEL_POLICY, LESSON_CANCEL_HOURS, PLATFORM_FEE_PCT, RELEASE_HOURS, TRIP_FEE_PCT } from '@tt/contract/core';
+import { CANCEL_POLICIES, CANCEL_POLICY_CODES, DEFAULT_CANCEL_POLICY, LESSON_CANCEL_HOURS, PLATFORM_FEE_PCT, RELEASE_HOURS, TALENT_LATE_CANCEL_DAYS, TALENT_LATE_CANCEL_FEE_CENTS, TRIP_FEE_PCT } from '@tt/contract/core';
 import { useSession } from './app.tsx';
 import { Empty } from './parts.tsx';
 import { lang, t, tIn, type Lang } from './i18n.tsx';
@@ -59,6 +59,7 @@ export function fillLegal(text: string, site: string, l: Lang = lang): string {
     SITE: site, UPDATED: longDate(LEGAL_UPDATED, l), PROCESSOR: 'Stripe',
     FEE_PCT: String(PLATFORM_FEE_PCT), TRIP_FEE_PCT: String(TRIP_FEE_PCT),
     RELEASE_HOURS: String(RELEASE_HOURS), LESSON_CANCEL_HOURS: String(LESSON_CANCEL_HOURS),
+    LATE_CANCEL_DAYS: String(TALENT_LATE_CANCEL_DAYS), LATE_CANCEL_FEE: `$${TALENT_LATE_CANCEL_FEE_CENTS / 100}`,
     CANCEL_PRESETS: presets(l), PLANS_NOTE: tIn(l, 'Both plans are free while the service launches; we tell you before charging starts.'),
   };
   return text.replace(/\{\{(\w+)\}\}/g, (all, k: string) => vars[k] ?? (unset[k] ? `[[${unset[k]}]]` : all));

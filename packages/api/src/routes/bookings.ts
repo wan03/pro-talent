@@ -3,7 +3,7 @@ import { type Context } from 'hono';
 import {
   type AddOn, BookingRequestSchema, QuoteSchema, ReviewSchema, distanceMi, priceBooking, type Point, type TravelOffer,
   PaySchema, dollars, ClassNewSchema, NextLessonSchema, type LessonClassMine, type LessonProgress, REFUND_FEE_ON_CLIENT_CANCEL,
-  CancelRequestSchema, CANCEL_ANSWER_HOURS, CANCEL_TERMS_VERSION, INSTANT_HOLD_HOURS, MAX_HOURS,
+  CancelRequestSchema, CANCEL_ANSWER_HOURS, CANCEL_TERMS_VERSION, INSTANT_HOLD_HOURS, MAX_HOURS, TALENT_LATE_CANCEL_DAYS, TALENT_LATE_CANCEL_FEE_CENTS,
 } from '@tt/contract';
 import { MoneyError, RELEASE_HOURS, type CancelRule, type PaymentRec, type Split } from '@tt/payments';
 import type { z } from 'zod';
@@ -80,6 +80,12 @@ export function register(app: App, ctx: Ctx) {
     return c.json({ price: r.price, travelChoice: r.choice, distanceMi: Math.round(r.dist), trip: r.trip, requestKind: r.pkg ? 'package' : 'quote', instant: !r.cls && !!r.pkg && !!r.svc.instantBook, dateBusy: r.cls ? false : isBusy(r.p.id, b.eventDate), seatsLeft: left,
       inClass: r.cls && me ? s.bookings.where('class_id', r.cls.id).find((x) => x.requesterAccountId === me.id && ['accepted', 'confirmed'].includes(x.status))?.id ?? null : null });
   });
+  /** A talent cancelling a paid gig (not lessons) within TALENT_LATE_CANCEL_DAYS of the date. */
+  const lateForTalent = (b: BookingRec, by: 'client' | 'talent') => {
+    if (by !== 'talent' || b.lessons || b.classId || b.kind === 'lesson') return false;
+    const today = new Date(clock()).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    return (Date.parse(`${b.eventDate}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 864e5 <= TALENT_LATE_CANCEL_DAYS;
+  };
   /** The rule a paid gig is settled by: the terms it was paid under (older bookings: the pro's current preset). */
   const ruleOf = (b: BookingRec): CancelRule => { const t = b.cancelTerms ?? termsOf(s.profiles.get(b.providerProfileId)!); return { fullRefundDays: t.fullRefundDays, lateKeepPct: t.lateKeepPct, refundFee: REFUND_FEE_ON_CLIENT_CANCEL }; };
 
@@ -198,6 +204,13 @@ export function register(app: App, ctx: Ctx) {
     Object.assign(m.b, { cancelledBy: by, cancelledAt: new Date(clock()).toISOString(), cancelRequest: null });
     const back = r ? r.refund.talentCents + r.refund.revenueCents + r.refund.tripCents : 0;
     const prov = s.profiles.get(m.b.providerProfileId)!;
+    // A talent who cancels a paid gig close to the date owes a flat fee, from their next payouts (the team can waive).
+    if (r && rec0 && lateForTalent(m.b, by)) {
+      money.chargeLateCancel(prov.id, rec0.id, TALENT_LATE_CANCEL_FEE_CENTS);
+      m.b.lateCancelFee = { cents: TALENT_LATE_CANCEL_FEE_CENTS, at: new Date(clock()).toISOString() };
+      const f = { fee: dollars(TALENT_LATE_CANCEL_FEE_CENTS), days: TALENT_LATE_CANCEL_DAYS };
+      notify(prov.ownerAccountId, null, 'booking', (l) => tr(l, 'You cancelled within {days} days of the date, so a {fee} fee comes out of your next payout. If something serious happened, write to the team: they can waive it.', f), `/bookings/${m.b.id}`);
+    }
     const v = (l: Lang) => ({ who: by === 'talent' ? prov.name : m.a.displayName, amount: dollars(back), pro: prov.name, kept: dollars(r?.talentKeeps ?? 0), day: fmtDay(m.b.eventDate, l) });
     sysMsg(m.b.threadId, (l) => (r?.talentKeeps ? tr(l, 'Cancelled by {who}. {amount} back to the client; {pro} keeps {kept}.', v(l)) : tr(l, 'Cancelled by {who}. {amount} back to the client.', v(l))));
     const other = m.role === 'provider' ? m.b.requesterAccountId : prov.ownerAccountId;
@@ -213,8 +226,9 @@ export function register(app: App, ctx: Ctx) {
     const by = m.role === 'provider' ? 'talent' : 'client';
     const r = m.b.lessons ? lessonSplit(m.b, rec, by) : money.cancelRefund(rec, by, m.b.eventDate, ruleOf(m.b));
     const back = r.talentCents + r.revenueCents + r.tripCents;
+    const lateFeeCents = lateForTalent(m.b, by) ? TALENT_LATE_CANCEL_FEE_CENTS : 0;
     const late = !!m.b.lessons && by === 'client' && r.talentCents < money.payoutsFor(m.b.id).filter((x) => x.status === 'waiting_for_job').reduce((a, x) => a + x.amountCents, 0);
-    return c.json({ refundCents: back, talentKeepsCents: rec.split.talentCents - rec.refunded.talentCents - r.talentCents, paid: true, lessons: m.b.lessons ?? null, lateLesson: late });
+    return c.json({ refundCents: back, talentKeepsCents: rec.split.talentCents - rec.refunded.talentCents - r.talentCents, paid: true, lessons: m.b.lessons ?? null, lateLesson: late, lateFeeCents });
   });
   // ---------- asking to cancel on other terms (paid gigs) ----------
   // Either side may propose how much of the pro's price goes back; the other has CANCEL_ANSWER_HOURS to say yes or

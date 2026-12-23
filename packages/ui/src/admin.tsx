@@ -3,9 +3,9 @@
 // i18n: done
 import { LOCALE, t, tData, tn } from './i18n.tsx';
 import { useState } from 'preact/hooks';
-import { FRONTENDS, REPORT_REASONS, type AdminMoney, type Category, type Frontend, type FunnelRow, type PaymentStatus, type Results } from '@tt/contract/core';
+import { FRONTENDS, REPORT_REASONS, TALENT_LATE_CANCEL_DAYS, TALENT_LATE_CANCEL_FEE_CENTS, type AdminMoney, type Category, type Frontend, type FunnelRow, type PaymentStatus, type Results } from '@tt/contract/core';
 import { act, get, say } from './api.ts';
-import { useSession } from './app.tsx';
+import { href, useSession } from './app.tsx';
 import { Badge, Empty, Loading, Problem, date, money, useLoad } from './parts.tsx';
 import { PAYOUT_STATUS } from './pay.tsx';
 
@@ -271,7 +271,7 @@ export function VerifyQueueScreen() {
 const exact = (c: number) => money(c, { exact: true });
 const ACCOUNT_NAMES: [string, string][] = [
   ['processor:balance', t('At the processor')], ['payable:talent:', t('Owed to talent (held)')], ['payable:trip', t('Owed for trips')],
-  ['dispute:held', t('Held by chargebacks')], ['revenue:service_fee', t('Service fees')], ['revenue:subscriptions', t('Plans')], ['revenue:featured', t('Featured')],
+  ['dispute:held', t('Held by chargebacks')], ['revenue:service_fee', t('Service fees')], ['revenue:subscriptions', t('Plans')], ['revenue:featured', t('Featured')], ['revenue:late_cancel_fees', t('Late-cancel fees')], ['receivable:talent:', t('Owed by talent')],
   ['expense:processor_fees', t('Card fees')], ['expense:payout_fees', t('Payout fees')], ['expense:dispute_fees', t('Chargeback fees')], ['expense:dispute_losses', t('Chargebacks lost')],
 ];
 const PAYMENT_STATUS: Record<PaymentStatus, string> = { needs_bank_check: t('needs bank check'), paid: t('paid'), failed: t('failed'), refunded: t('refunded'), partly_refunded: t('partly refunded') };
@@ -324,6 +324,15 @@ export function MoneyScreen() {
             </div>
           );
         })}</div> : <p class="muted">{t('Nothing on hold.')}</p>}
+      </section>
+      <section><h2>{t('Late-cancel fees')}</h2>
+        <p class="muted sm">{t('Talent who cancelled a paid gig within {days} days of the date owe {fee}, taken from their next payout. Waive it if something serious happened.', { days: TALENT_LATE_CANCEL_DAYS, fee: exact(TALENT_LATE_CANCEL_FEE_CENTS) })}</p>
+        {(m.lateFees ?? []).length ? <div class="list">{m.lateFees.map((f) => (
+          <div class="pay-row">
+            <div><b>{f.talentName}</b> <span class="muted">· {exact(f.cents)} · {t('the booking for {date}', { date: date(f.eventDate) })} · <a href={href(`/bookings/${f.bookingId}`)}>{t('See it')}</a></span></div>
+            <button class="btn ghost sm" disabled={busy} onClick={() => run(() => act.waiveLateFee(f.bookingId))}>{t('Waive')}</button>
+          </div>
+        ))}</div> : <p class="muted">{t('No one owes a fee.')}</p>}
       </section>
       <section><h2>{t('Chargebacks')}</h2>
         {m.disputes.length ? <div class="list">{m.disputes.map((d) => (

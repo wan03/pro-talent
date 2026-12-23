@@ -17,7 +17,8 @@ canceles. **Nuestra tarifa de servicio no se reembolsa** cuando el cliente cance
 ## Cuando el profesional cancela
 
 Se te devuelve todo, incluida nuestra tarifa de servicio. Las cancelaciones de cada profesional se cuentan en su
-perfil.
+perfil. El profesional que cancela una reserva pagada a {{LATE_CANCEL_DAYS}} días o menos de la fecha nos paga un cargo de
+{{LATE_CANCEL_FEE}} de su próximo pago; podemos perdonarlo si pasó algo grave.
 
 ## Clases
 

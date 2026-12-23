@@ -37,6 +37,8 @@ export interface PayoutRec {
   label: string | null;
   status: PayoutStatus; releaseAt: string | null; holdReason: 'problem' | 'dispute' | null; heldFrom: PayoutStatus | null;
   providerRef: string | null; paidAt: string | null; reversedCents: Cents; feeCents: Cents;
+  /** Taken out of this payout for what the talent owed (a late-cancel fee). The transfer was amountCents minus this. */
+  deductedCents?: Cents;
 }
 export interface DisputeRec { id: string; paymentId: string; providerRef: string; reason: string; amountCents: Cents; status: 'open' | 'won' | 'lost'; openedAt: string; closedAt: string | null }
 export interface PayeeRec { profileId: string; providerRef: string; ready: boolean; bankLast4: string | null }
@@ -290,6 +292,22 @@ export class Money {
     return { refund: r, talentKeeps: keeps };
   }
 
+  // ---------- what a talent owes ----------
+
+  /** What a talent owes us now (late-cancel fees not yet taken from a payout or waived). */
+  owed(profileId: string): Cents { return Math.max(0, this.ledger.balance(`receivable:talent:${profileId}`)); }
+  /** A talent cancelled a paid booking late: they owe the fee, taken from their next payouts. */
+  chargeLateCancel(profileId: string, paymentId: string, cents: Cents) {
+    if (!Number.isSafeInteger(cents) || cents <= 0) throw new MoneyError('bad_amount', 'A fee is a positive amount.');
+    this.post('Late-cancel fee owed by the talent', { kind: 'payment', id: paymentId }, null, [[`receivable:talent:${profileId}`, cents], ['revenue:late_cancel_fees', -cents]]);
+  }
+  /** The team waives a fee: what is still owed of it is forgiven. Returns how much was (0 if it was already taken). */
+  waiveLateCancel(profileId: string, paymentId: string, cents: Cents): Cents {
+    const n = Math.min(cents, this.owed(profileId));
+    if (n > 0) this.post('Late-cancel fee waived by the team', { kind: 'payment', id: paymentId }, null, [['revenue:late_cancel_fees', n], [`receivable:talent:${profileId}`, -n]]);
+    return n;
+  }
+
   // ---------- talent payouts ----------
 
   async startPayee(profileId: string, name: string): Promise<PayeeRec> {
@@ -310,9 +328,20 @@ export class Money {
     const payee = await this.refreshPayee(po.profileId);
     if (!payee?.ready) return; // paid when they finish setting up payouts
     const pay = this.store.payment(po.paymentId)!;
-    const t = await this.d.payouts.transfer({ payeeRef: payee.providerRef, amountCents: po.amountCents, sourcePaymentRef: pay.providerRef, group: po.bookingId, idempotencyKey: `tr:${po.id}` });
+    // What they owe us (a late-cancel fee) comes out first.
+    const take = Math.min(this.owed(po.profileId), po.amountCents);
+    const send = po.amountCents - take;
+    if (take) po.deductedCents = take;
+    if (!send) {
+      po.status = 'paid'; po.paidAt = this.iso(); po.feeCents = 0;
+      this.post('Talent pay kept for what they owed', { kind: 'payout', id: po.id }, null, [[`payable:talent:${po.profileId}`, po.amountCents], [`receivable:talent:${po.profileId}`, -take]]);
+      this.d.notify?.({ kind: 'payout_paid', payout: po });
+      return;
+    }
+    const t = await this.d.payouts.transfer({ payeeRef: payee.providerRef, amountCents: send, sourcePaymentRef: pay.providerRef, group: po.bookingId, idempotencyKey: `tr:${po.id}` });
     po.status = 'paid'; po.paidAt = this.iso(); po.providerRef = t.ref; po.feeCents = t.feeCents;
-    this.post('Paid to talent', { kind: 'payout', id: po.id }, t.ref, [[`payable:talent:${po.profileId}`, po.amountCents], ['processor:balance', -po.amountCents]]);
+    this.post(take ? 'Paid to talent, less what they owed' : 'Paid to talent', { kind: 'payout', id: po.id }, t.ref,
+      [[`payable:talent:${po.profileId}`, po.amountCents], [`receivable:talent:${po.profileId}`, -take], ['processor:balance', -send]]);
     this.post('Payout fee', { kind: 'payout', id: po.id }, t.ref, [['expense:payout_fees', t.feeCents], ['processor:balance', -t.feeCents]]);
     this.d.notify?.({ kind: 'payout_paid', payout: po });
   }

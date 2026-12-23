@@ -327,4 +327,7 @@ export const WORK: Record<string, string> = {
   "How many of {name}": "Cuántos de {name}",
   "They won't see the phone number or email until a booking is paid. Paying through the site is what protects you both.": "No verá el número ni el correo hasta que se pague una reserva. Pagar por el sitio es lo que los protege a los dos.",
   "Phone numbers and emails show once a booking is paid. Paying through the site is what protects you both.": "Los números y correos se ven cuando se paga una reserva. Pagar por el sitio es lo que los protege a los dos.",
+  "The team waived the {fee} late-cancel fee.": "El equipo perdonó el cargo de {fee} por cancelar tarde.",
+  "Cancelled within {days} days of the date: a {fee} fee comes out of your next payout.": "Cancelada a {days} días o menos de la fecha: se descuenta un cargo de {fee} de tu próximo pago.",
+  "It's within {days} days of the date, so a {fee} fee comes out of your next payout. If something serious happened, write to the team: they can waive it.": "Faltan {days} días o menos para la fecha, así que se descuenta un cargo de {fee} de tu próximo pago. Si pasó algo grave, escríbele al equipo: puede perdonarlo.",
 };

@@ -14,7 +14,9 @@ You get back the part of the price the pro's terms allow, depending on how many 
 
 ## When the pro cancels
 
-You get everything back, our service fee included. Cancelling pros are counted on their profile.
+You get everything back, our service fee included. Cancelling pros are counted on their profile. A pro who cancels a
+paid booking within {{LATE_CANCEL_DAYS}} days of the date pays us a {{LATE_CANCEL_FEE}} fee from their next payout; we can waive it if
+something serious happened.
 
 ## Lessons
 

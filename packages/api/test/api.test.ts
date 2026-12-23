@@ -794,6 +794,49 @@ describe('payments (fake processor)', () => {
     expect(mode.refundFeeOnClientCancel).toBe(false);
   });
 
+  it('a talent who cancels a paid gig within 7 days owes $25, taken from their next payout', async () => {
+    const { call, b, hirer, owner, admin, dj, clock, bank } = await booked(C.ok, 'soon');
+    await bank();
+    type Prev = { lateFeeCents: number; refundCents: number };
+    expect((await (await call(`/api/bookings/${b.id}/cancel-preview`, { as: owner })).json()) as Prev).toMatchObject({ lateFeeCents: 2500, refundCents: b.price.totalCents });
+    expect(((await (await call(`/api/bookings/${b.id}/cancel-preview`, { as: hirer })).json()) as Prev).lateFeeCents).toBe(0);
+    expect((await call(`/api/bookings/${b.id}/cancel`, { method: 'POST', as: owner })).status).toBe(200);
+    const owes = `receivable:talent:${dj.id}`;
+    const m = (await (await call('/api/admin/money', { as: admin })).json()) as AdminMoney;
+    expect(m.lateFees).toEqual([expect.objectContaining({ bookingId: b.id, cents: 2500, owedNowCents: 2500 })]);
+    expect(m.balances[owes]).toBe(2500);
+    // Their next job pays $25 less, and the ledger still matches the processor.
+    const svc = dj.services.find((x) => x.packages.length)!;
+    const b2 = (await (await call(`/api/bookings?${near(TAMPA)}`, { method: 'POST', as: hirer, body: JSON.stringify({ providerHandle: dj.handle, serviceId: svc.id, packageId: svc.packages[0]!.id, eventDate: '2027-04-02', venueId: 'v-ritz' }) })).json()) as { id: string; price: { providerCents: number } };
+    await call(`/api/bookings/${b2.id}/accept`, { method: 'POST', as: owner });
+    expect((await call(`/api/bookings/${b2.id}/pay`, { method: 'POST', as: hirer, body: JSON.stringify({ agreeTerms: true, card: C.ok }) })).status).toBe(200);
+    await call(`/api/bookings/${b2.id}/complete`, { method: 'POST', as: owner });
+    const after = (await clock(73)) as unknown as AdminMoney;
+    expect(after.payouts.find((x) => x.bookingId === b2.id)).toMatchObject({ status: 'paid', amountCents: b2.price.providerCents, deductedCents: 2500 });
+    expect(after.balances[owes] ?? 0).toBe(0);
+    expect(after.lateFees).toEqual([]);
+    expect(after.reconcile.matches).toBe(true);
+  });
+
+  it('the team can waive a late-cancel fee; no fee further out, or when the client cancels', async () => {
+    const t = await booked(C.ok, 'soon');
+    expect((await t.call(`/api/bookings/${t.b.id}/cancel`, { method: 'POST', as: t.owner })).status).toBe(200);
+    const w = await t.call(`/api/admin/money/late-fees/${t.b.id}/waive`, { method: 'POST', as: t.admin });
+    expect(w.status).toBe(200);
+    const m = (await w.json()) as AdminMoney;
+    expect(m.lateFees).toEqual([]);
+    expect(m.balances[`receivable:talent:${t.dj.id}`] ?? 0).toBe(0);
+    expect((await t.call(`/api/admin/money/late-fees/${t.b.id}/waive`, { method: 'POST', as: t.admin })).status).toBe(404);
+    expect((await t.call(`/api/admin/money/late-fees/${t.b.id}/waive`, { method: 'POST', as: t.owner })).status).toBe(403);
+    expect(((await (await t.call(`/api/bookings/${t.b.id}`, { as: t.owner })).json()) as { lateCancelFee: unknown }).lateCancelFee).toMatchObject({ cents: 2500, waived: true });
+    const far = await booked(C.ok);
+    await far.call(`/api/bookings/${far.b.id}/cancel`, { method: 'POST', as: far.owner });
+    expect(((await (await far.call(`/api/bookings/${far.b.id}`, { as: far.owner })).json()) as { lateCancelFee?: unknown }).lateCancelFee).toBeUndefined();
+    const byClient = await booked(C.ok, 'soon');
+    await byClient.call(`/api/bookings/${byClient.b.id}/cancel`, { method: 'POST', as: byClient.hirer });
+    expect(((await (await byClient.call('/api/admin/money', { as: byClient.admin })).json()) as AdminMoney).lateFees).toEqual([]);
+  });
+
   it('a reported problem holds the pay until the team releases it', async () => {
     const { call, b, hirer, owner, admin, get, clock, bank } = await booked(C.ok);
     await bank();

@@ -4,7 +4,7 @@ import type { ComponentChildren } from 'preact';
 import { LOCALE, lang, t, tData, tn } from './i18n.tsx';
 import { moment, useWhere } from './feedback.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { REFUND_FEE_ON_CLIENT_CANCEL, cancelPolicy, cancelTermsText, type Booking, type BookingStatus } from '@tt/contract/core';
+import { REFUND_FEE_ON_CLIENT_CANCEL, TALENT_LATE_CANCEL_DAYS, cancelPolicy, cancelTermsText, type Booking, type BookingStatus } from '@tt/contract/core';
 import { act, get, say, type Msg } from './api.ts';
 import { go, href, useRoute, useSession } from './app.tsx';
 import { PriceLines } from './book.tsx';
@@ -132,6 +132,9 @@ export function BookingDetail({ id }: { id: string }) {
             <li>{venue ?? b.address ?? (L ? t('Where: agree in the messages') : t('Place to be shared'))}</li>
           </ul>
           <Steps status={b.status} lessons={!!L && L.total > 1} />
+          {prov && b.lateCancelFee && <p class="note sm">{b.lateCancelFee.waived
+            ? t('The team waived the {fee} late-cancel fee.', { fee: money(b.lateCancelFee.cents, { exact: true }) })
+            : t('Cancelled within {days} days of the date: a {fee} fee comes out of your next payout.', { days: TALENT_LATE_CANCEL_DAYS, fee: money(b.lateCancelFee.cents, { exact: true }) })}</p>}
           {b.instant && b.status === 'accepted' && b.payBy && <p class="note sm">{prov
             ? t("Booked with instant book. If they don't pay by {time}, the day is free again.", { time: holdTime(b.payBy) })
             : t('Booked with instant book. Pay by {time} to keep the day.', { time: holdTime(b.payBy) })}</p>}
@@ -185,6 +188,7 @@ export function BookingDetail({ id }: { id: string }) {
                   : <p class="sm">{withPart(prov ? t('The client gets {amount} back.') : t('You get {amount} back.'), 'amount', <b>{money(cancelling.refundCents, { exact: true })}</b>)}{cancelling.talentKeepsCents > 0 ? ` ${prov
                       ? t("You keep {amount} because it's within {days} days of the date.", { amount: money(cancelling.talentKeepsCents, { exact: true }), days: b.cancelTerms?.fullRefundDays ?? 7 })
                       : t("{name} keeps {amount} because it's within {days} days of the date.", { name: b.providerName, amount: money(cancelling.talentKeepsCents, { exact: true }), days: b.cancelTerms?.fullRefundDays ?? 7 })}` : ''}{!prov && !REFUND_FEE_ON_CLIENT_CANCEL && b.price && b.price.platformFeeCents > 0 && cancelling.refundCents < b.price.totalCents ? ` ${t('The service fee is not refunded.')}` : ''}</p>}
+              {prov && !!cancelling.lateFeeCents && <p class="problem sm">{t("It's within {days} days of the date, so a {fee} fee comes out of your next payout. If something serious happened, write to the team: they can waive it.", { days: TALENT_LATE_CANCEL_DAYS, fee: money(cancelling.lateFeeCents, { exact: true }) })}</p>}
               {prov && !b.classId && <p class="muted sm">{t('A pro cancelling a paid booking is counted on their profile for a year.')}</p>}
               <div class="row"><button class="btn" disabled={busy} onClick={async () => { await step('cancel'); setCancelling(null); moment('cancelled', t('Cancelling a booking')); }}>{t('Cancel booking')}</button><button class="btn ghost" onClick={() => setCancelling(null)}>{t('Keep it')}</button></div>
             </div>

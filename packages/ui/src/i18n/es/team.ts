@@ -315,4 +315,10 @@ export const TEAM: Record<string, string> = {
   'no answer': 'sin respuesta',
   'Saw the message: “{text}”': 'Vio el mensaje: “{text}”',
   'Page error: {text}': 'Error de la página: {text}',
+  'Late-cancel fees': 'Cargos por cancelar tarde',
+  'Owed by talent': 'Lo que deben los talentos',
+  'Talent who cancelled a paid gig within {days} days of the date owe {fee}, taken from their next payout. Waive it if something serious happened.': 'Los talentos que cancelaron un trabajo pagado a {days} días o menos de la fecha deben {fee}, que se descuenta de su próximo pago. Perdónalo si pasó algo grave.',
+  'the booking for {date}': 'la reserva del {date}',
+  'Waive': 'Perdonar',
+  'No one owes a fee.': 'Nadie debe un cargo.',
 };

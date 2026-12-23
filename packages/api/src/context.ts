@@ -297,7 +297,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
     refundedCents: p.refunded.talentCents + p.refunded.revenueCents + p.refunded.tripCents,
     card: p.card, failure: p.failure, createdAt: p.createdAt, livemode: p.livemode,
   });
-  const payoutView = (po: PayoutRec): PayoutView => ({ id: po.id, bookingId: po.bookingId, amountCents: po.amountCents, label: po.label, status: po.status, releaseAt: po.releaseAt, paidAt: po.paidAt, holdReason: po.holdReason, reversedCents: po.reversedCents });
+  const payoutView = (po: PayoutRec): PayoutView => ({ id: po.id, bookingId: po.bookingId, amountCents: po.amountCents, label: po.label, status: po.status, releaseAt: po.releaseAt, paidAt: po.paidAt, holdReason: po.holdReason, reversedCents: po.reversedCents, ...(po.deductedCents ? { deductedCents: po.deductedCents } : {}) });
   const bookingMoney = (b: BookingRec, role: 'requester' | 'provider'): BookingMoney | null => {
     const p = money.paymentFor('booking', b.id); const po = money.payoutFor(b.id);
     if (!p && !po) return null;

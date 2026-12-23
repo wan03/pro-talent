@@ -29,7 +29,9 @@ you were paid, we may take it from your future payouts.
 ## Cancelling
 
 Choose your cancellation terms in your settings. If you cancel a paid booking, the client gets everything back, and
-your cancellations are shown on your profile. Repeated late cancellations can lead to your profile being paused.
+your cancellations are shown on your profile. If you cancel within {{LATE_CANCEL_DAYS}} days of the date, a {{LATE_CANCEL_FEE}} fee comes
+out of your next payout; write to us if something serious happened and we can waive it. Repeated late cancellations
+can lead to your profile being paused.
 
 ## Your ratings
 

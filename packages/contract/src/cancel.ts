@@ -23,6 +23,10 @@ export const CANCEL_POLICIES: Record<CancelPolicyCode, CancelPolicy> = {
 export const RELEASE_HOURS = 72;
 /** A request to cancel on other terms: the other side has this long to answer; no answer counts as yes. */
 export const CANCEL_ANSWER_HOURS = 48;
+/** A talent who cancels a paid gig this close to the date (days) owes a flat fee (J, 2026-12-23: P2), taken from their
+ * next payouts; the team can waive it. The client gets everything back either way. */
+export const TALENT_LATE_CANCEL_DAYS = 7;
+export const TALENT_LATE_CANCEL_FEE_CENTS = 2500;
 /** Pro cancellations of paid gigs in this many days are shown on their profile. */
 export const PRO_CANCEL_WINDOW_DAYS = 365;
 /** Which version of the cancellation page a client agreed to (bump when its terms change). */

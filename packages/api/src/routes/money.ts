@@ -112,8 +112,28 @@ export function register(app: App, ctx: Ctx) {
       payouts: money.store.recentPayouts(100).map((po) => { const pr = s.profiles.get(po.profileId); return { ...payoutView(po), talentName: pr?.name ?? '', handle: pr?.handle ?? '' }; }),
       disputes: money.store.recentDisputes(100).map((d) => { const p = money.store.payment(d.paymentId)!; return { id: d.id, reason: d.reason, amountCents: d.amountCents, status: d.status, openedAt: d.openedAt, bookingId: p.purpose === 'booking' ? p.refId : null, payerName: name(p.payerId) }; }),
       entries: money.ledger.recent(60).map((e) => ({ id: e.id, at: e.at, memo: e.memo, lines: e.lines })),
+      // Only talent who owe something now: their late cancellations not waived.
+      lateFees: Object.entries(money.ledger.balances('receivable:talent:')).filter(([, v]) => v > 0).flatMap(([acct, owed]) => {
+        const pid = acct.slice('receivable:talent:'.length); const pr = s.profiles.get(pid);
+        return s.bookings.where('provider_profile_id', pid).filter((b) => b.lateCancelFee && !b.lateCancelFee.waived).map((b) => ({
+          bookingId: b.id, talentName: pr?.name ?? '', handle: pr?.handle ?? '', eventDate: b.eventDate, cents: b.lateCancelFee!.cents, owedNowCents: owed, at: b.lateCancelFee!.at,
+        }));
+      }).sort((x, y) => y.at.localeCompare(x.at)),
     };
   };
+  /** The team waives a late-cancel fee: what is still owed of it is forgiven, and the talent is told. */
+  app.post('/api/admin/money/late-fees/:bookingId/waive', async (c) => {
+    const a = needAdmin(c); if (a instanceof Response) return a;
+    const b = s.bookings.get(c.req.param('bookingId'));
+    if (!b?.lateCancelFee || b.lateCancelFee.waived) return c.json({ error: 'not_found' }, 404);
+    const rec = money.paymentFor('booking', b.id); if (!rec) return c.json({ error: 'not_found' }, 404);
+    const n = money.waiveLateCancel(b.providerProfileId, rec.id, b.lateCancelFee.cents);
+    if (!n) return c.json({ error: 'already_taken', message: tr(reqLang(c), 'This fee was already taken from a payout. To give it back, pay it to them another way.') }, 409);
+    b.lateCancelFee.waived = true;
+    const pr = s.profiles.get(b.providerProfileId)!;
+    notify(pr.ownerAccountId, null, 'booking', (l) => tr(l, 'The team waived the {fee} late-cancel fee.', { fee: dollars(n) }), `/bookings/${b.id}`);
+    return c.json(await adminMoney());
+  });
   app.get('/api/admin/money', async (c) => {
     const a = needAdmin(c); if (a instanceof Response) return a;
     return c.json(await adminMoney());

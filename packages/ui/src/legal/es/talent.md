@@ -31,7 +31,9 @@ reembolso o un contracargo, podemos descontarlo de tus pagos futuros.
 ## Cancelaciones
 
 Elige tus términos de cancelación en tu configuración. Si cancelas una reserva pagada, al cliente se le devuelve todo
-y tus cancelaciones se muestran en tu perfil. Las cancelaciones tardías repetidas pueden hacer que tu perfil se pause.
+y tus cancelaciones se muestran en tu perfil. Si cancelas a {{LATE_CANCEL_DAYS}} días o menos de la fecha, se descuenta un cargo de
+{{LATE_CANCEL_FEE}} de tu próximo pago; escríbenos si pasó algo grave y podemos perdonarlo. Las cancelaciones tardías
+repetidas pueden hacer que tu perfil se pause.
 
 ## Tus calificaciones
 
