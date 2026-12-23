@@ -78,8 +78,9 @@ write in.
    npx wrangler deployments list --env production    # the last 10, newest first: version ids, each tagged with its commit
    npx wrangler rollback <version-id> --env production --message "why"   # the version before the bad one
    ```
-   Or in the dashboard: Workers & Pages → the Worker → Deployments → ⋯ → Rollback. It takes effect at once,
-   everywhere. If only the site broke, roll back `tampa-talent-pro-prod`; if loading or saving broke, the API.
+   Or in the dashboard: Workers & Pages → the Worker → Deployments → ⋯ → Rollback. It reaches every request within
+   about half a minute; until then some requests still get the newer version, so check twice before deciding it
+   didn't help. If only the site broke, roll back `tampa-talent-pro-prod`; if loading or saving broke, the API.
 2. **Data isn't rolled back, and that's safe here.** Cloudflare rolls back the code, never the database. The older
    code then runs on tables the newer one may have added to. That works because every migration only adds tables,
    indexes and columns a row can leave out. The code ignores migrations it doesn't know, and two tests in
@@ -91,8 +92,9 @@ write in.
 5. **Then:** find the cause, fix it, test on staging (`npm test`, `npm run check:prod`, `npm run check:a11y`), and
    deploy the fix. A rollback is undone by the next deploy, so that next deploy must carry the fix.
 
-*Tried:* here. The rollback-safety tests run in `npm test`; the commands are as the installed Wrangler documents
-them. *On staging:* not yet (waits on the staging Workers).
+*Tried on staging (2026-12-23):* the API rolled back one version and forward again with `wrangler rollback`; each
+took 10 to 30 seconds to reach every request, checked by a field only the newer version returns. The rollback-safety
+tests run in `npm test`.
 
 ## Putting the database back
 
@@ -109,9 +111,9 @@ payments, reviews. Only with the repository owner.
 4. **Tell people** whose bookings or messages were lost (the support address, OPS-4).
 5. **Changed your mind?** Restore again with the undo code. It goes back to just before the restore.
 
-*Tried:* here, only up to the point where Cloudflare's local emulator refuses: points are marked before migrating,
-the RESTORE confirmation and the plain error. The restore itself only runs on Cloudflare. *On staging:* not yet;
-proving a real restore is the first staging task.
+*Tried on staging (2026-12-23):* a setting changed, then a restore to a time a few seconds before it: the change was
+gone within 5 seconds, sessions kept working. Then the undo code: the change was back. Tester feedback lives in its
+own database and isn't touched by a restore. Locally, Cloudflare's emulator refuses restores with the plain error.
 
 ## Stripe webhooks failing
 
