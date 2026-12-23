@@ -1,5 +1,6 @@
 // The team reads tester notes: where they were, what they did just before, the picture, the voice note.
-import { LOCALE } from './i18n.tsx';
+// i18n: done
+import { LOCALE, t, tData } from './i18n.tsx';
 import { useState } from 'preact/hooks';
 import { FEEDBACK_KINDS, FEEDBACK_STATUSES, type FeedbackNote, type FeedbackStatus } from '@tt/contract/core';
 import { act, get, say } from './api.ts';
@@ -29,21 +30,21 @@ export function FeedbackScreen() {
     <>
       <TeamTabs on="feedback" />
       <div class="row wrap" style={{ justifyContent: 'space-between' }}>
-        <h1>Tester feedback <span class="muted">· {all.length}{fresh ? `, ${fresh} new` : ''}</span></h1>
-        <a class="btn ghost sm" href="/api/admin/feedback?format=md" target="_blank" rel="noopener">All as text (for a build session)</a>
+        <h1>{t('Tester feedback')} <span class="muted">· {all.length}{fresh ? `, ${t('{n} new', { n: fresh })}` : ''}</span></h1>
+        <a class="btn ghost sm" href="/api/admin/feedback?format=md" target="_blank" rel="noopener">{t('All as text (for a build session)')}</a>
       </div>
       <div class="row wrap">
-        <label class="field" style={{ flex: '0 1 200px' }}><span>Status</span>
+        <label class="field" style={{ flex: '0 1 200px' }}><span>{t('Status')}</span>
           <select class="input" value={status} onChange={(e) => setStatus((e.target as HTMLSelectElement).value as typeof status)}>
-            <option value="open">Still open</option><option value="all">All</option>
-            {(Object.keys(FEEDBACK_STATUSES) as FeedbackStatus[]).map((k) => <option value={k}>{FEEDBACK_STATUSES[k]}</option>)}
+            <option value="open">{t('Still open')}</option><option value="all">{t('All')}</option>
+            {(Object.keys(FEEDBACK_STATUSES) as FeedbackStatus[]).map((k) => <option value={k}>{tData(FEEDBACK_STATUSES[k])}</option>)}
           </select></label>
-        <label class="field" style={{ flex: '0 1 200px' }}><span>Screen</span>
+        <label class="field" style={{ flex: '0 1 200px' }}><span>{t('Screen')}</span>
           <select class="input" value={screen} onChange={(e) => setScreen((e.target as HTMLSelectElement).value)}>
-            <option value="">All screens</option>{screens.map((x) => <option value={x}>{x}</option>)}
+            <option value="">{t('All screens')}</option>{screens.map((x) => <option value={x}>{x}</option>)}
           </select></label>
       </div>
-      {!list.length && <Empty title="Nothing here">Notes from testers show up here as soon as they send them.</Empty>}
+      {!list.length && <Empty title={t('Nothing here')}>{t('Notes from testers show up here as soon as they send them.')}</Empty>}
       <div class="fb-list">
         {list.map((n) => <NoteCard n={n} open={openId === n.id} onToggle={() => setOpenId(openId === n.id ? null : n.id)} onSaved={(x) => setEdits({ ...edits, [x.id]: x })} />)}
       </div>
@@ -55,34 +56,35 @@ function NoteCard({ n, open, onToggle, onSaved }: { n: FeedbackNote; open: boole
   const [note, setNote] = useState(n.teamNote);
   const [err, setErr] = useState('');
   const save = async (patch: { status?: FeedbackStatus; teamNote?: string }) => { setErr(''); try { onSaved(await act.feedbackUpdate(n.id, patch)); } catch (e) { setErr(say(e)); } };
-  const who = n.viewingAs ? `${n.viewingAs.name.replace(/^Demo:\s*/, '')}${n.viewingAs.isAdmin ? ' (team)' : n.viewingAs.profiles.length ? ' (talent)' : ''}` : 'signed out';
+  const name = n.viewingAs?.name.replace(/^Demo:\s*/, '') ?? '';
+  const who = n.viewingAs ? (n.viewingAs.isAdmin ? t('{name} (team)', { name }) : n.viewingAs.profiles.length ? t('{name} (talent)', { name }) : name) : t('signed out');
   return (
     <article class={`card fb-note ${n.status === 'new' ? 'fresh' : ''}`}>
       <button class="fb-note-head" onClick={onToggle} aria-expanded={open}>
         <span class="fb-note-face" aria-hidden="true">{n.face ? FACE[n.face] : n.hasVoice ? '🎙' : '💬'}</span>
         <span class="fb-note-main">
-          <span class="fb-note-text">{n.text || (n.hasVoice ? `Voice note, ${n.voiceSeconds ?? '?'} s` : n.moment ? `After “${n.moment}”` : '(no text)')}</span>
-          <span class="muted sm">{n.testerName || 'Someone'} · as {who} · {n.where.label} · {when(n.at)}</span>
+          <span class="fb-note-text">{n.text || (n.hasVoice ? t('Voice note, {s} s', { s: n.voiceSeconds ?? '?' }) : n.moment ? t('After “{moment}”', { moment: n.moment }) : t('(no text)'))}</span>
+          <span class="muted sm">{n.testerName || t('Someone')} · {t('as {who}', { who })} · {n.where.label} · {when(n.at)}</span>
         </span>
-        <span class="fb-note-tags">{n.kind && <Badge>{FEEDBACK_KINDS[n.kind]}</Badge>}<Badge tone={n.status === 'new' ? 'accent' : undefined}>{FEEDBACK_STATUSES[n.status]}</Badge></span>
+        <span class="fb-note-tags">{n.kind && <Badge>{tData(FEEDBACK_KINDS[n.kind])}</Badge>}<Badge tone={n.status === 'new' ? 'accent' : undefined}>{tData(FEEDBACK_STATUSES[n.status])}</Badge></span>
       </button>
       {open && <div class="fb-note-body">
-        {n.moment && <p><b>Asked after:</b> {n.moment}</p>}
-        <p><b>Where:</b> {n.where.label} · <a href={href(n.where.route.split('?')[0]!, Object.fromEntries(new URLSearchParams(n.where.route.split('?')[1] ?? '')))}>open this screen</a> <span class="muted sm">(may be gone after a demo reset)</span></p>
-        {!!Object.keys(n.where.state).length && <p class="sm"><b>On screen:</b> {Object.entries(n.where.state).map(([k, v]) => `${k}: ${v}`).join(' · ')}</p>}
-        <p class="sm"><b>Device:</b> {n.device.width}×{n.device.height} {n.device.touch ? 'touch' : 'mouse'}, {n.device.theme} mode, near {n.near ?? 'their own location'} · on this screen {ago(n.onScreenMs)}, visit {ago(n.visitMs)} · build {n.build}{n.testClockMs ? ` · test clock +${ago(n.testClockMs)}` : ''}</p>
-        {n.pointed && <p class="sm"><b>Pointed at:</b> “{n.pointed.text}” <code>{n.pointed.selector}</code></p>}
-        {n.hasScreenshot && <a href={`/api/admin/feedback/${n.id}/screenshot`} target="_blank" rel="noopener"><img class="fb-note-shot" src={`/api/admin/feedback/${n.id}/screenshot`} alt="What the tester saw" loading="lazy" /></a>}
+        {n.moment && <p><b>{t('Asked after:')}</b> {n.moment}</p>}
+        <p><b>{t('Where:')}</b> {n.where.label} · <a href={href(n.where.route.split('?')[0]!, Object.fromEntries(new URLSearchParams(n.where.route.split('?')[1] ?? '')))}>{t('open this screen')}</a> <span class="muted sm">{t('(may be gone after a demo reset)')}</span></p>
+        {!!Object.keys(n.where.state).length && <p class="sm"><b>{t('On screen:')}</b> {Object.entries(n.where.state).map(([k, v]) => `${k}: ${v}`).join(' · ')}</p>}
+        <p class="sm"><b>{t('Device:')}</b> {n.device.width}×{n.device.height} {n.device.touch ? t('touch') : t('mouse')}, {n.device.theme === 'dark' ? t('dark mode') : t('light mode')}, {t('near {place}', { place: n.near ?? t('their own location') })} · {t('on this screen {time}, visit {visit}', { time: ago(n.onScreenMs), visit: ago(n.visitMs) })} · {t('build {build}', { build: n.build })}{n.testClockMs ? ` · ${t('test clock +{time}', { time: ago(n.testClockMs) })}` : ''}</p>
+        {n.pointed && <p class="sm"><b>{t('Pointed at:')}</b> “{n.pointed.text}” <code>{n.pointed.selector}</code></p>}
+        {n.hasScreenshot && <a href={`/api/admin/feedback/${n.id}/screenshot`} target="_blank" rel="noopener"><img class="fb-note-shot" src={`/api/admin/feedback/${n.id}/screenshot`} alt={t('What the tester saw')} loading="lazy" /></a>}
         {n.hasVoice && <audio controls preload="none" src={`/api/admin/feedback/${n.id}/voice`} />}
-        <h3>What they did before</h3>
+        <h3>{t('What they did before')}</h3>
         <ol class="fb-trail">
-          {merge(n).map((x) => <li class={x.bad ? 'bad' : ''}><span class="muted sm">{ago(x.at)} before</span> {x.text}</li>)}
+          {merge(n).map((x) => <li class={x.bad ? 'bad' : ''}><span class="muted sm">{t('{time} before', { time: ago(x.at) })}</span> {x.text}</li>)}
         </ol>
-        {!!Object.keys(n.snapshot).length && <details><summary>What the server had then</summary><pre class="fb-pre">{JSON.stringify(n.snapshot, null, 2)}</pre></details>}
+        {!!Object.keys(n.snapshot).length && <details><summary>{t('What the server had then')}</summary><pre class="fb-pre">{JSON.stringify(n.snapshot, null, 2)}</pre></details>}
         <div class="row wrap">
-          {(Object.keys(FEEDBACK_STATUSES) as FeedbackStatus[]).map((k) => <button class={`chip ${n.status === k ? 'on' : ''}`} aria-pressed={n.status === k} onClick={() => save({ status: k })}>{FEEDBACK_STATUSES[k]}</button>)}
+          {(Object.keys(FEEDBACK_STATUSES) as FeedbackStatus[]).map((k) => <button class={`chip ${n.status === k ? 'on' : ''}`} aria-pressed={n.status === k} onClick={() => save({ status: k })}>{tData(FEEDBACK_STATUSES[k])}</button>)}
         </div>
-        <label class="field"><span>Team note</span><textarea class="input" rows={2} value={note} onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)} onBlur={() => note !== n.teamNote && save({ teamNote: note })} /></label>
+        <label class="field"><span>{t('Team note')}</span><textarea class="input" rows={2} value={note} onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)} onBlur={() => note !== n.teamNote && save({ teamNote: note })} /></label>
         {err && <p class="problem">{err}</p>}
       </div>}
     </article>
@@ -92,9 +94,9 @@ function NoteCard({ n, open, onToggle, onSaved }: { n: FeedbackNote; open: boole
 /** Steps, calls and errors on one timeline, oldest first. */
 function merge(n: FeedbackNote) {
   const rows = [
-    ...n.trail.steps.map((x) => ({ at: x.at, text: `${({ page: 'Opened', press: 'Pressed', choose: 'Chose', send: 'Sent', persona: 'Became', moment: 'Did' } as const)[x.kind]} ${x.text}`, bad: false })),
-    ...n.trail.calls.filter((x) => x.status >= 400 || x.status === 0).map((x) => ({ at: x.at, text: `Server said ${x.status || 'no answer'} ${x.code ?? ''} to ${x.method} ${x.path}`, bad: true })),
-    ...n.trail.errors.map((x) => ({ at: x.at, text: x.kind === 'shown' ? `Saw the message: “${x.text}”` : `Page error: ${x.text}`, bad: true })),
+    ...n.trail.steps.map((x) => ({ at: x.at, text: `${({ page: t('Opened'), press: t('Pressed'), choose: t('Chose'), send: t('Sent'), persona: t('Became'), moment: t('Did') } as const)[x.kind]} ${x.text}`, bad: false })),
+    ...n.trail.calls.filter((x) => x.status >= 400 || x.status === 0).map((x) => ({ at: x.at, text: t('Server said {status} {code} to {method} {path}', { status: x.status || t('no answer'), code: x.code ?? '', method: x.method, path: x.path }), bad: true })),
+    ...n.trail.errors.map((x) => ({ at: x.at, text: x.kind === 'shown' ? t('Saw the message: “{text}”', { text: x.text }) : t('Page error: {text}', { text: x.text }), bad: true })),
   ];
   return rows.sort((a, b) => b.at - a.at);
 }
