@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { ES } from '../src/i18n/es/index.ts';
 import { pickLang, tIn } from '../src/i18n.tsx';
@@ -23,27 +24,66 @@ function keysIn(text: string): string[] {
  */
 const isDone = (text: string) => /^\/\/ i18n: done\b/m.test(text);
 
-/** Text a person reads that isn't wrapped: JSX text, and the attributes screen readers and tooltips read. */
-function bareEnglish(text: string): string[] {
+/**
+ * Text a person reads that isn't wrapped, found by parsing (so code like `useState<X>(null)` or `=> x` can't pass for
+ * text): JSX text; the aria-label, title, placeholder and alt attributes; and sentences in quotes (a capital, then
+ * more words) not handed to t()/tn()/tIn()/tData(). A line that must stay English (a key compared against data, a
+ * brand) ends with `// i18n-ok`. Comments never count.
+ */
+export function bareEnglish(text: string): string[] {
   const out: string[] = [];
-  const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  for (const m of code.matchAll(/>([^<>{}]*[A-Za-z]{2}[^<>{}]*)</g)) { const s = m[1]!.trim(); if (s && !/^[\s&;#\w]*;$/.test(s)) out.push(s); }
-  for (const m of code.matchAll(/\b(aria-label|title|placeholder|alt)="([^"]*[A-Za-z]{2}[^"]*)"/g)) out.push(`${m[1]}="${m[2]}"`);
-  // Sentences in quotes (a capital, then at least one more word) that aren't handed to t()/tn()/tIn(). A line that
-  // must stay English (a log line, a key compared against data) ends with `// i18n-ok`.
-  for (const line of text.split('\n')) {
-    if (/\/\/ i18n-ok\b|^\s*(import|export \* from|\/\/|\*)|console\./.test(line)) continue;
-    for (const m of line.matchAll(/(['"`])([A-Z][a-z']*[,.:!?]? [^'"`\n]*?)\1/g)) {
-      if (m[1] === '`' && m[2]!.includes('${')) { out.push(m[2]!); continue; }
-      const before = line.slice(0, m.index);
-      if (/\bt(?:In)?\(\s*(?:[a-z]+,\s*)?$|\btn\([^()]*$|\btData\($/.test(before)) continue;
-      out.push(m[2]!);
+  const sf = ts.createSourceFile('x.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const lines = text.split('\n');
+  const okLine = (n: ts.Node) => /\/\/ i18n-ok\b/.test(lines[sf.getLineAndCharacterOfPosition(n.getStart(sf)).line] ?? '');
+  const sentence = (s: string) => /^[A-Z][a-z]*(?:'[a-z]+)?[,.:!?]? \S/.test(s);
+  const callee = (n: ts.Node) => (ts.isCallExpression(n) ? n.expression.getText(sf) : '');
+  const wrapped = (n: ts.Node) => /^(t|tn|tIn|tData)$/.test(callee(n.parent));
+  const inConsoleOrImport = (n: ts.Node): boolean => {
+    for (let p: ts.Node | undefined = n.parent; p; p = p.parent) {
+      if (ts.isImportDeclaration(p) || ts.isExportDeclaration(p)) return true;
+      if (/^console\./.test(callee(p))) return true;
     }
-  }
+    return false;
+  };
+  const walk = (n: ts.Node): void => {
+    if (ts.isJsxText(n)) { const s = n.text.trim(); if (/[A-Za-z]{2}/.test(s) && !okLine(n)) out.push(s); }
+    else if (ts.isJsxAttribute(n)) {
+      const name = n.name.getText(sf);
+      if (/^(aria-label|title|placeholder|alt)$/.test(name) && n.initializer && ts.isStringLiteral(n.initializer) && /[A-Za-z]{2}/.test(n.initializer.text) && !okLine(n)) out.push(`${name}="${n.initializer.text}"`);
+      if (n.initializer && ts.isStringLiteral(n.initializer)) return; // other attributes (class, href) aren't text
+    } else if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && sentence(n.text)) {
+      if (!wrapped(n) && !okLine(n) && !inConsoleOrImport(n)) out.push(n.text);
+    } else if (ts.isTemplateExpression(n) && sentence(n.head.text)) {
+      if (!okLine(n) && !inConsoleOrImport(n)) out.push(n.getText(sf).slice(1, -1));
+      return;
+    }
+    ts.forEachChild(n, walk);
+  };
+  walk(sf);
   return out;
 }
 
 describe('languages', () => {
+  it('reads JSX text and quoted sentences, not TypeScript or comments', () => {
+    const code = [
+      'const x = useLoad(() => (biz ? get.shortlists() : Promise.resolve(null)), [biz]);',
+      'const [data, setData] = useState<Row[] | null>(null); type P = { booked?: Set<string> };',
+      'if (a > b && c < d) go();',
+      '/** "Spanish (Español)", or just the name */',
+      '// "A comment" stays a comment',
+      "<p>{t('Use \"Switch person\" at the top')}</p>",
+      "if (e.key === 'Escape' && !open) close();",
+      'const icons = { auto: <svg />,\n  light: <svg />, dark: <b /> };',
+      '{busy ? <Spin /> : !r.data ? null : <List />}',
+      "<i>{tn(names.length, '({n}) Name here', '({n}) Names here')}</i>",
+      "const k = row.kind === 'Speaks Spanish'; // i18n-ok",
+      'const ok = <p class="x">{t(\'Fine\')}</p>;',
+    ].join('\n');
+    expect(bareEnglish(code)).toEqual([]);
+    const bad = ['<p class="x">Book now</p>', "<b>{mine ? 'Waiting for an answer' : t('Answer')}</b>", '<img alt="A photo" />'].join('\n');
+    expect(bareEnglish(bad).sort()).toEqual(['Book now', 'Waiting for an answer', 'alt="A photo"']);
+  });
+
   it('finds the texts handed to t(), tIn() and tn()', () => {
     const src = `t('Plain') t("Can't stop") tIn(lang, 'Other {x}') tn(n, '{n} booking', "{n} bookings") t(\`skip \${x}\`)`;
     expect(keysIn(src)).toEqual(['Plain', "Can't stop", 'Other {x}', '{n} booking', '{n} bookings']);
