@@ -273,4 +273,7 @@ export const EDITING: Record<string, string> = {
   'e.g. Extra hour': 'p. ej., Hora extra',
   'Can take more than one': 'Se puede pedir más de uno',
   '+ Add an add-on': '+ Agregar un extra',
+  'Saved, ending in {last4}. When you send this, the team calls or texts it to confirm it is yours. Only the team sees it.': 'Guardado, termina en {last4}. Cuando lo envíes, el equipo te llama o te escribe para confirmar que es tuyo. Solo el equipo lo ve.',
+  'Change it': 'Cambiarlo',
+  'ID checks aren\'t on yet. We\'ll let you know when they start.': 'La verificación de identidad aún no está activa. Te avisaremos cuando empiece.',
 };

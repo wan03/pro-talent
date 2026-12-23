@@ -480,8 +480,16 @@ export interface Verification {
   /** Last 4 digits only; the number itself never leaves the server. */
   phoneLast4: string | null; sunbizNumber: string | null;
   note: string | null; submittedAt: string | null;
+  /** How the phone is confirmed: a texted code, or (until an SMS service is connected) the team calls the number. */
+  phoneCheck: 'code' | 'team';
+  /** The ID and selfie check: simulated in the demo, off on the live site until Stripe Identity is connected. */
+  idCheck: 'demo' | 'off';
 }
-export interface VerificationQueueItem extends Verification { profile: { handle: string; name: string; kind: ProfileKind; headline: string } }
+export interface VerificationQueueItem extends Verification {
+  profile: { handle: string; name: string; kind: ProfileKind; headline: string };
+  /** The whole number, for the team to call. Only the team's queue has it. */
+  phone: string | null;
+}
 
 // ---------- payments ----------
 // The site takes the money, holds it until the job is done, then pays the talent. All of it runs on the fake

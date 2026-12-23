@@ -218,8 +218,6 @@ export const ES: Record<string, string> = {
   'Something since deleted': 'Algo que ya se borró',
   'That reason is not one for this.': 'Ese motivo no aplica aquí.',
   "You can't block yourself.": 'No puedes bloquearte a ti mismo.',
-  "Phone checks by text aren't on yet. The team can confirm your phone when they review you.":
-    'La verificación del teléfono por mensaje de texto aún no está activa. El equipo puede confirmar tu teléfono cuando te revise.',
   '{name} is verified. The badge now shows on your profile and in search.': '{name} está verificado. La insignia ya aparece en tu perfil y en la búsqueda.',
   "{name} couldn't be verified yet: {note}. You can fix it and send it again.": 'No se pudo verificar {name} todavía: {note}. Puedes corregirlo y enviarlo de nuevo.',
   "{name} couldn't be verified yet. You can fix it and send it again.": 'No se pudo verificar {name} todavía. Puedes corregirlo y enviarlo de nuevo.',
@@ -293,4 +291,7 @@ export const ES: Record<string, string> = {
   'This fee was already taken from a payout. To give it back, pay it to them another way.': 'Este cargo ya se descontó de un pago. Para devolverlo, págaselo de otra forma.',
   'The team waived the {fee} late-cancel fee.': 'El equipo perdonó el cargo de {fee} por cancelar tarde.',
   'A fee is a positive amount.': 'Un cargo es una cantidad positiva.',
+  'The team confirms your phone when they review your request.': 'El equipo confirma tu teléfono cuando revisa tu solicitud.',
+  'ID checks aren\'t on yet. We\'ll let you know when they start.': 'La verificación de identidad aún no está activa. Te avisaremos cuando empiece.',
+  'Confirm their phone first: call or text the number and check they answer.': 'Primero confirma su teléfono: llama o escribe al número y comprueba que contesten.',
 };

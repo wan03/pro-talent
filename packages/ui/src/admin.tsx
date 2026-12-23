@@ -8,6 +8,9 @@ import { act, get, say } from './api.ts';
 import { href, useSession } from './app.tsx';
 import { Badge, Empty, Loading, Problem, date, money, useLoad } from './parts.tsx';
 import { PAYOUT_STATUS } from './pay.tsx';
+import type { ComponentChildren } from 'preact';
+
+const withSlot = (text: string, slot: string, node: ComponentChildren) => { const [a, b] = text.split(`{${slot}}`); return <>{a}{node}{b}</>; };
 
 export const FRONTEND_NAMES: Record<Frontend, string> = { pro: 'TampaTalent Pro', artist: 'Tampa Made', nightlife: 'Bay After Dark', local: 'Heard in Tampa', linked: 'Tampa & Beyond' }; // i18n-ok: brand names
 const PORTS: Record<Frontend, number> = { pro: 5174, artist: 5175, nightlife: 5176, local: 5177, linked: 5178 };
@@ -241,7 +244,7 @@ export function VerifyQueueScreen() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
   if (!s.me.account?.isAdmin) return <NotTeam />;
-  const decide = async (h: string, action: 'approve' | 'reject') => { setErr(''); try { await act.decideVerification(h, action, notes[h]); q.reload(); } catch (x) { setErr(say(x)); } };
+  const decide = async (h: string, action: 'approve' | 'reject' | 'phone') => { setErr(''); try { await act.decideVerification(h, action, notes[h]); q.reload(); } catch (x) { setErr(say(x)); } };
   return (
     <div>
       <TeamTabs on="verify" />
@@ -255,8 +258,12 @@ export function VerifyQueueScreen() {
           <div class="card report">
             <div><a href={`#/p/${x.profile.handle}`}><b>{x.profile.name}</b></a> <span class="muted sm">· {x.profile.headline}</span></div>
             <div class="muted sm">{x.phoneConfirmed ? t('Phone confirmed (…{last4})', { last4: x.phoneLast4 ?? '' }) : t('Phone not confirmed')} · {x.profile.kind === 'person' ? (x.idChecked ? t('ID and selfie passed') : t('no ID check')) : x.sunbizNumber ? t('Sunbiz {number}', { number: x.sunbizNumber }) : t('Sunbiz missing')}{x.submittedAt ? ` · ${t('sent {date}', { date: date(x.submittedAt) })}` : ''}</div>
+            {!x.phoneConfirmed && x.phone && <div class="row">
+              <span class="sm">{withSlot(t('Call or text {phone} and check they answer.'), 'phone', <a href={`tel:${x.phone.replace(/\D/g, '')}`}><b>{x.phone}</b></a>)}</span>
+              <button class="btn ghost sm" onClick={() => decide(x.profile.handle, 'phone')}>{t('They answered')}</button>
+            </div>}
             <div class="row">
-              <button class="btn" onClick={() => decide(x.profile.handle, 'approve')}>{t('Approve')}</button>
+              <button class="btn" disabled={!x.phoneConfirmed} onClick={() => decide(x.profile.handle, 'approve')}>{t('Approve')}</button>
               <input class="input sm" value={notes[x.profile.handle] ?? ''} onInput={(e) => setNotes({ ...notes, [x.profile.handle]: e.currentTarget.value })} placeholder={t('Why not (sent to them)')} aria-label={t('Reason')} />
               <button class="btn ghost" onClick={() => decide(x.profile.handle, 'reject')}>{t('Not yet')}</button>
             </div>

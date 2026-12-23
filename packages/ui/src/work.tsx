@@ -263,6 +263,7 @@ function MoneyState({ b, prov }: { b: Booking; prov: boolean }) {
         {po.status === 'scheduled' && po.releaseAt && (prov ? t('{amount} pays out {when}.', { amount: money(po.amountCents, { exact: true }), when: at(po.releaseAt) }) : t('{name} is paid {when} unless you report a problem.', { name: b.providerName, when: at(po.releaseAt) }))}
         {po.status === 'on_hold' && (po.holdReason === 'dispute' ? t('The card’s bank reversed the payment; the team is answering it.') : t('A problem was reported; the team is looking at it.'))}
         {po.status === 'paid' && po.paidAt && (prov ? t('Paid to you {when}.', { when: at(po.paidAt) }) : t('Paid to {name} {when}.', { name: b.providerName, when: at(po.paidAt) }))}
+        {prov && !!po.deductedCents && ` ${t('{amount} of it went to a late-cancel fee you owed.', { amount: money(po.deductedCents, { exact: true }) })}`}
       </div>}
       {prov && po && po.status !== 'paid' && po.status !== 'cancelled' && <a class="sm" href={href(`/edit/${b.providerHandle}`, { tab: 'payouts' })}>{t('Your payouts')}</a>}
     </div>

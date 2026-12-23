@@ -77,15 +77,33 @@ describe('production: no demo', () => {
     expect(found.results.map((x) => x.handle)).toContain('nia-shoots');
   });
 
-  it('phone checks say they are not on yet instead of showing a code anyone could work out', async () => {
-    const { call, signIn } = prod();
+  it('the team confirms phones by hand: no code anyone could work out, and no badge before they answer', async () => {
+    const { store, call, signIn } = prod();
     const cookie = await signIn('vee@example.com', 'Vee');
-    const made = await (await call('/api/me/profiles', { method: 'POST', cookie, body: JSON.stringify({ name: 'Vee Bartends', categorySlug: 'bartending', headline: 'Craft cocktails', areaSlug: 'ybor', fromCents: 20000 }) })).json() as { handle: string };
-    const r = await call(`/api/me/profiles/${made.handle}/verification/phone`, { method: 'POST', cookie, body: JSON.stringify({ phone: '8135550100' }) });
-    expect(r.status).toBe(503);
-    const out = await r.json() as { error: string; demoCode?: string };
-    expect(out.error).toBe('sms_not_connected');
+    const team = await signIn('team@example.com', 'Team');
+    const made = await (await call('/api/me/profiles', { method: 'POST', cookie, body: JSON.stringify({ name: 'Vee Bartends', categorySlug: 'bartending', headline: 'Craft cocktails', areaSlug: 'ybor', fromCents: 20000 }) })).json() as { handle: string; id: string };
+    const base = `/api/me/profiles/${made.handle}/verification`;
+    const r = await call(`${base}/phone`, { method: 'POST', cookie, body: JSON.stringify({ phone: '(813) 555-0100' }) });
+    expect(r.status).toBe(200);
+    const out = await r.json() as { phoneCheck: string; phoneConfirmed: boolean; phoneLast4: string; demoCode?: string };
+    expect(out).toMatchObject({ phoneCheck: 'team', phoneConfirmed: false, phoneLast4: '0100' });
     expect(out.demoCode).toBeUndefined();
+    expect((await call(`${base}/phone/confirm`, { method: 'POST', cookie, body: JSON.stringify({ code: '123456' }) })).status).toBe(409);
+    // No free pass on the ID check while Stripe Identity isn't connected.
+    const id = await call(`${base}/id`, { method: 'POST', cookie });
+    expect(id.status).toBe(503);
+    expect(((await (await call(base, { cookie })).json()) as { idChecked: boolean; idCheck: string })).toMatchObject({ idChecked: false, idCheck: 'off' });
+    expect((await call(`${base}/submit`, { method: 'POST', cookie })).status).toBe(409);
+    // Once the ID check passes (Stripe Identity, later), the request goes to the team with the number to call.
+    store.verifications.get(made.id)!.idChecked = true;
+    expect((await call(`${base}/submit`, { method: 'POST', cookie })).status).toBe(200);
+    const q = await (await call('/api/admin/verifications', { cookie: team })).json() as { profile: { handle: string }; phone: string }[];
+    expect(q.find((x) => x.profile.handle === made.handle)?.phone).toBe('(813) 555-0100');
+    const decide = (action: string) => call(`/api/admin/verifications/${made.handle}`, { method: 'POST', cookie: team, body: JSON.stringify({ action }) });
+    expect((await decide('approve')).status).toBe(409); // not before the phone is confirmed
+    expect((await call(`/api/admin/verifications/${made.handle}`, { method: 'POST', cookie, body: JSON.stringify({ action: 'phone' }) })).status).toBe(403);
+    expect(((await (await decide('phone')).json()) as { phoneConfirmed: boolean }).phoneConfirmed).toBe(true);
+    expect(((await (await decide('approve')).json()) as { status: string }).status).toBe('verified');
   });
 
   it('a production database starts empty of people and stays so after a restart', () => {

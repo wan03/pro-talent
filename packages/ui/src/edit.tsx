@@ -472,7 +472,9 @@ function Verify({ p }: { p: ProfileFull }) {
   if (v.error) return <Problem error={v.error} />;
   const d = v.data!;
   const person = p.kind === 'person';
-  const ready = d.phoneConfirmed && (person ? d.idChecked : !!d.sunbizNumber);
+  const byTeam = d.phoneCheck === 'team';
+  const phoneDone = d.phoneConfirmed || (byTeam && !!d.phoneLast4);
+  const ready = phoneDone && (person ? d.idChecked : !!d.sunbizNumber);
   const done = (ok: boolean) => <span class={`step-dot ${ok ? 'ok' : ''}`} aria-hidden>{ok ? '✓' : ''}</span>;
   return (
     <div class="card form verify">
@@ -481,9 +483,15 @@ function Verify({ p }: { p: ProfileFull }) {
       {d.status === 'pending' && <div class="note">{t('Sent {date}. The team usually answers within a day; you\'ll get a notification.', { date: d.submittedAt ? date(d.submittedAt) : '' })}</div>}
       {d.status === 'rejected' && <div class="note warn">{d.note ? t('Not verified yet: {note}. Fix it below and send it again.', { note: d.note }) : t('Not verified yet. Fix it below and send it again.')}</div>}
       {d.status !== 'verified' && d.status !== 'pending' && <>
-        <div class="step">{done(d.phoneConfirmed)}<div>
+        <div class="step">{done(phoneDone)}<div>
           <b>{t('1. Your phone')}</b>
-          {d.phoneConfirmed ? <p class="muted sm">{t('Confirmed, ending in {last4}. Only the team sees it.', { last4: d.phoneLast4 ?? '' })}</p> : <>
+          {d.phoneConfirmed ? <p class="muted sm">{t('Confirmed, ending in {last4}. Only the team sees it.', { last4: d.phoneLast4 ?? '' })}</p> : byTeam ? <>
+            {d.phoneLast4 && <p class="muted sm">{t('Saved, ending in {last4}. When you send this, the team calls or texts it to confirm it is yours. Only the team sees it.', { last4: d.phoneLast4 })}</p>}
+            <form class="row" onSubmit={(e) => { e.preventDefault(); run(() => act.verifyPhone(p.handle, phone)); }}>
+              <input class="input" type="tel" required value={phone} onInput={(e) => setPhone(e.currentTarget.value)} placeholder="(813) 555-0100" aria-label={t('Phone')} />
+              <button class="btn ghost" disabled={busy}>{d.phoneLast4 ? t('Change it') : t('Save')}</button>
+            </form>
+          </> : <>
             <form class="row" onSubmit={(e) => { e.preventDefault(); run(async () => setDemo((await act.verifyPhone(p.handle, phone)).demoCode)); }}>
               <input class="input" type="tel" required value={phone} onInput={(e) => setPhone(e.currentTarget.value)} placeholder="(813) 555-0100" aria-label={t('Phone')} />
               <button class="btn ghost" disabled={busy}>{t('Text me a code')}</button>
@@ -499,7 +507,9 @@ function Verify({ p }: { p: ProfileFull }) {
           ? <div class="step">{done(d.idChecked)}<div>
               <b>{t('2. Your ID and a selfie')}</b>
               <p class="muted sm">{t('A quick check by Stripe Identity: a photo of your driver\'s license or passport, then a selfie that has to match. We never see or keep the ID itself, only the result.')}</p>
-              {!d.idChecked && <button class="btn ghost" disabled={busy} onClick={() => run(() => act.verifyId(p.handle))}>{t('Start the ID check (simulated)')}</button>}
+              {!d.idChecked && (d.idCheck === 'off'
+                ? <p class="note sm">{t("ID checks aren't on yet. We'll let you know when they start.")}</p>
+                : <button class="btn ghost" disabled={busy} onClick={() => run(() => act.verifyId(p.handle))}>{t('Start the ID check (simulated)')}</button>)}
             </div></div>
           : <div class="step">{done(!!d.sunbizNumber)}<div>
               <b>{t('2. Your business registration')}</b>

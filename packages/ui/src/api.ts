@@ -331,7 +331,7 @@ export const act = {
   verifyId: (h: string) => api<Verification>(`${me(h)}/verification/id`, { method: 'POST' }),
   verifyBusiness: (h: string, number: string) => api<Verification>(`${me(h)}/verification/business`, { method: 'POST', json: { number } }),
   submitVerification: (h: string) => api<Verification>(`${me(h)}/verification/submit`, { method: 'POST' }),
-  decideVerification: (h: string, action: 'approve' | 'reject', note?: string) => api<Verification>(`/admin/verifications/${encodeURIComponent(h)}`, { method: 'POST', json: { action, note } }),
+  decideVerification: (h: string, action: 'approve' | 'reject' | 'phone', note?: string) => api<Verification>(`/admin/verifications/${encodeURIComponent(h)}`, { method: 'POST', json: { action, note } }),
   reportThing: (kind: ReportKind, id: string, reason: string, note: string) => kind === 'profile'
     ? api<{ ok: true }>(`/profiles/${encodeURIComponent(id)}/report`, { method: 'POST', json: { reason, note } })
     : api<{ ok: true }>('/reports', { method: 'POST', json: { kind, id, reason, note } }),

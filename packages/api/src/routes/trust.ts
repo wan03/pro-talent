@@ -157,17 +157,20 @@ export function register(app: App, ctx: Ctx) {
   const verOut = (v: ReturnType<typeof verRec>): Verification => ({
     status: v.status, phoneConfirmed: v.phoneConfirmed, idChecked: v.idChecked, businessChecked: v.businessChecked,
     phoneLast4: v.phone ? v.phone.slice(-4) : null, sunbizNumber: v.sunbiz, note: v.note, submittedAt: v.submittedAt,
+    phoneCheck: sms ? 'code' : 'team', idCheck: sms ? 'demo' : 'off',
   });
+  // No SMS service is connected: the demo shows its code on screen, and the live site has the team call the number
+  // when they review the request (J, 2026-12-23: R3). A texted code needs a random code and a real SMS service.
+  const sms = !!(__TT_DEMO__ && ctx.demo);
+  const phoneText = (d: string) => `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
   const vpath = '/api/me/profiles/:handle/verification';
   app.get(vpath, (c) => { const p = owned(c, c.req.param('handle')); if (p instanceof Response) return p; return c.json(verOut(verRec(p))); });
   app.post(`${vpath}/phone`, async (c) => {
     const p = owned(c, c.req.param('handle')); if (p instanceof Response) return p;
-    // The demo shows its code on screen. A real check needs a texted, random code: until an SMS service is connected,
-    // production says so instead of pretending.
-    if (!(__TT_DEMO__ && ctx.demo)) return c.json({ error: 'sms_not_connected', message: tr(reqLang(c), "Phone checks by text aren't on yet. The team can confirm your phone when they review you.") }, 503);
     const b = await body(c, PhoneSchema); if (b instanceof Response) return b;
     const v = verRec(p);
     v.phone = b.phone.replace(/\D/g, '').slice(-10); v.phoneConfirmed = false;
+    if (!sms) { v.phoneCode = null; return c.json(verOut(v)); } // the team calls it when they review the request
     v.phoneCode = String(100000 + (Number(v.phone.slice(-6)) * 7919) % 900000); // the real backend texts a random code
     return c.json({ ...verOut(v), demoCode: v.phoneCode });
   });
@@ -175,6 +178,7 @@ export function register(app: App, ctx: Ctx) {
     const p = owned(c, c.req.param('handle')); if (p instanceof Response) return p;
     const b = await body(c, PhoneCodeSchema); if (b instanceof Response) return b;
     const v = verRec(p);
+    if (!sms) return c.json({ error: 'team_confirms', message: tr(reqLang(c), 'The team confirms your phone when they review your request.') }, 409);
     if (!v.phoneCode || b.code !== v.phoneCode) return c.json({ error: 'wrong_code' }, 400);
     v.phoneConfirmed = true; v.phoneCode = null;
     return c.json(verOut(v));
@@ -182,7 +186,9 @@ export function register(app: App, ctx: Ctx) {
   app.post(`${vpath}/id`, (c) => {
     const p = owned(c, c.req.param('handle')); if (p instanceof Response) return p;
     if (p.kind !== 'person') return c.json({ error: 'not_for_business' }, 400);
-    const v = verRec(p); v.idChecked = true; // prototype: Stripe Identity's ID + selfie check is simulated as passed
+    // Stripe Identity isn't connected: the demo passes the check, the live site says it isn't on yet (never a free pass).
+    if (!sms) return c.json({ error: 'id_not_connected', message: tr(reqLang(c), "ID checks aren't on yet. We'll let you know when they start.") }, 503);
+    const v = verRec(p); v.idChecked = true; // demo: Stripe Identity's ID + selfie check is simulated as passed
     return c.json({ ...verOut(v), simulated: true });
   });
   app.post(`${vpath}/business`, async (c) => {
@@ -195,7 +201,7 @@ export function register(app: App, ctx: Ctx) {
   app.post(`${vpath}/submit`, (c) => {
     const p = owned(c, c.req.param('handle')); if (p instanceof Response) return p;
     const v = verRec(p);
-    const ready = v.phoneConfirmed && (p.kind === 'person' ? v.idChecked : !!v.sunbiz);
+    const ready = (v.phoneConfirmed || (!sms && !!v.phone)) && (p.kind === 'person' ? v.idChecked : !!v.sunbiz);
     if (!ready) return c.json({ error: 'steps_missing' }, 409);
     if (v.status === 'verified') return c.json(verOut(v));
     v.status = 'pending'; v.submittedAt = new Date().toISOString(); v.note = null;
@@ -205,7 +211,7 @@ export function register(app: App, ctx: Ctx) {
     const a = needAdmin(c); if (a instanceof Response) return a;
     const items: VerificationQueueItem[] = [...s.verifications.values()].filter((v) => v.status === 'pending').map((v) => {
       const p = s.profiles.get(v.profileId)!;
-      return { ...verOut(v), profile: { handle: p.handle, name: p.name, kind: p.kind, headline: p.headline } };
+      return { ...verOut(v), profile: { handle: p.handle, name: p.name, kind: p.kind, headline: p.headline }, phone: v.phone ? phoneText(v.phone) : null };
     });
     return c.json(items);
   });
@@ -215,6 +221,13 @@ export function register(app: App, ctx: Ctx) {
     const b = await body(c, VerifyDecisionSchema); if (b instanceof Response) return b;
     const v = verRec(p);
     if (v.status !== 'pending') return c.json({ error: 'bad_state' }, 409);
+    if (b.action === 'phone') {
+      // The team called or texted the number and the person answered.
+      if (!v.phone) return c.json({ error: 'no_phone' }, 409);
+      v.phoneConfirmed = true; v.phoneCode = null;
+      return c.json(verOut(v));
+    }
+    if (b.action === 'approve' && !v.phoneConfirmed) return c.json({ error: 'phone_not_confirmed', message: tr(reqLang(c), 'Confirm their phone first: call or text the number and check they answer.') }, 409);
     if (b.action === 'approve') {
       v.status = 'verified'; if (p.kind === 'business') v.businessChecked = true; p.verified = true;
       notify(p.ownerAccountId, null, 'review', (l) => tr(l, '{name} is verified. The badge now shows on your profile and in search.', { name: p.name }), `/p/${p.handle}`);

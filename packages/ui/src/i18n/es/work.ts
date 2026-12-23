@@ -330,4 +330,6 @@ export const WORK: Record<string, string> = {
   "The team waived the {fee} late-cancel fee.": "El equipo perdonó el cargo de {fee} por cancelar tarde.",
   "Cancelled within {days} days of the date: a {fee} fee comes out of your next payout.": "Cancelada a {days} días o menos de la fecha: se descuenta un cargo de {fee} de tu próximo pago.",
   "It's within {days} days of the date, so a {fee} fee comes out of your next payout. If something serious happened, write to the team: they can waive it.": "Faltan {days} días o menos para la fecha, así que se descuenta un cargo de {fee} de tu próximo pago. Si pasó algo grave, escríbele al equipo: puede perdonarlo.",
+  "{amount} taken out for a late-cancel fee": "{amount} descontados por un cargo por cancelar tarde",
+  "{amount} of it went to a late-cancel fee you owed.": "{amount} se usaron para un cargo por cancelar tarde que debías.",
 };

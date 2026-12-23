@@ -321,4 +321,6 @@ export const TEAM: Record<string, string> = {
   'the booking for {date}': 'la reserva del {date}',
   'Waive': 'Perdonar',
   'No one owes a fee.': 'Nadie debe un cargo.',
+  'Call or text {phone} and check they answer.': 'Llama o escribe al {phone} y comprueba que contesten.',
+  'They answered': 'Contestaron',
 };

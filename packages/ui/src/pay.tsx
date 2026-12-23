@@ -178,7 +178,7 @@ export function PayoutsPanel({ handle, onBank }: { handle: string; onBank?: () =
         return (
           <a class="pay-row" href={href(`/bookings/${x.bookingId}`)}>
             <div><b>{x.clientName}</b> <span class="muted">· {x.serviceTitle}{x.label ? ` (${x.label})` : ''} · {x.eventDate && date(x.eventDate)}</span></div>
-            <div class="muted sm">{x.status === 'paid' && x.paidAt ? t('Paid {when}', { when: when(x.paidAt) }) : x.status === 'scheduled' && x.releaseAt ? t('Pays {when}', { when: when(x.releaseAt) }) : x.status === 'on_hold' ? (x.holdReason === 'dispute' ? t('The client’s bank reversed the payment; the team is answering it') : t('The client reported a problem; the team is looking')) : ''}</div>
+            <div class="muted sm">{x.status === 'paid' && x.paidAt ? t('Paid {when}', { when: when(x.paidAt) }) : x.status === 'scheduled' && x.releaseAt ? t('Pays {when}', { when: when(x.releaseAt) }) : x.status === 'on_hold' ? (x.holdReason === 'dispute' ? t('The client’s bank reversed the payment; the team is answering it') : t('The client reported a problem; the team is looking')) : ''}{x.deductedCents ? ` · ${t('{amount} taken out for a late-cancel fee', { amount: exact(x.deductedCents) })}` : ''}</div>
             <div class="booking-right"><b>{exact(x.amountCents)}</b><Badge tone={tone}>{l}</Badge></div>
           </a>
         );

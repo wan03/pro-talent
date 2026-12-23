@@ -229,7 +229,7 @@ export const CategoryEditSchema = z.object({ name: z.string().trim().min(2).max(
 export const PhoneSchema = z.object({ phone: z.string().regex(/^\+?1?[\s.-]?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}$/, 'A US phone number') });
 export const PhoneCodeSchema = z.object({ code: z.string().regex(/^\d{6}$/) });
 export const SunbizSchema = z.object({ number: z.string().trim().regex(/^[A-Z]\d{11}$|^[A-Z]\d{5,11}$/i, 'A Sunbiz document number, like L21000123456') });
-export const VerifyDecisionSchema = z.object({ action: z.enum(['approve', 'reject']), note: z.string().max(500).optional() });
+export const VerifyDecisionSchema = z.object({ action: z.enum(['approve', 'reject', 'phone']), note: z.string().max(500).optional() });
 
 // ---------- tester feedback ----------
 const short = (n: number) => z.string().max(n);
