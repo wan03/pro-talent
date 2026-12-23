@@ -116,7 +116,12 @@ export interface Service {
   /** Missing means 'gig' (everything made before lessons). */
   kind?: ServiceKind;
   lesson?: LessonInfo | null;
+  /** The talent's choice: a free date books at once and goes straight to paying, with no accept step. Packages only. */
+  instantBook?: boolean;
 }
+
+/** An instant booking holds the day this long for the client to pay; unpaid, it lets the day go. */
+export const INSTANT_HOLD_HOURS = 2;
 
 export type MediaKind = 'photo' | 'video' | 'audio';
 export interface PortfolioItem {
@@ -301,6 +306,9 @@ export interface Booking {
   cancelledBy?: 'client' | 'talent' | null;
   cancelAgreed?: boolean;
   cancelledAt?: string | null;
+  /** Booked with instant book: no accept step, and the day is held until `payBy` for the client to pay. */
+  instant?: boolean;
+  payBy?: string | null;
 }
 
 export interface CancelRequest {

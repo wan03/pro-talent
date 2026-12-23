@@ -31,6 +31,13 @@ const STATUS: Record<BookingStatus, [string, 'plain' | 'good' | 'accent' | 'warn
 };
 const PROVIDER_STATUS: Partial<Record<BookingStatus, string>> = { requested: t('New request'), quoted: t('Waiting on their answer'), accepted: t('Waiting for them to pay') };
 
+/** When an instant hold ends, in the reader's words: "6:40 PM" today, or with the day when it isn't today. */
+const holdTime = (iso: string) => {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString(LOCALE, { weekday: 'short', month: 'short', day: 'numeric' })} ${time}`;
+};
+
 function NeedSignIn() {
   return <div class="narrow"><h1>{t('Sign in')}</h1><p class="muted">{t('Your bookings and messages are here once you sign in.')}</p><a class="btn" href="#/signin">{t('Sign in')}</a></div>;
 }
@@ -125,6 +132,9 @@ export function BookingDetail({ id }: { id: string }) {
             <li>{venue ?? b.address ?? (L ? t('Where: agree in the messages') : t('Place to be shared'))}</li>
           </ul>
           <Steps status={b.status} lessons={!!L && L.total > 1} />
+          {b.instant && b.status === 'accepted' && b.payBy && <p class="note sm">{prov
+            ? t("Booked with instant book. If they don't pay by {time}, the day is free again.", { time: holdTime(b.payBy) })
+            : t('Booked with instant book. Pay by {time} to keep the day.', { time: holdTime(b.payBy) })}</p>}
           {L && b.status !== 'requested' && b.status !== 'declined' && <LessonProgressBox b={b} onChange={bk.reload} />}
           <div class="actions">
             {prov && b.status === 'requested' && b.requestKind === 'package' && <button class="btn" disabled={busy} onClick={() => step('accept')}>{t('Accept')}</button>}

@@ -8,7 +8,7 @@ import { act, get, say, track, type Preview } from './api.ts';
 import { go, href, useRoute, useSession } from './app.tsx';
 import { Avatar, Loading, Problem, date, money, useLoad } from './parts.tsx';
 import { Calendar } from './calendar.tsx';
-import { LESSON_WHERE } from '@tt/contract/core';
+import { INSTANT_HOLD_HOURS, LESSON_WHERE } from '@tt/contract/core';
 import { clockTime, isLesson, optionLine } from './lessons.tsx';
 
 const tomorrowPlus = (d: number) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
@@ -82,9 +82,9 @@ function BookForm({ p, serviceId, packageId, classId }: { p: ProfileFull; servic
     try {
       const b = await act.book(r);
       track(s.brand.frontend, 'booking_request', { handle: p.handle, kind: b.requestKind, lesson: lesson || undefined, seat: !!cls || undefined });
-      // A seat needs no accept: straight to paying for it.
-      go(`/bookings/${b.id}`, cls ? { pay: '1' } : { sent: '1' });
-      if (!cls) moment(lesson ? 'lesson-requested' : 'booking-requested', lesson ? t('Sending a lesson request') : t('Sending a booking request'));
+      // A seat or an instant booking needs no accept: straight to paying for it.
+      go(`/bookings/${b.id}`, cls || b.instant ? { pay: '1' } : { sent: '1' });
+      if (!cls && !b.instant) moment(lesson ? 'lesson-requested' : 'booking-requested', lesson ? t('Sending a lesson request') : t('Sending a booking request'));
     } catch (x) { setErr(say(x)); setSending(false); }
   };
 
@@ -92,12 +92,13 @@ function BookForm({ p, serviceId, packageId, classId }: { p: ProfileFull; servic
   const seatsLeft = pv?.seatsLeft ?? (cls ? cls.seats - cls.seatsTaken : null);
   const tampaVenues = s.ref.venues;
   const travelling = pv && pv.distanceMi > p.travel.freeRadiusMi;
+  const instant = !cls && !asQuote && !!svc.instantBook;
 
   return (
     <form class="book" onSubmit={submit}>
       <div class="book-main">
         <a class="back" href={href(`/p/${p.handle}`)}>← {p.name}</a>
-        <h1>{cls ? t('Take a seat') : lesson ? t('Request a lesson') : asQuote ? t('Ask for a quote') : t('Request booking')}</h1>
+        <h1>{cls ? t('Take a seat') : instant ? t('Book now') : lesson ? t('Request a lesson') : asQuote ? t('Ask for a quote') : t('Request booking')}</h1>
         <div class="who"><Avatar name={p.name} url={p.avatarUrl} size={40} /> <b>{p.name}</b> · {svc.title}</div>
 
         {cls && (
@@ -204,8 +205,10 @@ function BookForm({ p, serviceId, packageId, classId }: { p: ProfileFull; servic
               ? <PriceLines price={pv.price} />
               : <Loading />}
           {err && <p class="problem">{err}</p>}
-          <button class="btn wide" disabled={sending || !!pv?.dateBusy || !!pv?.inClass || (seatsLeft != null && seatsLeft < (r.quantity ?? 1))}>{sending ? t('Sending…') : cls ? t('Continue to pay') : asQuote ? t('Send quote request') : t('Send request')}</button>
-          <p class="muted sm">{cls
+          <button class="btn wide" disabled={sending || !!pv?.dateBusy || !!pv?.inClass || (seatsLeft != null && seatsLeft < (r.quantity ?? 1))}>{sending ? t('Sending…') : cls || instant ? t('Continue to pay') : asQuote ? t('Send quote request') : t('Send request')}</button>
+          <p class="muted sm">{instant
+            ? t('{name} takes bookings on free days without an accept step. You pay now; the day is held for {hours} hours while you do. We hold the money until the job is done, then pay them.', { name: p.name, hours: INSTANT_HOLD_HOURS })
+            : cls
             ? t('You pay now to hold the seat. We hold the money until the class is done, then pay {name}. If they call it off, you get it all back.', { name: p.name })
             : lesson && pkg?.lesson?.type === 'pack'
               ? t("They accept or message you first. You pay for the pack after they accept; we hold it and pay {name} one lesson at a time, after each is done. Lessons you don't use come back to you.", { name: p.name })

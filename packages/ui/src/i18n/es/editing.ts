@@ -259,4 +259,7 @@ export const EDITING: Record<string, string> = {
   'Extended': 'Extendido',
   'You are featured': 'Ya estás destacado',
   'Adults, 18 and older. Lessons for children come later.': 'Adultos, de 18 años en adelante. Las clases para niños vendrán más adelante.',
+  'Instant book': 'Reserva inmediata',
+  'A free day books at once, with no accept step: the student pays right away. Group classes always book this way.': 'Un día libre se reserva al instante, sin que tengas que aceptar: el alumno paga en seguida. Las clases grupales siempre se reservan así.',
+  'A free day books at once, with no accept step: the client pays right away. Keep your busy days current, since any day not crossed out can be booked.': 'Un día libre se reserva al instante, sin que tengas que aceptar: el cliente paga en seguida. Mantén al día tus días ocupados, porque cualquier día que no esté tachado se puede reservar.',
 };

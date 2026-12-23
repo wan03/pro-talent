@@ -466,4 +466,5 @@ export const PROFILES: Record<string, string> = {
   'Reggaetón DJ in Ybor': 'DJ de reggaetón en Ybor',
   'DJ lessons for beginners': 'Clases de DJ para principiantes',
   'Food truck for 100 people': 'Food truck para 100 personas',
+  'Instant book: a free day is yours as soon as you pay, with no wait for an answer.': 'Reserva inmediata: un día libre es tuyo en cuanto pagas, sin esperar respuesta.',
 };

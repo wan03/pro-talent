@@ -244,7 +244,12 @@ function ServiceBox({ p, svc, mine }: { p: ProfileFull; svc: Service; mine: bool
       )}
       {pkg?.lesson?.type === 'group'
         ? <ClassList p={p} svc={svc} mine={mine} />
-        : svc.pricingMode !== 'quote' && pkg && <button class="btn wide" disabled={mine} onClick={() => book(pkg.id)}>{lesson ? (pkg.lesson?.type === 'pack' ? t('Request this pack') : t('Request a lesson')) : t('Request booking')}</button>}
+        : svc.pricingMode !== 'quote' && pkg && (
+          <>
+            <button class="btn wide" disabled={mine} onClick={() => book(pkg.id)}>{svc.instantBook ? t('Book now') : lesson ? (pkg.lesson?.type === 'pack' ? t('Request this pack') : t('Request a lesson')) : t('Request booking')}</button>
+            {svc.instantBook && <p class="muted sm instant-note">⚡ {t('Instant book: a free day is yours as soon as you pay, with no wait for an answer.')}</p>}
+          </>
+        )}
       {svc.pricingMode !== 'packages' && (
         <>
           {svc.pricingMode === 'quote' && <p class="muted">{svc.fromCents ? t('Priced per event, usually from {price}. Tell them what you need and they send a price.', { price: money(svc.fromCents) }) : t('Priced per event. Tell them what you need and they send a price.')}</p>}

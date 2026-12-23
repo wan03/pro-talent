@@ -3,7 +3,7 @@ import { type Context } from 'hono';
 import {
   BookingRequestSchema, QuoteSchema, ReviewSchema, distanceMi, priceBooking, type Point, type TravelOffer,
   PaySchema, dollars, ClassNewSchema, NextLessonSchema, type LessonClassMine, type LessonProgress, REFUND_FEE_ON_CLIENT_CANCEL,
-  CancelRequestSchema, CANCEL_ANSWER_HOURS, CANCEL_TERMS_VERSION,
+  CancelRequestSchema, CANCEL_ANSWER_HOURS, CANCEL_TERMS_VERSION, INSTANT_HOLD_HOURS,
 } from '@tt/contract';
 import { MoneyError, RELEASE_HOURS, type CancelRule, type PaymentRec, type Split } from '@tt/payments';
 import type { z } from 'zod';
@@ -14,7 +14,7 @@ import { reqLang, tr, trText, type Lang, type Say } from '../i18n.ts';
 export function register(app: App, ctx: Ctx) {
   const { s, tables, money, clock, viewerAccount, viewerPoint, hasPassport, cityCenter, accessOf, today, dealLive, fmtDay, card,
     byHandle, body, needAccount, owned, isBusy, termsOf, bookingOut, bookingFor, notify, sysMsg, myBooking, methodOf, moneyFail,
-    paymentResult, confirmPaid, seatHolders, seatsLeft, classOut } = ctx;
+    paymentResult, confirmPaid, seatHolders, seatsLeft, classOut, lapse } = ctx;
   // ---------- pricing and bookings ----------
   const tripFor = (p: ProfileRec, eventPoint: Point): TravelOffer | null => {
     const d = distanceMi(p.point, eventPoint);
@@ -62,7 +62,7 @@ export function register(app: App, ctx: Ctx) {
     if ('error' in r) return c.json({ error: r.error }, r.error === 'outside_radius' ? 403 : r.error === 'class_required' || r.error === 'deal_unavailable' ? 400 : 404);
     const left = r.cls ? seatsLeft(r.cls) : null;
     const me = viewerAccount(c);
-    return c.json({ price: r.price, travelChoice: r.choice, distanceMi: Math.round(r.dist), trip: r.trip, requestKind: r.pkg ? 'package' : 'quote', dateBusy: r.cls ? false : isBusy(r.p.id, b.eventDate), seatsLeft: left,
+    return c.json({ price: r.price, travelChoice: r.choice, distanceMi: Math.round(r.dist), trip: r.trip, requestKind: r.pkg ? 'package' : 'quote', instant: !r.cls && !!r.pkg && !!r.svc.instantBook, dateBusy: r.cls ? false : isBusy(r.p.id, b.eventDate), seatsLeft: left,
       inClass: r.cls && me ? s.bookings.where('class_id', r.cls.id).find((x) => x.requesterAccountId === me.id && ['accepted', 'confirmed'].includes(x.status))?.id ?? null : null });
   });
   /** The rule a paid gig is settled by: the terms it was paid under (older bookings: the pro's current preset). */
@@ -90,9 +90,12 @@ export function register(app: App, ctx: Ctx) {
     const day = r.cls ? r.cls.date : b.eventDate;
     const start = r.cls ? r.cls.startTime : b.startTime ?? null;
     const lessons: LessonProgress | null = r.lesson && r.pkg?.lesson ? { total: r.pkg.lesson.count, done: 0, next: { date: day, startTime: start } } : null;
+    // Instant book (the talent's choice per service): a free date goes straight to paying and is held for a while.
+    const instant = !r.cls && !!r.pkg && !!r.svc.instantBook;
     const rec: BookingRec = {
       // A class seat needs no accept: the class is already set, so it goes straight to paying.
-      id, status: r.cls ? 'accepted' : 'requested', requesterAccountId: a.id, providerProfileId: r.p.id, serviceId: r.svc.id, packageId: r.pkg?.id ?? null,
+      id, status: r.cls || instant ? 'accepted' : 'requested',
+      ...(instant ? { instant: true, payBy: new Date(clock() + INSTANT_HOLD_HOURS * 3600e3).toISOString() } : {}), requesterAccountId: a.id, providerProfileId: r.p.id, serviceId: r.svc.id, packageId: r.pkg?.id ?? null,
       requestKind: r.pkg ? 'package' : 'quote', quantity: r.quantity, eventDate: day, startTime: start, hours: b.hours ?? null,
       venueId: r.lesson ? null : b.venueId ?? null, address: r.cls ? r.cls.place : b.address ?? null, notes: b.notes ?? null, price: r.price, threadId: thread.id,
       createdAt: new Date().toISOString(), seed: false, trip: r.trip,
@@ -102,6 +105,10 @@ export function register(app: App, ctx: Ctx) {
     const v = (l: Lang) => ({ n: r.quantity, pkg: r.pkg?.name ?? '', day: fmtDay(day, l), who: a.displayName, pro: r.p.name });
     if (r.cls) {
       sysMsg(thread.id, (l) => (r.quantity > 1 ? tr(l, 'Seats ({n}) in {pkg} on {day}. Pay to hold them.', v(l)) : tr(l, 'Seat in {pkg} on {day}. Pay to hold it.', v(l))));
+    } else if (instant) {
+      const w = (l: Lang) => ({ ...v(l), hours: INSTANT_HOLD_HOURS });
+      sysMsg(thread.id, (l) => tr(l, 'Booked with instant book: {pkg}, {day}. The day is held for {hours} hours while the client pays.', w(l)));
+      notify(r.p.ownerAccountId, a.id, 'booking', (l) => tr(l, '{who} booked {pkg} on {day} with instant book. It is confirmed once they pay, within {hours} hours.', w(l)), `/bookings/${id}`);
     } else {
       sysMsg(thread.id, (l) => (!r.pkg ? tr(l, 'Quote requested for {day}', v(l)) : r.lesson ? tr(l, 'Lesson requested: {pkg}, starting {day}', v(l)) : tr(l, 'Booking requested: {pkg}, {day}', v(l))));
       notify(r.p.ownerAccountId, a.id, 'booking', (l) => (r.pkg ? tr(l, '{who} asked to book {pkg} on {day}', v(l)) : tr(l, '{who} asked {pro} for a quote for {day}', v(l))), `/bookings/${id}`);
@@ -113,7 +120,7 @@ export function register(app: App, ctx: Ctx) {
     const a = needAccount(c); if (!a) return c.json({ error: 'login_required' }, 401);
     const pids = [...s.profiles.values()].filter((p) => p.ownerAccountId === a.id).map((p) => p.id);
     const mine = [...new Map([...s.bookings.where('requester_account_id', a.id), ...pids.flatMap((pid) => s.bookings.where('provider_profile_id', pid))].map((b) => [b.id, b])).values()];
-    return c.json(mine.sort((x, y) => y.createdAt.localeCompare(x.createdAt)).map((b) => bookingFor(b, b.requesterAccountId === a.id ? 'requester' : 'provider')));
+    return c.json(mine.sort((x, y) => y.createdAt.localeCompare(x.createdAt)).map((b) => bookingFor(lapse(b), b.requesterAccountId === a.id ? 'requester' : 'provider')));
   });
   app.get('/api/bookings/:id', (c) => { const m = myBooking(c, c.req.param('id') ?? ''); return m ? c.json(bookingFor(m.b, m.role)) : c.json({ error: 'not_found' }, 404); });
 

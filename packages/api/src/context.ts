@@ -7,7 +7,7 @@ import {
   type ViewerSource, type FeaturedOption, type NotificationKind, type FunnelRow, FEATURED_SLOTS_PER_CATEGORY,
   FEATURED_WEEK_CENTS, dollars, type LessonClass, cancelPolicy, PRO_CANCEL_WINDOW_DAYS, type CancelTerms, type Deal, type BookingMoney, type PaymentView,
   type PayoutView, type Plan, distanceMi, ProfileDraftSchema, cancelTermsText, type BookableStep, type Id,
-  DEFAULT_LANGUAGES, LANGUAGE_CODES, type LanguageCode,
+  DEFAULT_LANGUAGES, LANGUAGE_CODES, type LanguageCode, INSTANT_HOLD_HOURS,
 } from '@tt/contract';
 import {
   FakeProcessor, Money, MoneyError, FakeError, RELEASE_HOURS, type MethodInput, type MoneyNotice, type PaymentRec,
@@ -262,7 +262,16 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
 
   // ---------- availability ----------
   // A lesson takes an hour, not the day: lessons and classes don't block a day for other work.
-  const blocksDay = (b: BookingRec) => b.kind !== 'lesson' && (b.status === 'accepted' || b.status === 'confirmed');
+  /** An instant booking the client didn't pay for in time: it no longer holds the day. */
+  const holdLapsed = (b: BookingRec) => !!b.instant && b.status === 'accepted' && !!b.payBy && b.payBy <= new Date(clock()).toISOString();
+  const blocksDay = (b: BookingRec) => b.kind !== 'lesson' && (b.status === 'accepted' || b.status === 'confirmed') && !holdLapsed(b);
+  /** Let a lapsed instant hold go when it is next looked at (it stopped holding the day when it lapsed). */
+  const lapse = (b: BookingRec): BookingRec => {
+    if (!holdLapsed(b)) return b;
+    b.status = 'expired';
+    sysMsg(b.threadId, (l) => tr(l, "It wasn't paid within {hours} hours, so the date was let go.", { hours: INSTANT_HOLD_HOURS }));
+    return b;
+  };
   const bookedDates = (pid: string) => new Set(s.bookings.where('provider_profile_id', pid).filter(blocksDay).map((b) => b.eventDate));
   const manualDates = (pid: string) => new Set(s.busy.where('profile_id', pid).map((x) => x.date));
   const isBusy = (pid: string, d: string) => s.busy.has(busyId(pid, d)) || s.bookings.where('event_date', d).some((b) => b.providerProfileId === pid && blocksDay(b));
@@ -349,6 +358,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
   const myBooking = (c: Context, id: string) => {
     const a = viewerAccount(c); const b = s.bookings.get(id);
     if (!a || !b) return null;
+    lapse(b);
     const provider = s.profiles.get(b.providerProfileId)!;
     const role = b.requesterAccountId === a.id ? 'requester' : provider.ownerAccountId === a.id ? 'provider' : null;
     return role ? { a, b, role } as const : null;
@@ -533,7 +543,7 @@ export function makeContext(store: Store, opts: AppOptions | FeedbackStore) {
     feedbackStore, onReset, given, health, backups, s, tables, radius, clock, fake, money, teamLocked, teamKeyOk, viewers, namedAccount,
     viewerAccount, viewerPoint, hasPassport, ownerHasPassport, cityCenter, accessOf, descendants, today, dealLive, liveDealsOf,
     fmtDay, fmtTime, liveSlot, servicesOf, card, byHandle, visible, bad, body, needAccount, slugify, owned, fullOf, featuredOptions,
-    featuredPending, applyFeatured, bookedDates, manualDates, isBusy, busyOn, termsOf, bookingOut, payView, payoutView, bookingMoney,
+    featuredPending, applyFeatured, bookedDates, manualDates, isBusy, busyOn, lapse, termsOf, bookingOut, payView, payoutView, bookingMoney,
     bookingFor, notify, sysMsg, myBooking, methodOf, moneyFail, paymentResult, confirmPaid, seatHolders, seatsLeft, classOut,
     admins, bookingOfPayment, moneyNotice, business, funnel, needAdmin,
   };

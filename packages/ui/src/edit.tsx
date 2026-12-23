@@ -237,7 +237,7 @@ const draftOf = (svc?: Service, kind: 'gig' | 'lesson' = 'gig') => {
     kind: lesson ? 'lesson' as const : 'gig' as const,
     lesson: svc?.lesson ?? { level: 'Beginner', ages: 'Adults', where: ['studio'] } as LessonInfo, // i18n-ok
     categorySlug: '', title: svc?.title ?? (lesson ? '' : ''), description: svc?.description ?? '', pricingMode: svc?.pricingMode ?? 'packages',
-    from: dollars(svc?.fromCents), attributes: { ...(svc?.attributes ?? {}) },
+    from: dollars(svc?.fromCents), attributes: { ...(svc?.attributes ?? {}) }, instantBook: !!svc?.instantBook,
     packages: svc ? svc.packages.map((x) => ({
       name: x.name, price: dollars(x.priceCents), includes: x.includes.join('\n'),
       // Lessons are timed in minutes, gigs in hours.
@@ -260,7 +260,7 @@ function ServiceForm({ p, svc, kind = 'gig', done, cancel }: { p: ProfileFull; s
   const toBody = (): ServiceEdit => ({
     categorySlug: f.categorySlug, title: f.title.trim(), description: f.description, pricingMode: lesson ? 'packages' : f.pricingMode as ServiceEdit['pricingMode'],
     fromCents: cents(f.from), attributes: f.attributes,
-    kind: f.kind, lesson: lesson ? { ...f.lesson, ages: 'Adults' } : null,
+    kind: f.kind, lesson: lesson ? { ...f.lesson, ages: 'Adults' } : null, instantBook: usesPackages && f.instantBook,
     packages: usesPackages ? f.packages.map((k) => ({
       name: k.name.trim(), priceCents: cents(k.price),
       durationMin: k.hours ? Math.round(Number(k.hours) * (lesson ? 1 : 60)) : null,
@@ -346,6 +346,13 @@ function ServiceForm({ p, svc, kind = 'gig', done, cancel }: { p: ProfileFull; s
           ))}
           {f.packages.length < 3 && <button type="button" class="btn ghost sm" onClick={() => setF({ ...f, packages: [...f.packages, lesson ? blankPkg(true, f.packages.some((x) => x.type === 'pack') ? 'group' : 'pack') : blankPkg(false)] })}>{lesson ? t('+ Add an option') : [t('+ Add a basic package'), t('+ Add a standard package'), t('+ Add a premium package')][f.packages.length]}</button>}
         </div>
+      )}
+
+      {usesPackages && (
+        <label class="check instant-book"><input type="checkbox" checked={f.instantBook} onChange={(e) => setF({ ...f, instantBook: e.currentTarget.checked })} />
+          <span><b>{t('Instant book')}</b> · {lesson
+            ? t('A free day books at once, with no accept step: the student pays right away. Group classes always book this way.')
+            : t('A free day books at once, with no accept step: the client pays right away. Keep your busy days current, since any day not crossed out can be booked.')}</span></label>
       )}
 
       <div class="row">

@@ -151,7 +151,7 @@ export interface Msg { id: string; threadId: string; authorAccountId: string | n
 /** What a payment call answers: paid, waiting for the bank's check, or (as an error, 402) failed. */
 export interface PayResponse { payment: PaymentView; booking?: Booking; options?: FeaturedOption[]; plans?: string[] }
 let modeOnce: Promise<PaymentsMode> | null = null;
-export interface Preview { price: PriceBreakdown | null; travelChoice: string; distanceMi: number; trip: TravelOffer | null; requestKind: 'package' | 'quote'; dateBusy?: boolean; seatsLeft?: number | null; /** Your own seat in this class already, if you have one. */ inClass?: string | null }
+export interface Preview { price: PriceBreakdown | null; travelChoice: string; distanceMi: number; trip: TravelOffer | null; requestKind: 'package' | 'quote'; /** Instant book: it goes straight to paying. */ instant?: boolean; dateBusy?: boolean; seatsLeft?: number | null; /** Your own seat in this class already, if you have one. */ inClass?: string | null }
 export interface CancelPreview { refundCents: number; talentKeepsCents: number; paid: boolean; lessons?: LessonProgress | null; lateLesson?: boolean }
 
 export const get = {
@@ -229,6 +229,7 @@ export interface ServiceEdit {
   packages: { name: string; priceCents: number; durationMin: number | null; includes: string[]; lesson?: LessonOption | null }[];
   kind?: 'gig' | 'lesson';
   lesson?: LessonInfo | null;
+  instantBook?: boolean;
 }
 export interface AuditEntry { at: string; accountId: string; who: string; action: string; target: string; status: number }
 export interface ProfileEdit {

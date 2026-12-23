@@ -63,6 +63,7 @@ export function register(app: App, ctx: Ctx) {
       id, profileId: p.id, categoryId: cat.id, title: b.title, description: b.description, pricingMode: b.pricingMode,
       fromCents: per.length ? Math.min(...per) : b.fromCents, attributes, packages,
       ...(lesson ? { kind: 'lesson' as const, lesson: b.lesson! } : {}),
+      ...(b.instantBook && b.pricingMode !== 'quote' ? { instantBook: true } : {}),
     };
   };
   app.post('/api/me/profiles/:handle/services', async (c) => {

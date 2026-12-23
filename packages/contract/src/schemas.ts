@@ -147,9 +147,11 @@ export const ServiceEditSchema = z.object({
   packages: z.array(PackageEditSchema).max(3),
   kind: z.enum(['gig', 'lesson']).default('gig'),
   lesson: LessonInfoSchema.nullable().optional(),
+  instantBook: z.boolean().default(false),
 }).refine((x) => x.pricingMode === 'quote' || x.packages.length > 0, { message: 'Packages need at least one package', path: ['packages'] })
   .refine((x) => x.kind !== 'lesson' || (!!x.lesson && x.pricingMode === 'packages' && x.packages.every((p) => !!p.lesson)), { message: 'Lessons need the level, who, where, and each option set', path: ['lesson'] })
-  .refine((x) => x.kind === 'lesson' || x.packages.every((p) => !p.lesson), { message: 'Lesson options belong to a lesson service', path: ['packages'] });
+  .refine((x) => x.kind === 'lesson' || x.packages.every((p) => !p.lesson), { message: 'Lesson options belong to a lesson service', path: ['packages'] })
+  .refine((x) => !x.instantBook || x.pricingMode !== 'quote', { message: 'Instant book needs packages with a price', path: ['instantBook'] });
 export const ClassNewSchema = z.object({
   serviceId: z.string().min(1), packageId: z.string().min(1),
   date, startTime: z.string().regex(/^\d{2}:\d{2}$/),
