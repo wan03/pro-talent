@@ -16,8 +16,8 @@ es responsable de sus propios servicios, licencias, seguros e impuestos.
 
 ## Quién puede usarlo
 
-Debes tener 18 años o más y poder celebrar un contrato vinculante. Las clases para una persona menor de 18 años las
-reserva y paga su padre, madre o tutor, quien sigue siendo responsable de ella. Una persona, una cuenta; no compartas
+Debes tener 18 años o más y poder celebrar un contrato vinculante, y las clases son para adultos de 18 años o más. Una
+persona, una cuenta; no compartas
 tu acceso y avísanos en {{CONTACT}} si alguien más entra a tu cuenta.
 
 ## Reservas

@@ -45,8 +45,8 @@ records stay as long as the law requires. Questions or requests: {{CONTACT}}.
 
 ## Children
 
-The service is for people 18 and older. Lessons for children are booked by a parent or guardian; we don't knowingly
-keep information from children under 13.
+The service is for people 18 and older, and lessons are for adults. We don't knowingly keep information from anyone
+under 18; if we learn an account belongs to someone under 18, we close it and delete what it holds.
 
 ## Changes
 

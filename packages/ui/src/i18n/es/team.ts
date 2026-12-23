@@ -133,7 +133,7 @@ export const TEAM: Record<string, string> = {
   '+3 days': '+3 días',
   '+1 week': '+1 semana',
   '+1 month': '+1 mes',
-  'On hold': 'Retenidos',
+  'On hold': 'En espera',
   'chargeback': 'contracargo',
   'client reported a problem': 'el cliente reportó un problema',
   'Pay the talent': 'Pagarle al talento',

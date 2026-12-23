@@ -14,8 +14,8 @@ services, licences, insurance and taxes.
 
 ## Who can use it
 
-You must be 18 or older and able to make a binding contract. Lessons for someone under 18 are booked and paid for by
-their parent or guardian, who stays responsible for them. One person, one account; keep your sign-in to yourself and
+You must be 18 or older and able to make a binding contract, and lessons are for adults 18 and older. One person, one
+account; keep your sign-in to yourself and
 tell us at {{CONTACT}} if someone else gets into your account.
 
 ## Bookings

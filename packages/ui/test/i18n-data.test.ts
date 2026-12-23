@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANCEL_POLICIES, LANGUAGES, LESSON_AGES, LESSON_LEVELS, LESSON_WHERE, REPORT_REASONS } from '@tt/contract/core';
+import { CANCEL_POLICIES, FEEDBACK_KINDS, FEEDBACK_STATUSES, LANGUAGES, LESSON_AGES, LESSON_LEVELS, LESSON_WHERE, REPORT_REASONS } from '@tt/contract/core';
 import { categories } from '../../api/src/seed/categories.ts';
 import { buildBase } from '../../api/src/seed/base.ts';
 import { DATA } from '../src/i18n/es/data.ts';
@@ -19,6 +19,8 @@ const shown = (): Map<string, string> => {
   add('lesson ages', ...LESSON_AGES);
   add('lesson where', ...Object.values(LESSON_WHERE));
   add('report reason', ...Object.values(REPORT_REASONS));
+  add('feedback kind', ...Object.values(FEEDBACK_KINDS));
+  add('feedback status', ...Object.values(FEEDBACK_STATUSES));
   add('language', ...Object.values(LANGUAGES).map((l) => l.name));
   return out;
 };

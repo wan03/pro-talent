@@ -49,8 +49,8 @@ nombre, y los registros de pagos se conservan el tiempo que exija la ley. Pregun
 
 ## Menores
 
-El servicio es para personas de 18 años o más. Las clases para menores las reserva un padre, madre o tutor; no
-guardamos a sabiendas información de menores de 13 años.
+El servicio es para personas de 18 años o más, y las clases son para adultos. No guardamos a sabiendas información de
+menores de 18 años; si sabemos que una cuenta es de una persona menor de 18, la cerramos y borramos lo que contiene.
 
 ## Cambios
 

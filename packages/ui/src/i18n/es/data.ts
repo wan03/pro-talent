@@ -1,6 +1,16 @@
 // Names that come from data: categories, plans, cancellation presets, lesson labels (looked up with tData()).
 // test/i18n-data.test.ts fails when a name shown to people has no entry here, or an entry names nothing.
 export const DATA: Record<string, string> = {
+  // Feedback testers leave, and where the team has it
+  'Bug': 'Error',
+  'Confusing': 'Confuso',
+  'Idea': 'Idea',
+  'Like it': 'Me gusta',
+  'New': 'Nuevo',
+  'Seen': 'Visto',
+  'Fixed': 'Arreglado',
+  "Won't fix": 'No se arreglará',
+  'Need to talk': 'Hay que hablarlo',
   // Categories (packages/api/src/seed/categories.ts)
   'Photography': 'Fotografía',
   'Wedding': 'Bodas',
